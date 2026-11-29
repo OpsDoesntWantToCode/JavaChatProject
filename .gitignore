@@ -1,16 +1,9 @@
-# Compiled class file
+# ==============================================================================
+# GITIGNORE — JAVA CHAT SYSTEM (TIÊU CHUẨN DEVELOPMENT CHO BACKEND & DESKTOP)
+# ==============================================================================
+
+# --- 1. Biên dịch & Đóng gói Java (Compiled Class & Package Files) ---
 *.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
 *.jar
 *.war
 *.nar
@@ -19,16 +12,70 @@
 *.tar.gz
 *.rar
 
-# Virtual machine crash logs
-hs_err_pid*
-replay_pid*
-
-# Build tools
+# --- 2. Build Tools & Thư mục sinh ra tự động (Build Artifacts) ---
 target/
 build/
 bin/
 out/
+.mtj.tmp/
+*.ctxt
 
+# --- 3. Quản lý Môi trường, Bí mật & Cấu hình nhạy cảm (Secrets & Config) ---
+# TUYỆT ĐỐI KHÔNG commit mật khẩu DB, khóa AES, SMTP credentials, API keys
+.env
+.env.*
+!.env.example
+*.local.properties
+application-local.properties
+config-local.properties
+secrets.properties
+local.properties
+server.properties
+!server.properties.example
+client.properties
+!client.properties.example
+config.properties
+!config.properties.example
+
+# Khóa bảo mật, chứng chỉ số và Keystore
+*.pem
+*.key
+*.keystore
+*.jks
+*.p12
+credentials.json
+service-account*.json
+
+# --- 4. Cơ sở dữ liệu cục bộ & Tệp sao lưu (Database Local Artifacts & Dumps) ---
+*.sql.bak
+*.dump
+*.backup
+*.db
+*.sqlite
+*.sqlite3
+.pgpass
+pgpass.conf
+
+# --- 5. Nhật ký hoạt động & Dữ liệu lỗi (Logs & Crash Dumps) ---
+*.log
+*.log.*
+logs/
+hs_err_pid*
+replay_pid*
+
+# --- 6. Dữ liệu lưu trữ tạm & Tải lên máy chủ (Uploads & Temp Runtime Storage) ---
+uploads/
+storage/
+temp/
+tmp/
+
+# --- 7. Báo cáo Kiểm thử & Đo độ phủ mã nguồn (Test & Coverage Reports) ---
+coverage/
+.nyc_output/
+jacoco.exec
+*.exec
+
+# --- 8. Môi trường phát triển & IDEs (IDE & Editor Configurations) ---
 # IntelliJ IDEA
 .idea/
 *.iml
@@ -37,12 +84,32 @@ out/
 
 # Eclipse
 .project
-.classpath
+*.classpath
 .settings/
 
 # VS Code
 .vscode/
 
-# OS generated files
+# NetBeans
+nbproject/private/
+build/
+nbbuild/
+dist/
+nbdist/
+
+# --- 9. Tệp do Hệ điều hành tạo tự động (OS Generated Files) ---
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db
+desktop.ini
+
+# --- 10. Cấu hình Công cụ AI Cục bộ (Local AI Agent Configurations) ---
+.agents/
+.agent/
+_agents/
+_agent/
+

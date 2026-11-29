@@ -5,157 +5,135 @@
 
 ---
 
-## 1. Vai trò Thành viên & Phạm vi Trách nhiệm
+## 1. Tổng quan & Tech Stack
 
-- **Dự án:** Java Chat System (Ứng dụng chat desktop JavaFX 21 + CSS, CSDL PostgreSQL, TCP Socket).
-- **Quyết định công nghệ GUI:** Hải và Minh đã thống nhất chuyển từ Swing sang **JavaFX 21 + CSS** ngày 29/10/2026.
-- **Thành viên A (Lưu Chí Hải - MSSV: 24127030):**
-  - Nhánh làm việc: `feat/admin-db`
-  - Phạm vi: Giao diện Admin (`src/admin/`), CSDL PostgreSQL (`script/database.sql`), sơ đồ ERD, phần Admin trong báo cáo.
-- **Thành viên B (Trần Nguyễn Tuấn Minh - MSSV: 24127084):**
-  - Nhánh làm việc: `feat/user-ui`
-  - Phạm vi: Giao diện User (`src/user/`), cấu hình Maven (`pom.xml`), phần User và tổng hợp Báo cáo (`BaoCao.pdf`).
-- **Phần sở hữu chung (BẮT BUỘC review chéo trước khi chỉnh sửa):** `server/`, `shared/` (DTO, giao thức Socket), `pom.xml`, `docs/plan.md`.
-- **Tiến độ và thời hạn:** BẮT BUỘC tra cứu `docs/plan.md`; không lưu lặp lịch trình trong tệp này.
+- **Mục đích dự án:** Hệ thống chat Client-Server trên nền tảng Desktop (Java Chat System) phục vụ đồ án Java, hỗ trợ nhắn tin 1-1 realtime/offline, chat nhóm mã hóa Server-side AES-GCM, quản lý bạn bè, tích hợp LLM hỗ trợ soạn tin và phân hệ Quản trị (Admin) thống kê số liệu.
+- **Môi trường & Công nghệ cốt lõi:**
+  - **Ngôn ngữ:** Java 21 LTS (OpenJDK / Oracle JDK 21).
+  - **Desktop GUI:** JavaFX 21 (OpenJFX 21.0.5) + CSS (Window Desktop trên Windows, không làm Web/HTML).
+  - **Build & Quản lý gói:** Apache Maven (`pom.xml`), cấu trúc mã nguồn `src/`.
+  - **Cơ sở dữ liệu:** PostgreSQL 16+ cục bộ (port 5432), kết nối qua `pgJDBC 42.7.4`.
+  - **Giao tiếp Mạng & Realtime:** Java TCP Socket thuần (`java.net.Socket`, `ServerSocket`), đóng gói JSON bằng Google Gson 2.11.0 (không dùng WebSocket).
+  - **Bảo mật & Dịch vụ ngoài:** Băm mật khẩu BCrypt (`jBCrypt 0.4`), gửi mail khôi phục mật khẩu qua Jakarta Mail 2.1.3 (Angus Mail), gọi LLM API qua `java.net.http.HttpClient` (JDK 21), mã hóa nhóm AES-GCM qua `javax.crypto`.
 
 ---
 
-## 2. Bản đồ Tài liệu Tham chiếu (Kích hoạt theo Ngữ cảnh)
+## 2. Bản đồ Thư mục (Repo Map)
 
-- **Khi xem yêu cầu nghiệp vụ gốc và tiêu chuẩn nộp bài:**
-  -> BẮT BUỘC đọc `docs/final-project.pdf` (Nguồn chân lý cao nhất).
-- **Khi kiểm tra tiến độ, danh mục màn hình hoặc task cần làm:**
-  -> BẮT BUỘC đọc `docs/plan.md`.
-- **Khi chọn thư viện, phiên bản JDK hoặc kiến trúc Client-Server:**
-  -> BẮT BUỘC tuân thủ `docs/tech-stack.md`.
-- **Khi thiết kế, lập trình hoặc rà soát giao diện Admin:**
-  -> BẮT BUỘC đọc [chuẩn thiết kế Admin](docs/admin-spec/admin-design-system.md), tái sử dụng `src/admin/admin.css` và giữ JavaFX 21; áp dụng `design-taste-frontend` và `ui-ux-pro-max` theo [hướng dẫn skill UI/UX](docs/admin-spec/ui-ux-skills.md), PHẢI đối chiếu gợi ý với JavaFX 21 và phạm vi ứng dụng desktop.
-- **Khi thiết kế bảng, tra cứu CSDL, xem sơ đồ ERD hoặc viết truy vấn SQL/transaction:**
-  -> BẮT BUỘC đọc `docs/database/schema.md` (Tài liệu CSDL duy nhất: chứa 13 bảng, 65 cột, sơ đồ Mermaid ERD và cẩm nang vận hành backend).
+- `src/admin/`: Phân hệ Giao diện Quản trị JavaFX 21 + CSS (Thành viên A - Hải quản lý).
+- `src/user/`: Phân hệ Giao diện Người dùng JavaFX 21 + CSS (Thành viên B - Minh quản lý).
+- `src/server/`: Máy chủ Backend TCP Socket (Network, Dispatcher, Service, DAO) (Sở hữu chung, bắt buộc review chéo).
+- `src/shared/`: Giao thức Socket JSON, DTOs (Records), Enums dùng chung giữa Client và Server (Sở hữu chung, cấm nhập JavaFX).
+- `script/`: `database.sql` (DDL PostgreSQL tạo CSDL từ database rỗng) và các tệp kiểm thử SQL tại `script/tests/`.
+- `docs/`: Toàn bộ tài liệu đặc tả nghiệp vụ, tiến độ, CSDL, chuẩn UI và báo cáo.
+- `git/`: Ảnh chụp minh chứng Git commit của hai thành viên phục vụ nộp bài.
+- `server.properties.example`: Tệp cấu hình mẫu môi trường Server (cổng mạng, CSDL, SMTP, LLM, KEK).
 
 ---
 
-## 3. Tiêu chuẩn Đặt tên Toàn diện (Naming Conventions)
+## 3. Các Lệnh Thực thi (Commands)
 
-Mọi tệp tin, thư mục và thành phần mã nguồn trong dự án BẮT BUỘC tuân thủ các quy chuẩn chuẩn ngành sau:
-
-| Đối tượng | Quy chuẩn đặt tên | Ví dụ hợp lệ | Ví dụ vi phạm |
-| :--- | :--- | :--- | :--- |
-| **Tài liệu gốc tại root** | `UPPER_SNAKE_CASE.md` | `README.md`, `AGENTS.md` | `readme.md`, `Agents.md` |
-| **Tài liệu trong `docs/`** | `kebab-case.md` | `plan.md`, `tech-stack.md`, `final-project.pdf` | `Tech_Stack.md`, `Final Project.pdf` |
-| **Thư mục (Directories)** | `kebab-case` hoặc `lowercase` | `src/admin/`, `src/user/`, `docs/database/` | `src/AdminUI/`, `docs/Database Schema/` |
-| **Java Packages** | `lowercase` liền nhau (phân cấp dấu chấm) | `com.chatapp.admin`, `com.chatapp.shared.dto` | `com.chatapp.Admin`, `com.chatapp.user_ui` |
-| **Java Classes / Interfaces** | `PascalCase` (Danh từ / Cụm danh từ) | `UserManagementPanel`, `UserDAO`, `SocketServer` | `userManagementPanel`, `user_dao` |
-| **Java Methods / Variables**| `camelCase` (Động từ / Cụm động từ cho hàm) | `calculateFriends()`, `sendMessage()`, `isOnline` | `CalculateFriends()`, `send_message` |
-| **Java Constants (Hằng số)**| `UPPER_SNAKE_CASE` | `DEFAULT_PORT`, `MAX_RETRIES`, `SESSION_TIMEOUT`| `defaultPort`, `MaxRetries` |
-| **CSDL Bảng & Cột (SQL)** | `snake_case` (chữ thường nối gạch dưới) | Bảng: `login_history`<br>Cột: `sender_id`, `created_at` | Bảng: `LoginHistory`<br>Cột: `senderId`, `CreatedAt` |
-| **CSDL Ràng buộc & Index** | Tiền tố chuẩn + `snake_case` | `pk_users`, `fk_fr_sender`, `uq_activity_session`, `chk_fr_no_self`, `idx_login_time` | `primary_key_1`, `FK_1`, `IndexUser` |
-| **Socket JSON Actions** | `UPPER_SNAKE_CASE` | `AUTH_LOGIN`, `CHAT_SEND_DM`, `ACCOUNT_LOCKED` | `authLogin`, `chat_send_dm` |
-| **Git Branches** | `kebab-case` có tiền tố phân loại | `feat/admin-db`, `feat/user-ui`, `fix/socket-reconnect` | `Admin_DB`, `feat_user`, `MinhBranch` |
-| **Git Commits** | Conventional Commits (`type(scope): msg`) | `feat(admin-ui): create user table`, `docs: update plan` | `update code`, `fix bug`, `DONE` |
-
----
-
-## 4. Môi trường Biên dịch & Thực thi
-
-- **Phiên bản Java:** Java 21 LTS (OpenJDK / Oracle JDK 21).
-- **Công cụ build:** Apache Maven (`pom.xml`).
-- **Cơ sở dữ liệu:** PostgreSQL 16+ chạy cục bộ (port 5432).
-  - Script tạo CSDL từ database rỗng: `script/database.sql`.
-- **Thư mục mã nguồn:**
-  - Giao diện Admin: `src/admin/`
-  - Giao diện User: `src/user/`
-  - CSDL DDL: `script/database.sql`
-
----
-
-## 5. Quy tắc Lập trình & Kiến trúc
-
-- **Tiêu chuẩn Giao diện (Window Java — JavaFX 21 + CSS):**
-  - BẮT BUỘC dùng **JavaFX 21** với stylesheet **CSS** (ứng dụng desktop cửa sổ trên Windows, kích thước chuẩn ~1000x700, đóng gói 2 file JAR độc lập; TUYỆT ĐỐI KHÔNG làm ứng dụng Web/HTML).
-  - BẮT BUỘC đổ sẵn dữ liệu mẫu sống động vào TableView, danh sách bạn bè và bong bóng chat phục vụ chụp ảnh báo cáo mốc 20%.
-- **Hệ thống Máy chủ (Backend Java):**
-  - BẮT BUỘC lập trình hoàn toàn bằng Java 21 LTS thuần túy (Java Server đa luồng), quản lý các phiên kết nối online/offline, điều phối nghiệp vụ và kết nối PostgreSQL qua JDBC (`pgJDBC`).
-- **Giao tiếp Mạng (TCP Socket — Không phải WebSocket):**
-  - BẮT BUỘC dùng **TCP Socket thuần của Java** (`java.net.Socket`, `java.net.ServerSocket` trên tầng Transport/OS mạng).
-  - TUYỆT ĐỐI KHÔNG dùng WebSocket (`ws://`, `wss://`), Socket.io hay bất kỳ giao thức Web nào.
-  - Định dạng dữ liệu truyền tải đóng gói qua **Gson (JSON)** (`action`, `session_id`, `payload`, `status`, `error`).
-- **Tiêu chuẩn Cơ sở dữ liệu & Truy vấn:**
-  - BẮT BUỘC dùng `try-with-resources` cho toàn bộ `Connection`, `PreparedStatement` và `ResultSet`.
-  - TUYỆT ĐỐI KHÔNG nối chuỗi SQL trực tiếp. LUÔN LUÔN dùng truy vấn có tham số hóa với dấu `?`.
-  - LUÔN LUÔN đảm bảo tính toàn vẹn giao dịch (`conn.setAutoCommit(false)`) khi thao tác thay đổi trên nhiều bảng.
-- **Bảo mật & Mạng:**
-  - TUYỆT ĐỐI KHÔNG lưu mật khẩu dạng văn bản thô. LUÔN LUÔN băm bằng BCrypt (`BCrypt.hashpw`).
-  - TUYỆT ĐỐI KHÔNG hardcode mật khẩu kết nối CSDL, khóa mã hóa chủ (KEK), thông tin email SMTP hoặc API key LLM trong ứng dụng Client hoặc đẩy lên Git.
-  - BẮT BUỘC dùng Java Cryptography API khi triển khai phương án AES-GCM phía Server (mỗi nhóm 1 khóa DEK, IV ngẫu nhiên 12 byte Base64). PHẢI giữ trạng thái chờ giảng viên xác nhận mức đáp ứng yêu cầu mã hóa; không tuyên bố đây là E2EE.
-- **Mẫu Kiến trúc Chuẩn (Golden Patterns):**
-  - Khung điều khiển: BẮT BUỘC dùng bố cục JavaFX, chẳng hạn `BorderPane` với thanh điều hướng và vùng nội dung thay đổi; có thể dùng `StackPane` để chứa các trang.
-  - Khung chat: PHẢI tách vùng danh sách hội thoại, vùng bong bóng chat trong `ScrollPane` và vùng nhập tin nhắn bằng các thành phần JavaFX.
-  - Bảng và biểu đồ: BẮT BUỘC dùng `TableView` và JavaFX Charts (`BarChart`); không dùng thành phần Swing/AWT hoặc JFreeChart.
-  - Giao thức Socket: Tuân thủ định dạng gói JSON Gson chuẩn (`action`, `session_id`, `payload`, `status`, `error`).
+- **Biên dịch toàn bộ dự án:**
+  ```powershell
+  mvn clean compile
+  ```
+- **Đóng gói file JAR:**
+  ```powershell
+  mvn clean package
+  ```
+- **Chạy ứng dụng User (Giao diện người dùng):**
+  ```powershell
+  mvn javafx:run
+  ```
+- **Chạy ứng dụng Admin (Giao diện quản trị):**
+  ```powershell
+  mvn compile exec:java -Dexec.mainClass="admin.AdminApplication"
+  ```
+- **Chạy Máy chủ Backend (Server):**
+  ```powershell
+  mvn compile exec:java -Dexec.mainClass="server.ServerApplication"
+  ```
+- **Chạy toàn bộ kiểm thử:**
+  ```powershell
+  mvn test
+  ```
+- **Chạy một file kiểm thử hoặc test case đơn lẻ:**
+  ```powershell
+  mvn test -Dtest=AuthServiceTest
+  mvn test -Dtest=AuthServiceTest#testLoginSuccess
+  ```
+- **Khởi tạo và kiểm thử CSDL PostgreSQL từ dòng lệnh:**
+  ```powershell
+  psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/database.sql
+  psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/tests/email-uniqueness.sql
+  ```
 
 ---
 
-## 6. Vùng cấm Tuyệt đối (DANH SÁCH CẤM / TUYỆT ĐỐI KHÔNG)
+## 4. Kiến trúc & Quy ước Code (Architecture & Conventions)
 
-- **TUYỆT ĐỐI KHÔNG tự ý thực thi `git commit` hoặc `git push`** trừ khi người dùng ra lệnh trực tiếp trong prompt.
-- **NGHIÊM CẤM đọc hoặc tham chiếu các tệp trong `docs/database/archive/` hoặc `docs/archive/`** — đây là các bản nháp lịch sử đã lỗi thời.
-- **NGHIÊM CẤM sửa chéo thư mục của thành viên khác:**
-  - Khi làm việc cho Hải: CHỈ sửa mã nguồn trong `src/admin/`, `script/` và tài liệu Admin.
-  - Khi làm việc cho Minh: CHỈ sửa mã nguồn trong `src/user/`, cấu hình Maven và tài liệu User.
-  - TUYỆT ĐỐI KHÔNG sửa mã nguồn chung (`server/`, `shared/`) khi chưa có sự thống nhất rõ ràng giữa hai bạn.
-- **NGHIÊM CẤM tự ý đưa vào các framework ngoài danh mục:**
-  - TUYỆT ĐỐI KHÔNG thêm Spring Boot, Hibernate/JPA, Jackson, Lombok hoặc Supabase.
-  - TUYỆT ĐỐI KHÔNG dùng WebSocket, Socket.io, HTTP Servlet hoặc công nghệ Web làm nền tảng chat; BẮT BUỘC dùng Java TCP Socket thuần và Window Java Desktop UI.
-  - CHỈ sử dụng các thư viện đã được phê duyệt trong `docs/tech-stack.md` (JavaFX 21, pgJDBC, Gson, Jakarta Mail, BCrypt, HttpClient).
-- **TUYỆT ĐỐI KHÔNG sử dụng đường dẫn tệp tuyệt đối của máy cá nhân:**
-  - LUÔN LUÔN dùng đường dẫn tương đối lấy thư mục gốc của repository làm chuẩn (ví dụ: `docs/plan.md`, `script/database.sql`).
-
----
-
-## 7. Quy tắc Cập nhật & Bảo trì AGENTS.md
-
-Để bảo đảm `AGENTS.md` luôn là "Kim chỉ nam tối cao" tinh gọn, chính xác và không làm quá tải ngữ cảnh (context window) của AI, việc cập nhật tệp này BẮT BUỘC tuân thủ các nguyên tắc sau:
-
-1. **Phân định Ranh giới Nội dung (Nguyên tắc Single Source of Truth):**
-   - **CHỈ ghi vào `AGENTS.md`:** Các nguyên tắc chỉ đạo hệ thống bất biến, ranh giới trách nhiệm hai thành viên, tiêu chuẩn đặt tên, môi trường kỹ thuật cốt lõi và danh sách vùng cấm.
-   - **TUYỆT ĐỐI KHÔNG ghi vào `AGENTS.md`:**
-     - Danh sách việc cần làm (task), checklist tiến độ, deadline -> BẮT BUỘC lưu tại `docs/plan.md`.
-     - Chi tiết bảng, cột, kiểu dữ liệu, sơ đồ ERD, truy vấn SQL -> BẮT BUỘC lưu tại `docs/database/schema.md`.
-     - Hướng dẫn chi tiết thư viện, cấu hình build chi tiết -> BẮT BUỘC lưu tại `docs/tech-stack.md`.
-     - Các đoạn mã giả, ghi chú cá nhân, hoặc nhật ký thảo luận tạm thời.
-
-2. **Điều kiện Kích hoạt Cập nhật (When to update):**
-   - CHỈ cập nhật khi: Có chỉ đạo trực tiếp từ người dùng, hoặc phát sinh quy chuẩn/vùng cấm mới cần khóa cứng sau khi cả hai thành viên đã thống nhất.
-   - TUYỆT ĐỐI KHÔNG tự ý suy diễn hoặc tự tiện thêm quy tắc thử nghiệm tạm thời.
-
-3. **Tiêu chuẩn Biên soạn & Định dạng (Formatting Standards):**
-   - BẮT BUỘC giữ vững 100% tiếng Việt chuẩn mực, rõ nghĩa, không pha trộn tiếng Anh tùy tiện.
-   - BẮT BUỘC dùng các từ khóa chỉ thị dứt khoát (RFC 2119: BẮT BUỘC, PHẢI, NGHIÊM CẤM, TUYỆT ĐỐI KHÔNG, LUÔN LUÔN).
-   - Trình bày dạng gạch đầu dòng hoặc bảng biểu súc tích; TUYỆT ĐỐI KHÔNG viết văn xuôi dài dòng, không dùng từ ngữ cảm thán hoặc trang trí thừa.
-
-4. **Kiểm tra Xung đột & Tinh giản (No Duplication / No Conflict):**
-   - Trước khi thêm nội dung mới, BẮT BUỘC rà soát toàn bộ tệp để đảm bảo quy tắc mới KHÔNG xung đột hoặc lặp lại với các mục có sẵn.
-   - Khi một quy tắc cũ bị thay thế hoặc hết giá trị, PHẢI xóa bỏ hoặc cập nhật đè trực tiếp thay vì ghi thêm lời giải thích chắp vá.
+- **Kiến trúc Phân tầng Máy chủ (Server Layering):**
+  - Luồng dữ liệu một chiều bắt buộc: `Network/Socket (ClientHandler) -> Dispatcher (Router/Validation) -> Service (Business Logic) -> DAO (pgJDBC/SQL)`.
+  - TUYỆT ĐỐI KHÔNG mở `Connection` hoặc gọi truy vấn SQL tại tầng Socket/Handler.
+  - Tầng DAO chỉ chịu trách nhiệm truy xuất CSDL; không chứa logic điều phối mạng Socket.
+- **An toàn Đa luồng & Quản lý Kết nối:**
+  - Mỗi client kết nối được quản lý độc lập trên một luồng riêng biệt (khuyến khích Java 21 Virtual Threads: `Executors.newVirtualThreadPerTaskExecutor()`).
+  - Quản lý danh sách phiên online bằng cấu trúc thread-safe (`ConcurrentHashMap<Long, ClientHandler>`).
+  - BẮT BUỘC xử lý ngắt kết nối an toàn (Graceful Disconnect): giải phóng tài nguyên luồng, đóng socket, xóa session và broadcast trạng thái offline cho bạn bè liên quan.
+- **Giao thức Socket JSON & DTOs:**
+  - Dùng Gson đóng gói theo chuẩn 5 trường:
+    - Gói tin yêu cầu (Request): `{"action": "...", "session_id": "...", "payload": { ... }}`
+    - Gói tin phản hồi (Response): `{"action": "...", "status": "SUCCESS" | "ERROR", "error": "...", "payload": { ... }}`
+  - DTOs trong `src/shared/` BẮT BUỘC là Java 21 `record` hoặc POJO thuần túy, serialize 2 chiều qua Gson; NGHIÊM CẤM phụ thuộc hoặc nhập thư viện UI `javafx.*`.
+- **Thao tác CSDL & Transaction:**
+  - Sử dụng `try-with-resources` cho mọi `Connection`, `PreparedStatement`, `ResultSet`.
+  - Tham số hóa 100% bằng dấu `?` để ngăn ngừa SQL Injection (tuyệt đối không nối chuỗi SQL).
+  - Quản lý giao dịch: `conn.setAutoCommit(false)`, `commit()` khi thành công, `rollback()` khi gặp lỗi.
+  - Áp dụng `pg_advisory_xact_lock(-1::bigint)` khi thay đổi trạng thái tài khoản Admin theo chuẩn `docs/database/schema.md`.
+- **Xử lý Ngoại lệ & Logging:**
+  - Cô lập ngoại lệ tại từng phiên client; không để lỗi một client làm sập luồng Server chính.
+  - Trả về mã lỗi hoặc thông điệp rõ ràng qua JSON `status="ERROR"`; TUYỆT ĐỐI KHÔNG gửi raw stack trace hoặc SQL internal ra client.
+  - Sử dụng `java.util.logging.Logger` từ thư viện chuẩn Java hoặc console log có timestamp, class name và level (`INFO`, `WARNING`, `SEVERE`).
+- **Quy ước Đặt tên (Naming Conventions):**
+  - **Packages:** `lowercase` phân cách bằng dấu chấm (`server.service`, `server.dao`, `shared.dto`).
+  - **Classes / Records:** `PascalCase` kèm hậu tố chức năng (`ClientHandler`, `ChatService`, `UserDAO`, `LoginRequestDTO`).
+  - **Socket Actions:** `UPPER_SNAKE_CASE` (`AUTH_LOGIN`, `CHAT_SEND_DM`, `ACCOUNT_LOCKED`).
+  - **CSDL (Bảng / Cột / Ràng buộc):** `snake_case` cho bảng/cột; tiền tố `pk_*`, `fk_*`, `uq_*`, `idx_*` cho ràng buộc và index.
+- **Quy ước Git:**
+  - **Branches:** `kebab-case` có tiền tố (`feat/admin-db`, `feat/user-ui`, `feat/server-backend`, `fix/socket-reconnect`).
+  - **Commits:** Conventional Commits (`type(scope): message`, ví dụ: `feat(server): implement virtual thread socket listener`).
 
 ---
 
-## 8. Phạm vi Quy chuẩn Giao diện
+## 5. Ranh giới & Điều cấm (Boundaries / Guardrails)
 
-- BẮT BUỘC dùng JavaFX 21 cho cả hai phân hệ.
-- PHẢI áp dụng chuẩn Admin tại `docs/admin-spec/admin-design-system.md` và `src/admin/admin.css` cho `src/admin/` theo mục 2.
-- PHẢI áp dụng các quy chuẩn bên dưới cho `src/user/`; TUYỆT ĐỐI KHÔNG tự áp đặt bảng màu, kích thước hoặc bố cục User lên Admin khi chưa có thống nhất mới.
+- **TUYỆT ĐỐI KHÔNG tự ý thực thi `git commit` hoặc `git push`** trừ khi nhận được chỉ thị rõ ràng trong prompt của người dùng.
+- **NGHIÊM CẤM đưa thư viện JavaFX (`javafx.*`) vào `src/server/` và `src/shared/`**: Server và Shared phải độc lập hoàn toàn với GUI Desktop.
+- **NGHIÊM CẤM thêm framework hoặc dependency mới** ngoài stack đã thống nhất (TUYỆT ĐỐI KHÔNG thêm Spring Boot, Hibernate/JPA, Jackson, Lombok, Supabase, hoặc WebSocket).
+- **NGHIÊM CẤM sửa chéo vùng trách nhiệm khi chưa thống nhất:**
+  - Khi làm việc cho Hải: chỉ sửa `src/admin/`, `script/` và tài liệu Admin.
+  - Khi làm việc cho Minh: chỉ sửa `src/user/`, `pom.xml` và tài liệu User.
+  - Mã nguồn chung (`src/server/`, `src/shared/`, `pom.xml`, `docs/plan.md`) BẮT BUỘC review chéo trước khi thay đổi.
+- **NGHIÊM CẤM hardcode hoặc commit thông tin nhạy cảm:**
+  - Mật khẩu CSDL, khóa AES-GCM (KEK), tài khoản SMTP, khóa LLM API BẮT BUỘC nạp từ `server.properties` hoặc biến môi trường.
+  - TUYỆT ĐỐI KHÔNG commit `server.properties`, `.env`, keystore hay database dump lên Git; luôn kiểm tra qua `server.properties.example`.
+- **NGHIÊM CẤM nối chuỗi SQL hoặc gọi SQL ngoài tầng DAO:** Toàn bộ truy vấn CSDL phải dùng `PreparedStatement` và nằm gọn trong DAO.
+- **TUYỆT ĐỐI KHÔNG sử dụng đường dẫn tuyệt đối của máy cá nhân:** Luôn dùng đường dẫn tương đối từ gốc repository (ví dụ: `script/database.sql`, `docs/plan.md`).
+- **NGHIÊM CẤM tham chiếu các tệp trong `docs/archive/` hoặc `docs/database/archive/`** (bản nháp cũ đã lỗi thời).
 
-1. **Chuẩn Công nghệ & Nguồn Chân lý Duy nhất (Single Source of Truth for UI):**
-   - Tối đa hóa việc sử dụng các Layout Pane chuẩn của **JavaFX 21** (`BorderPane`, `HBox`, `VBox`, `StackPane`, `GridPane`).
-   - **Phân hệ User (`src/user/`):** Mọi quy chuẩn về Design Tokens, Khoảng cách (8-point grid), Ma trận bo góc chọn lọc, Quy tắc chống AI Slop, Quy tắc đường viền không trùng lặp (Single Border Source) và Vòng lặp nguyên tử BẮT BUỘC tuân thủ tài liệu gốc: `docs/ui-spec/base-ui-spec.md` và stylesheet `src/user/theme.css`.
-   - **Phân hệ Admin (`src/admin/`):** BẮT BUỘC tuân thủ tài liệu [chuẩn thiết kế Admin](docs/admin-spec/admin-design-system.md) và stylesheet `src/admin/admin.css`. Cùng giữ JavaFX 21 và độc lập namespace CSS.
+---
 
-2. **Tham chiếu & Áp dụng Mẫu Thiết kế Chuẩn (UI/UX Benchmarking & Design Patterns):**
-   - Lấy chuẩn thiết kế từ các ứng dụng chat desktop hiện đại hàng đầu (**Discord, Telegram, Zalo**).
-   - Tuân thủ **Định luật Jakob (Jakob's Law)**: Ưu tiên sử dụng các **Mẫu thiết kế (Design Patterns)** quen thuộc (ví dụ: Chia cột `Split-Pane` cho danh sách hội thoại và khung chat, Thẻ `Card` căn giữa cho Đăng nhập/Đăng ký, các nút hành động Call-to-Action rõ ràng).
+## 6. Bảng Điều hướng Tài liệu (Progressive Disclosure)
 
-3. **Tính Nhất quán Nghiêm ngặt về Thị giác & Khoảng cách (Strict Visual & Spacing Consistency):**
-   - BẮT BUỘC duy trì **Khoảng đệm (Padding)** (`Insets`) và **Khoảng cách lề (Margin)** hợp lý theo `base-ui-spec.md`, tuyệt đối không để các thành phần giao diện dính sát vào mép cửa sổ.
-   - Áp dụng thống nhất một **Bảng màu chuẩn (Color Palette)**: Màu nền (`Background`), Màu bề mặt thẻ (`Surface / Card`), Màu chủ đạo (`Primary`), Màu chữ chính/phụ (`Text Primary / Secondary`), và Màu trạng thái ngữ nghĩa (`Semantic Colors` cho lỗi, thành công, online/offline).
-   - BẮT BUỘC đảm bảo mọi thành phần tương tác (nút bấm, ô nhập, menu) phải thể hiện rõ các **Trạng thái Giao diện (UI States)**: Mặc định (`Default`), Di chuột (`Hover`), Tiêu điểm (`Focus`), và Vô hiệu hóa (`Disabled`).
+Chỉ tra cứu và đọc tài liệu chuyên sâu khi làm việc đúng ngữ cảnh tương ứng:
+
+| Ngữ cảnh / Loại công việc | Tài liệu cần kích hoạt | Nội dung trọng tâm |
+| :--- | :--- | :--- |
+| **Yêu cầu nghiệp vụ & Tiêu chuẩn nộp bài** | `docs/final-project.pdf` | Nguồn chân lý cao nhất về đề bài, phân công và thang điểm. |
+| **Tiến độ, phân công & Checklist task** | `docs/plan.md` | Lịch trình mốc 20%/80%, phân vai A–B và trạng thái hoàn thành. |
+| **Tech stack & Quyết định công nghệ** | `docs/tech-stack.md` | Danh mục thư viện đã chốt, phiên bản JDK, các quyết định còn mở. |
+| **CSDL, Schema & Sơ đồ ERD** | `docs/database/schema.md` | 13 bảng, 65 cột, sơ đồ Mermaid ERD, cẩm nang transaction & advisory lock. |
+| **Script tạo CSDL (DDL)** | `script/database.sql` | Mã SQL tạo CSDL sạch từ database rỗng (chạy độc lập). |
+| **Giao diện Admin (JavaFX 21 + CSS)** | `docs/admin-spec/admin-design-system.md`<br>`src/admin/admin.css` | Hệ thống token, kích thước cửa sổ 1000x700, layout và CSS Admin. |
+| **Giao diện User (JavaFX 21 + CSS)** | `docs/ui-spec/base-ui-spec.md`<br>`src/user/theme.css` | 8-point grid, token, bảng màu chat desktop, layout và CSS User. |
+| **Cấu hình môi trường Server** | `server.properties.example` | Mẫu tham số môi trường chuẩn (cổng TCP, CSDL, SMTP, LLM, KEK). |
