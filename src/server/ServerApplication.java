@@ -1,0 +1,114 @@
+package server;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import server.config.ServerConfig;
+import server.dispatcher.Dispatcher;
+import server.network.ClientHandler;
+import server.network.SessionManager;
+
+/**
+ * Máy chủ TCP Socket chính của Java Chat System, dùng Java 21 Virtual Threads cho mỗi Client.
+ */
+public final class ServerApplication {
+    public static final int DEFAULT_PORT = ServerConfig.DEFAULT_PORT;
+    private static final Logger LOGGER = Logger.getLogger(ServerApplication.class.getName());
+
+    private final int configuredPort;
+    private final SessionManager sessionManager;
+    private final Dispatcher dispatcher;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    private volatile boolean running;
+    private volatile ServerSocket serverSocket;
+    private volatile int boundPort = -1;
+
+    public ServerApplication(ServerConfig config, SessionManager sessionManager, Dispatcher dispatcher) {
+        this(Objects.requireNonNull(config, "config").serverPort(), sessionManager, dispatcher);
+    }
+
+    public ServerApplication(int port, SessionManager sessionManager, Dispatcher dispatcher) {
+        this.configuredPort = port;
+        this.sessionManager = Objects.requireNonNull(sessionManager, "sessionManager");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+    }
+
+    public static void main(String[] args) {
+        ServerConfig config = ServerConfig.load();
+        SessionManager sessionManager = new SessionManager();
+        Dispatcher dispatcher = new Dispatcher();
+        ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);
+
+        Runtime.getRuntime().addShutdownHook(new Thread(app::stop, "server-shutdown"));
+        try {
+            app.start();
+        } catch (IOException ex) {
+            LOGGER.log(Level.SEVERE, "Không thể khởi chạy TCP Server trên cổng " + config.serverPort(), ex);
+            System.exit(1);
+        }
+    }
+
+    public synchronized int bind() throws IOException {
+        if (serverSocket != null && !serverSocket.isClosed()) {
+            return boundPort;
+        }
+        ServerSocket socket = new ServerSocket(configuredPort);
+        this.serverSocket = socket;
+        this.boundPort = socket.getLocalPort();
+        this.running = true;
+        LOGGER.info("Java Chat TCP Server đang lắng nghe trên cổng " + boundPort);
+        return boundPort;
+    }
+
+    public void acceptLoop() {
+        ServerSocket socket = this.serverSocket;
+        if (socket == null) {
+            throw new IllegalStateException("Phải gọi bind() trước khi chạy acceptLoop().");
+        }
+        while (running && !socket.isClosed()) {
+            try {
+                Socket clientSocket = socket.accept();
+                executor.submit(new ClientHandler(clientSocket, sessionManager, dispatcher));
+            } catch (SocketException ex) {
+                if (running) {
+                    LOGGER.log(Level.WARNING, "ServerSocket gặp lỗi kết nối", ex);
+                }
+            } catch (IOException ex) {
+                if (running) {
+                    LOGGER.log(Level.WARNING, "Lỗi khi chấp nhận kết nối client mới", ex);
+                }
+            }
+        }
+    }
+
+    public void start() throws IOException {
+        bind();
+        acceptLoop();
+    }
+
+    public int getBoundPort() {
+        return boundPort;
+    }
+
+    public void stop() {
+        running = false;
+        ServerSocket socket = this.serverSocket;
+        if (socket != null && !socket.isClosed()) {
+            try {
+                socket.close();
+            } catch (IOException ex) {
+                LOGGER.log(Level.FINE, "Lỗi khi đóng ServerSocket", ex);
+            }
+        }
+        sessionManager.closeAll();
+        executor.shutdownNow();
+        LOGGER.info("Java Chat TCP Server đã dừng an toàn.");
+    }
+}

@@ -1,0 +1,75 @@
+package shared;
+
+/**
+ * Danh mục mã hành động giao tiếp TCP Socket JSON giữa Client và Server.
+ * Phải khớp 1:1 với đặc tả trong docs/protocol.md.
+ */
+public enum SocketAction {
+    // Auth & Hồ sơ (Dùng chung)
+    AUTH_REGISTER,
+    AUTH_LOGIN,
+    AUTH_LOGOUT,
+    AUTH_FORGOT_PASSWORD,
+    AUTH_CHANGE_PASSWORD,
+    USER_GET_PROFILE,
+    USER_UPDATE_PROFILE,
+
+    // Bạn bè, Chặn & Tìm kiếm (User)
+    FRIEND_LIST,
+    FRIEND_ONLINE_LIST,
+    FRIEND_REQUEST_LIST,
+    FRIEND_SEARCH_USERS,
+    FRIEND_SEND_REQUEST,
+    FRIEND_RESPOND_REQUEST,
+    FRIEND_UNFRIEND,
+    FRIEND_BLOCK,
+
+    // Chat 1-1, Tìm kiếm, Báo cáo Spam & LLM (User)
+    DM_SEND,
+    DM_HISTORY,
+    DM_MARK_READ,
+    DM_CLEAR_ALL,
+    DM_HIDE_MESSAGES,
+    DM_SEARCH_LOCAL,
+    SEARCH_GLOBAL,
+    SPAM_REPORT_SUBMIT,
+    LLM_SUGGEST,
+
+    // Nhóm chat & Mã hóa AES-GCM (User)
+    GROUP_LIST,
+    GROUP_CREATE,
+    GROUP_RENAME,
+    GROUP_DETAIL,
+    GROUP_ADD_MEMBER,
+    GROUP_ASSIGN_ADMIN,
+    GROUP_REMOVE_MEMBER,
+    GROUP_SEND_MESSAGE,
+    GROUP_HISTORY,
+
+    // Server Push Realtime (Server -> Client)
+    PUSH_DM_NEW,
+    PUSH_GROUP_MSG_NEW,
+    PUSH_FRIEND_REQUEST,
+    PUSH_FRIEND_STATUS,
+    PUSH_GROUP_UPDATED,
+    PUSH_ACCOUNT_LOCKED,
+
+    // Quản trị Hệ thống (Admin — bắt buộc role = ADMIN)
+    ADMIN_USER_LIST,
+    ADMIN_USER_CREATE,
+    ADMIN_USER_UPDATE,
+    ADMIN_USER_CHANGE_STATUS,
+    ADMIN_USER_RESET_PASSWORD,
+    ADMIN_USER_LOGIN_HISTORY,
+    ADMIN_USER_FRIENDS,
+    ADMIN_GLOBAL_LOGIN_HISTORY,
+    ADMIN_GROUP_LIST,
+    ADMIN_GROUP_DETAIL,
+    ADMIN_SPAM_LIST,
+    ADMIN_SPAM_LOCK_USER,
+    ADMIN_NEW_USERS_STATS,
+    ADMIN_FRIEND_STATS,
+    ADMIN_ACTIVE_USERS_STATS,
+    ADMIN_CHART_REGISTRATIONS,
+    ADMIN_CHART_ACTIVITY
+}

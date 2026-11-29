@@ -184,7 +184,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 ## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026)
 
 > **Tài liệu hợp đồng đi kèm:** [protocol.md](protocol.md) · [test-checklist.md](test-checklist.md) · [Architecture Decision Records](adr/README.md)  
-> **Nguyên tắc chia việc 50/50:** Khóa hợp đồng chung & lõi hạ tầng ở GĐ1 → Chia theo chiều dọc (Hải: DB/Admin Backend + Admin Client; Minh: Socket Core/User Backend + User Client) ở GĐ2–GĐ3 → Kiểm thử E2E, đóng gói `release/` & Báo cáo ở GĐ4.
+> **Nguyên tắc chia việc 50/50:** Toàn bộ GĐ1 do **Minh** triển khai (Hải review chéo phần dùng chung) để khóa xong hạ tầng lõi → Chia theo chiều dọc (Hải: DB/Admin Backend + Admin Client; Minh: User Backend + User Client) ở GĐ2–GĐ3 (cân bằng khối lượng bù phần GĐ1 nếu cần) → Kiểm thử E2E, đóng gói `release/` & Báo cáo ở GĐ4.
 
 ### 4.1 Giai đoạn 0 — Setup Repository (Không viết code)
 - [x] Tạo thư mục `src/server/`, `src/shared/`, `test/`, `release/` (`.gitkeep`), `client.properties.example` và cập nhật `.gitignore`.
@@ -192,12 +192,12 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 - [x] Tạo đặc tả hợp đồng giao thức [protocol.md](protocol.md) và ma trận kiểm thử [test-checklist.md](test-checklist.md).
 - [x] Cập nhật [tech-stack.md](tech-stack.md), [plan.md](plan.md) và [README.md](../README.md) đồng bộ Mốc 80%.
 
-### 4.2 Giai đoạn 1 — Khớp nối Hợp đồng & Hạ tầng Lõi (Ngày 1–3)
-- [ ] **Task S1 (Chung — Minh tạo, Hải review):** Triển khai `src/shared/` (`SocketAction`, `SocketRequest`, `SocketResponse`, DTO `record`s — cấm `javafx.*`).
-- [ ] **Task S2 (Chung — Minh cập nhật, Hải review):** Cập nhật `pom.xml` bổ sung `junit-jupiter` (`scope=test`), `<testSourceDirectory>test</testSourceDirectory>`, `maven-surefire-plugin` và `maven-shade-plugin` xuất `Server.jar`, `Admin.jar`, `User.jar`.
-- [ ] **Task H1 (Hải):** `ServerConfig`, `DbConnectionFactory` (pgJDBC), `PasswordUtil` (BCrypt) + `PasswordUtilTest`.
-- [ ] **Task H2 (Hải):** Tạo `script/seed_demo.sql` (tài khoản `hai.admin`, users mẫu BCrypt thật, quan hệ bạn/FOF, tin nhắn, log 12 tháng).
-- [ ] **Task M1 (Minh):** `ServerApplication`, `ServerLauncher`, `SessionManager` (`ConcurrentHashMap`, Graceful Disconnect), `ClientHandler` (Virtual Threads), `Dispatcher`, `ClientConfig` + `DispatcherTest`.
+### 4.2 Giai đoạn 1 — Khớp nối Hợp đồng & Hạ tầng Lõi (Ngày 1–3 — Minh phụ trách, Hải review chéo)
+- [x] **Task S1 (Minh thực hiện, Hải review):** Triển khai `src/shared/` (`SocketAction`, `SocketRequest`, `SocketResponse`, DTO `record`s — cấm `javafx.*`). *(Đã xong trên `feat/server-backend` `f32ac91`)*
+- [x] **Task S2 (Minh thực hiện, Hải review):** Cập nhật `pom.xml` bổ sung `junit-jupiter` (`scope=test`), `<testSourceDirectory>test</testSourceDirectory>`, `maven-surefire-plugin` và `maven-shade-plugin` xuất `Server.jar`, `Admin.jar`, `User.jar`. *(Đã xong trên `feat/server-backend` `aab245d`)*
+- [x] **Task M1 (Minh):** `ServerApplication`, `ServerLauncher`, `SessionManager` (`ConcurrentHashMap`, Graceful Disconnect), `ClientHandler` (Virtual Threads), `Dispatcher`, `ClientConfig` + `DispatcherTest`. *(Đã xong trên `feat/server-backend` `7c7c88a`)*
+- [x] **Task M1b (Minh — chuyển từ H1, Hải review):** `ServerConfig`, `DbConnectionFactory` (pgJDBC), `PasswordUtil` (BCrypt) + `PasswordUtilTest` (và nối `ServerConfig` vào `ServerApplication`).
+- [x] **Task M1c (Minh — chuyển từ H2, Hải review):** Tạo `script/seed_demo.sql` (tài khoản `hai.admin`, users mẫu BCrypt thật, quan hệ bạn/FOF, tin nhắn, log 12 tháng). *(Đã kiểm thử sạch trên PostgreSQL 18.4 & xác thực Java BCrypt)*
 
 ### 4.3 Giai đoạn 2 — Nghiệp vụ Backend DAO & Service (Ngày 4–7)
 - [ ] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
