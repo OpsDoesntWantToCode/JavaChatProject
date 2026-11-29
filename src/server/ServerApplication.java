@@ -1,19 +1,15 @@
 package server;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import server.config.ServerConfig;
 import server.dispatcher.Dispatcher;
 import server.network.ClientHandler;
 import server.network.SessionManager;
@@ -22,7 +18,7 @@ import server.network.SessionManager;
  * Máy chủ TCP Socket chính của Java Chat System, dùng Java 21 Virtual Threads cho mỗi Client.
  */
 public final class ServerApplication {
-    public static final int DEFAULT_PORT = 8888;
+    public static final int DEFAULT_PORT = ServerConfig.DEFAULT_PORT;
     private static final Logger LOGGER = Logger.getLogger(ServerApplication.class.getName());
 
     private final int configuredPort;
@@ -34,6 +30,10 @@ public final class ServerApplication {
     private volatile ServerSocket serverSocket;
     private volatile int boundPort = -1;
 
+    public ServerApplication(ServerConfig config, SessionManager sessionManager, Dispatcher dispatcher) {
+        this(Objects.requireNonNull(config, "config").serverPort(), sessionManager, dispatcher);
+    }
+
     public ServerApplication(int port, SessionManager sessionManager, Dispatcher dispatcher) {
         this.configuredPort = port;
         this.sessionManager = Objects.requireNonNull(sessionManager, "sessionManager");
@@ -41,16 +41,16 @@ public final class ServerApplication {
     }
 
     public static void main(String[] args) {
-        int port = resolvePort();
+        ServerConfig config = ServerConfig.load();
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
-        ServerApplication app = new ServerApplication(port, sessionManager, dispatcher);
+        ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);
 
         Runtime.getRuntime().addShutdownHook(new Thread(app::stop, "server-shutdown"));
         try {
             app.start();
         } catch (IOException ex) {
-            LOGGER.log(Level.SEVERE, "Không thể khởi chạy TCP Server trên cổng " + port, ex);
+            LOGGER.log(Level.SEVERE, "Không thể khởi chạy TCP Server trên cổng " + config.serverPort(), ex);
             System.exit(1);
         }
     }
@@ -110,24 +110,5 @@ public final class ServerApplication {
         sessionManager.closeAll();
         executor.shutdownNow();
         LOGGER.info("Java Chat TCP Server đã dừng an toàn.");
-    }
-
-    private static int resolvePort() {
-        // shortcut: temporarily reads server.port directly before Task H1 ServerConfig lands ceiling: single startup config key upgrade: delegate to ServerConfig once H1 is merged
-        String customPath = System.getProperty("server.config");
-        Path configPath = (customPath != null && !customPath.isBlank())
-                ? Path.of(customPath.trim())
-                : Path.of("server.properties");
-        if (!Files.isRegularFile(configPath)) {
-            return DEFAULT_PORT;
-        }
-        Properties props = new Properties();
-        try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
-            props.load(reader);
-            return Integer.parseInt(props.getProperty("server.port", String.valueOf(DEFAULT_PORT)).trim());
-        } catch (IOException | NumberFormatException ex) {
-            LOGGER.log(Level.WARNING, "Không đọc được server.port từ " + configPath + ", dùng cổng mặc định " + DEFAULT_PORT, ex);
-            return DEFAULT_PORT;
-        }
     }
 }
