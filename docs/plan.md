@@ -177,15 +177,43 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 - [x] **Task C1 — Khung Báo cáo Đồ án (`BaoCao_Draft.docx` / LaTeX)** *(Hoàn thành: 03/11/2026)*: Minh dựng khung báo cáo đầy đủ 5 mục bắt buộc: (1) Thông tin nhóm, (2) Bảng phân công, (3) Bảng đóng góp tổng 100% theo thực tế (50-50), (4) Thiết kế CSDL (Hải viết và dán ERD), (5) Danh sách màn hình (chụp ảnh Admin và User).
 - [x] **Task C2 — Ghép mã nguồn & Kiểm thử biên dịch** *(Hoàn thành: 16/11/2026)*: Hợp nhất `feat/admin-db` và `feat/user-ui` vào nhánh làm việc. Kiểm tra biên dịch JavaFX 21 không có bất kỳ lỗi cú pháp nào.
 - [x] **Task C3 — Chụp minh chứng Git (`git/`) & Ảnh giao diện User** *(Hoàn thành: 18/11/2026)*: Lưu `git/commits_Hai.png`, xuất `git/commits_Minh.png` (1920x1080), và chụp đủ 19 ảnh màn hình User (chuẩn hóa tiền tố u1..u12 ánh xạ chuẩn 1:1 theo 12 chức năng trong `final-project.pdf`, có đủ xem/sửa hồ sơ và action menu block bạn bè) lưu vào `docs/user-spec/evidence/` kèm `manifest.json`.
-- [ ] **Task C4 — Xuất Báo cáo PDF & Đóng gói ZIP** *(Hạn chót: 20/11/2026)*: Xuất file `BaoCao.pdf`, kiểm tra nén file zip gồm đúng 3 thư mục `src/`, `script/`, `git/` và `BaoCao.pdf`.
+- [x] **Task C4 — Xuất Báo cáo PDF & Đóng gói ZIP Mốc 20%** *(Hoàn thành trước chuyển giao Mốc 80%)*: Hoàn tất ghép giao diện 2 phân hệ, ảnh minh chứng Git và báo cáo Mốc 20%.
 
 ---
 
-## 4. Định hướng Tiếp nối cho Mốc 80% (17/11 – 12/12/2026)
+## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026)
 
-Ngay sau khi nghiệm thu mốc 20%, nhóm sẽ chuyển sang giai đoạn lập trình logic thực tế:
-- [ ] **Socket TCP Server** *(Tuần 1)*: Xây dựng Server đa luồng, quản lý danh sách socket kết nối online, định tuyến tin nhắn realtime và lưu tin nhắn offline.
-- [ ] **Tầng Dữ liệu pgJDBC** *(Tuần 2)*: Server kết nối PostgreSQL qua pgJDBC, triển khai DAO với PreparedStatement, transaction và advisory lock theo `docs/database/schema.md`. Nếu cần connection pool, phải chọn phương án theo stack được duyệt, không tự thêm framework.
-- [ ] **Tin nhắn Cá nhân & Nghiệp vụ Bạn bè** *(Tuần 3)*: Chat 1-1 realtime/offline, Watermark xóa tin, Quản lý bạn bè, Block, Báo cáo Spam.
-- [ ] **Mã hóa nhóm AES-GCM & Dịch vụ Ngoài** *(Tuần 4)*: Chat nhóm mã hóa Server-side AES-GCM, Jakarta Mail reset pass, Java 21 `HttpClient` gọi LLM API.
-- [ ] **Thống kê JavaFX Charts & Đóng gói JAR** *(Tuần 5)*: Tích hợp số liệu thật vào `BarChart` Admin (UI dữ liệu mẫu đã thuộc mốc 20%); đóng gói `Admin.jar`, `User.jar` kèm cấu hình môi trường, quay video demo và hoàn tất báo cáo cuối kỳ. Thông tin DB chỉ dùng phía Server, không phát credential DB cho client.
+> **Tài liệu hợp đồng đi kèm:** [protocol.md](protocol.md) · [test-checklist.md](test-checklist.md) · [Architecture Decision Records](adr/README.md)  
+> **Nguyên tắc chia việc 50/50:** Khóa hợp đồng chung & lõi hạ tầng ở GĐ1 → Chia theo chiều dọc (Hải: DB/Admin Backend + Admin Client; Minh: Socket Core/User Backend + User Client) ở GĐ2–GĐ3 → Kiểm thử E2E, đóng gói `release/` & Báo cáo ở GĐ4.
+
+### 4.1 Giai đoạn 0 — Setup Repository (Không viết code)
+- [x] Tạo thư mục `src/server/`, `src/shared/`, `test/`, `release/` (`.gitkeep`), `client.properties.example` và cập nhật `.gitignore`.
+- [x] Khởi tạo bộ 8 Architecture Decision Records tại `docs/adr/` (`ADR-001`..`ADR-008`).
+- [x] Tạo đặc tả hợp đồng giao thức [protocol.md](protocol.md) và ma trận kiểm thử [test-checklist.md](test-checklist.md).
+- [x] Cập nhật [tech-stack.md](tech-stack.md), [plan.md](plan.md) và [README.md](../README.md) đồng bộ Mốc 80%.
+
+### 4.2 Giai đoạn 1 — Khớp nối Hợp đồng & Hạ tầng Lõi (Ngày 1–3)
+- [ ] **Task S1 (Chung — Minh tạo, Hải review):** Triển khai `src/shared/` (`SocketAction`, `SocketRequest`, `SocketResponse`, DTO `record`s — cấm `javafx.*`).
+- [ ] **Task S2 (Chung — Minh cập nhật, Hải review):** Cập nhật `pom.xml` bổ sung `junit-jupiter` (`scope=test`), `<testSourceDirectory>test</testSourceDirectory>`, `maven-surefire-plugin` và `maven-shade-plugin` xuất `Server.jar`, `Admin.jar`, `User.jar`.
+- [ ] **Task H1 (Hải):** `ServerConfig`, `DbConnectionFactory` (pgJDBC), `PasswordUtil` (BCrypt) + `PasswordUtilTest`.
+- [ ] **Task H2 (Hải):** Tạo `script/seed_demo.sql` (tài khoản `hai.admin`, users mẫu BCrypt thật, quan hệ bạn/FOF, tin nhắn, log 12 tháng).
+- [ ] **Task M1 (Minh):** `ServerApplication`, `ServerLauncher`, `SessionManager` (`ConcurrentHashMap`, Graceful Disconnect), `ClientHandler` (Virtual Threads), `Dispatcher`, `ClientConfig` + `DispatcherTest`.
+
+### 4.3 Giai đoạn 2 — Nghiệp vụ Backend DAO & Service (Ngày 4–7)
+- [ ] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
+- [ ] **Task H4 (Hải):** `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler` (nhóm chat/thành viên/admin, spam + khóa nhanh ngắt phiên, thống kê đăng ký mới, FOF, người dùng hoạt động, 2 biểu đồ 12 tháng) + `AdminStatsServiceTest`.
+- [ ] **Task M2 (Minh):** `UserDAO`, `MailService` (Jakarta Mail SMTP), `AuthService` (đăng ký, đăng nhập phân quyền `USER`/`ADMIN`, `OPEN_APP` UUID idempotent, đổi mật khẩu, quên mật khẩu, cập nhật hồ sơ) + `AuthServiceTest`.
+- [ ] **Task M3 (Minh):** `FriendDAO`, `FriendService` (bạn bè/online, kết bạn, đồng ý/từ chối transaction, hủy kết bạn, block transaction + chặn tìm/kết bạn lại, push lời mời) + `FriendServiceTest`.
+- [ ] **Task M4 (Minh):** `DirectChatDAO`, `SpamReportDAO`, `LlmService` (`HttpClient` chuẩn OpenAI), `DirectChatService` (1-1 realtime/offline, watermark xóa 1 phía, tìm kiếm cục bộ & toàn cục, spam) + `DirectChatServiceTest`.
+- [ ] **Task M5 (Minh):** `GroupCryptoService` (AES-GCM DEK/KEK + IV 12-byte), `GroupDAO`, `GroupService`, `UserRequestHandler` (tạo nhóm ≥1 thành viên, đổi tên, thêm/xóa thành viên chỉ Admin nhóm, gán Admin, chat nhóm realtime/lịch sử giải mã) + `GroupCryptoServiceTest`.
+
+### 4.4 Giai đoạn 3 — Nối Giao diện Client ↔ TCP Server (Ngày 8–10)
+- [ ] **Task H5 (Hải):** `AdminSocketClient`, `AdminLoginDialog` (`role = 'ADMIN'`), `AdminLauncher`, cập nhật `AdminApplication` & `AdminMainView`.
+- [ ] **Task H6 (Hải):** Nối toàn bộ 9 màn hình Admin (`src/admin/`) từ `AdminDemoData` sang `AdminSocketClient`.
+- [ ] **Task M6 (Minh):** `UserSocketClient` (background push listener + giữ `session_id` UUID khi reconnect), nối Auth/Hồ sơ/Quên mật khẩu (`src/user/`).
+- [ ] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
+
+### 4.5 Giai đoạn 4 — Kiểm thử Tích hợp, Đóng gói JAR & Nộp bài (Ngày 11–13)
+- [ ] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.
+- [ ] **Task C2 (Minh build, Hải test clean-room):** Đóng gói `release/` (`Server.jar`, `Admin.jar`, `User.jar`, `server.properties.example`, `client.properties`, `run-*.bat`) và kiểm thử sửa file cấu hình chạy ngoài repo.
+- [ ] **Task C3 (Chung):** Chụp `git/commits_Hai.png`, `git/commits_Minh.png`, quay video demo YouTube, hoàn thiện `BaoCao.pdf` + Báo cáo tự đánh giá và đóng gói ZIP nộp môn học.

@@ -67,16 +67,25 @@
 
 ```text
 JavaChatProject/
-├── pom.xml                         # Maven JavaFX tối thiểu; thay đổi chung cần A–B review
+├── pom.xml                         # Maven JavaFX 21 + Shade + JUnit 5 (thay đổi cần A–B review)
+├── server.properties.example       # Mẫu cấu hình Server (DB, SMTP, LLM, KEK)
+├── client.properties.example       # Mẫu cấu hình Client (server.host, server.port)
 ├── src/
-│   ├── admin/                      # A sở hữu; hiện chỉ có .gitkeep
-│   ├── user/                       # B sở hữu; hiện chỉ có .gitkeep
-│   ├── server/                     # dự kiến, chung, cần review
-│   └── shared/                     # dự kiến, model/DTO/protocol, cần review
+│   ├── admin/                      # A (Hải) sở hữu: Admin UI + AdminSocketClient
+│   ├── user/                       # B (Minh) sở hữu: User UI + UserSocketClient
+│   ├── server/                     # Chung (A–B review): TCP Server, Dispatcher, Service, DAO
+│   └── shared/                     # Chung (A–B review): SocketAction, Envelope, DTOs (cấm javafx.*)
+├── test/                           # Bộ kiểm thử JUnit 5 (<scope>test</scope>)
+├── release/                        # Đầu ra đóng gói: Server.jar, Admin.jar, User.jar, .properties, .bat
 ├── script/
-│   └── database.sql                # A phụ trách
-├── git/                             # ảnh minh chứng commit từng người
-└── docs/                            # tài liệu kỹ thuật, thiết kế và báo cáo
+│   ├── database.sql                # A phụ trách (DDL sạch)
+│   └── tests/                      # SQL tests & verify scripts
+├── git/                            # Ảnh minh chứng commit từng người
+└── docs/
+    ├── adr/                        # Architecture Decision Records (ADR-001..ADR-008)
+    ├── protocol.md                 # Đặc tả hợp đồng TCP Socket JSON & DTOs
+    ├── test-checklist.md           # Ma trận kiểm thử nghiệm thu Mốc 80%
+    └── ...                         # plan.md, tech-stack.md, database/, admin-spec/, user-spec/
 ```
 
 **Quy ước branch đã thống nhất:**
@@ -116,13 +125,16 @@ POM hiện chọn `user.UserLoginApp` làm entrypoint, nhưng class này chưa t
 8. **Mã hóa nhóm:** AES-GCM cần IV/nonce và metadata giải mã; không lưu khóa AES plaintext; wrapped key chỉ an toàn nếu khóa bảo vệ được giữ tách biệt.
 9. **Cần kiểm tra quyền ở Server:** chỉ người thuộc hội thoại được ẩn tin; người ngoài nhóm không được gửi tin; chỉ Admin nhóm được xóa thành viên; quy tắc báo cáo spam gắn với lịch sử chat.
 
-## 6. Các quyết định CÒN MỞ — không được tự suy diễn thành đã chốt
+## 6. Các quyết định Đã chốt cho Mốc 80% (Chi tiết tại `docs/adr/`)
 
-- **Mã hóa nhóm:** chọn Server-side AES-GCM PROVISIONAL, mode bất biến, một DEK/nhóm và KEK ngoài DB. Không dùng encrypted_group_key hoặc key_version trong schema hiện hành. Cần giảng viên xác nhận mô hình có đáp ứng yêu cầu; chưa gọi là E2EE.
-- **Tích hợp Database/Server:** schema có 13 bảng/65 cột; kết quả SQL PASS PostgreSQL 18.6 là thông tin lịch sử, không phải lần chạy mới. Quyền service, transaction/concurrency và hiệu năng chưa được kiểm thử ở Java. Tài liệu hiện hành: [schema và cẩm nang](database/schema.md), [DDL](../script/database.sql).
-- **Giao diện:** kích thước định hướng khoảng 1000×700 theo kế hoạch; bảng màu, font chữ chi tiết cần phối hợp A–B.
-- **LLM:** nhà cung cấp và endpoint cụ thể chưa chọn; gọi API qua HttpClient là hướng đã thống nhất.
-- **Build nhiều JAR / chạy Server:** cần cấu hình Maven và kiểm chứng trên máy khác.
+Xem đầy đủ bối cảnh, các phương án đã cân nhắc và lý do lựa chọn tại [Architecture Decision Records](adr/README.md):
+
+- **Test & Đóng gói JAR ([ADR-001](adr/ADR-001-desktop-ui-javafx-fat-jar.md), [ADR-008](adr/ADR-008-llm-httpclient-openai-format-and-junit5.md)):** Chốt bổ sung **JUnit 5 (`<scope>test</scope>`)** tại `test/` và **`maven-shade-plugin`** xuất 3 Fat JAR (`Server.jar`, `Admin.jar`, `User.jar`) qua lớp Launcher.
+- **Đóng gói `release/` & Cấu hình ([ADR-004](adr/ADR-004-three-jar-packaging-and-config-split.md)):** Phát hành 3 JAR + `server.properties` (chỉ Server đọc) + `client.properties` (Client đọc `server.host`, `server.port`) + script `.bat`.
+- **Đăng nhập Admin ([ADR-005](adr/ADR-005-auth-rbac-and-session-idempotency.md)):** Bổ sung `AdminLoginDialog` xác thực `role = 'ADMIN'` qua Server trước khi mở không gian quản trị.
+- **Mã hóa nhóm ([ADR-007](adr/ADR-007-group-encryption-server-side-aes-gcm.md)):** Chốt triển khai **Server-side AES-GCM** (DEK riêng từng nhóm bọc bởi KEK `AESWrap`, IV 12-byte bất biến) khớp 13 bảng hiện hành; ghi chú minh bạch trong báo cáo là mã hóa phía Server (không gọi là E2EE), tiếp tục xác nhận với giảng viên.
+- **LLM API ([ADR-008](adr/ADR-008-llm-httpclient-openai-format-and-junit5.md)):** Chốt gọi endpoint chuẩn **OpenAI Chat Completions** (`/v1/chat/completions`) qua `java.net.http.HttpClient` (dùng key miễn phí Groq/OpenRouter qua `server.properties`, có fallback khi thiếu key/lỗi mạng).
+- **Tích hợp Database/Server ([ADR-003](adr/ADR-003-postgresql-local-pgjdbc.md)):** Schema 13 bảng/65 cột đã kiểm thử SQL tại [schema.md](database/schema.md) và [database.sql](../script/database.sql); kiểm thử tích hợp Java/JDBC được thực hiện trong GĐ2–GĐ4 Mốc 80%.
 
 ## 7. Quy tắc sử dụng tài liệu đối với CẢ HAI thành viên và mọi AI assistant
 

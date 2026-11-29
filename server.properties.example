@@ -1,0 +1,31 @@
+# ==============================================================================
+# SERVER CONFIGURATION TEMPLATE — JAVA CHAT SYSTEM
+# Hướng dẫn: Sao chép tệp này thành "server.properties" và điền thông số thực tế.
+# TUYỆT ĐỐI KHÔNG commit tệp "server.properties" chứa mật khẩu thực tế lên Git.
+# ==============================================================================
+
+# --- 1. Cấu hình Mạng & Cổng Máy chủ TCP Socket ---
+server.port=8888
+
+# --- 2. Cấu hình Kết nối Cơ sở dữ liệu PostgreSQL ---
+db.host=localhost
+db.port=5432
+db.name=java_chat_db
+db.username=postgres
+db.password=your_postgres_password_here
+
+# --- 3. Cấu hình Gửi Email Khôi phục Mật khẩu (Jakarta Mail SMTP) ---
+mail.smtp.host=smtp.gmail.com
+mail.smtp.port=587
+mail.smtp.auth=true
+mail.smtp.starttls.enable=true
+mail.sender.email=your_email@gmail.com
+mail.sender.password=your_email_app_password_here
+
+# --- 4. Cấu hình Tích hợp Dịch vụ LLM API (java.net.http.HttpClient) ---
+llm.api.url=https://api.example.com/v1/chat/completions
+llm.api.key=your_llm_api_key_here
+llm.model=default-model
+
+# --- 5. Khóa Mã hóa Chủ Server-side AES-GCM (KEK) (256-bit Base64) ---
+security.kek.secret=your_base64_encoded_256bit_kek_key_here
