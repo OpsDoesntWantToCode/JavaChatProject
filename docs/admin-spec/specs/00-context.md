@@ -47,8 +47,12 @@
 2. **Reset mật khẩu:** Admin nhập mật khẩu mới; Server kiểm tra độ hợp lệ, băm BCrypt, cập nhật; không sinh ngẫu nhiên, không gửi email.
 3. **Nối handler:** Hải viết `AdminHandlers.registerAll(Dispatcher, ...)` (file mới); Minh thêm một dòng gọi trong `ServerApplication.main`. Hải không tự sửa `ServerApplication`.
 
-**Còn mở (chốt khi viết spec H3):**
-4. **Khóa tài khoản và phiên:** H3 chỉ đổi `status`, hay gọi luôn `SessionManager.forceDisconnect` + `PUSH_ACCOUNT_LOCKED`? (`ADMIN_SPAM_LOCK_USER` ở H4 cũng cần cùng cơ chế ⇒ nên dùng chung một hàm.)
-5. **Kết nối DB trong test:** một `DbConnectionFactory` trỏ `java_chat_test`; mỗi test dọn dữ liệu bằng transaction rollback hay tạo/xóa dữ liệu riêng?
-6. **`ADMIN_GLOBAL_LOGIN_HISTORY`:** thuộc H3 hay H4?
-7. Quyền của Admin tự thao tác lên chính mình (tự khóa, tự xóa, tự hạ quyền): có cho phép không (ngoài quy tắc Admin cuối cùng)?
+**Đã chốt khi viết spec H3 (30/11/2026, chi tiết ở [h3-admin-user-service.md](h3-admin-user-service.md) §1):**
+4. **Khóa tài khoản và phiên:** khóa/xóa xong thì ngắt phiên ngay qua hàm dùng chung `AccountSessionRevoker` (gửi `PUSH_ACCOUNT_LOCKED`); H4 dùng lại.
+5. **Dữ liệu test:** dữ liệu riêng tiền tố `h3t_`, Service commit thật, dọn ở `@AfterEach`; tự bỏ qua nếu không có DB.
+6. **`ADMIN_GLOBAL_LOGIN_HISTORY`:** thuộc H3 (H3 có 8 action).
+7. **Admin tự thao tác:** cấm tự khóa/tự xóa; vẫn được tự sửa hồ sơ và đổi mật khẩu.
+8. **Role:** H3 không đổi role; tạo mới luôn là `USER`.
+9. **Handler:** H3 viết handler cho 8 action và `AdminHandlers.registerAll`; H4 bổ sung vào đó.
+10. **Mật khẩu:** 6 ký tự đến 72 byte UTF-8, bắt buộc khi tạo user.
+11. **Giới hạn kết quả:** không phân trang; lịch sử đăng nhập mặc định 200 dòng, trần 1000.

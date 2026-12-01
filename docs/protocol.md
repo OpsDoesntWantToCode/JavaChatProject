@@ -111,6 +111,36 @@
 | `ADMIN_CHART_REGISTRATIONS` | Số người đăng ký mới theo 12 tháng của năm chọn |
 | `ADMIN_CHART_ACTIVITY` | Số người mở ứng dụng (`DISTINCT user_id`) theo 12 tháng của năm chọn |
 
+### 2.7 Payload Admin H3 (Quản lý người dùng)
+
+Mọi payload request là JSON object; thiếu payload hoặc sai kiểu → `ERROR` "Dữ liệu yêu cầu không hợp lệ.". Tên trường JSON là tên trường của record (camelCase).
+
+| Action | Payload request | Payload `SUCCESS` |
+| :--- | :--- | :--- |
+| `ADMIN_USER_LIST` | `AdminUserFilterDTO` (cho phép `{}` hoặc `null` = không lọc) | `{"users": [UserDTO...]}` |
+| `ADMIN_USER_CREATE` | `AdminUserCreateDTO` | `{"user": UserDTO}` |
+| `ADMIN_USER_UPDATE` | `AdminUserUpdateDTO` | `{"user": UserDTO}` |
+| `ADMIN_USER_CHANGE_STATUS` | `AdminUserStatusDTO` | `{"user": UserDTO, "sessionRevoked": true/false}` |
+| `ADMIN_USER_RESET_PASSWORD` | `AdminPasswordResetDTO` | `{"userId": 5}` |
+| `ADMIN_USER_LOGIN_HISTORY` | `AdminUserRefDTO` | `{"history": [LoginHistoryDTO...]}` |
+| `ADMIN_USER_FRIENDS` | `AdminUserRefDTO` (bỏ qua `limit`) | `{"friends": [UserDTO...]}` |
+| `ADMIN_GLOBAL_LOGIN_HISTORY` | `AdminLoginHistoryFilterDTO` (cho phép `{}`) | `{"history": [LoginHistoryDTO...]}` |
+
+Quy ước giá trị:
+- `status` ∈ `ACTIVE|LOCKED|DELETED`; `sortBy` ∈ `FULL_NAME|CREATED_AT` (mặc định `CREATED_AT`); `sortDir` ∈ `ASC|DESC` (mặc định `DESC`); `limit` từ 1 đến 1000 (mặc định 200).
+- Ngày lọc (`fromDate`, `toDate`) và `dobIso`: `yyyy-MM-dd`, năm từ 1900 đến 2100; `fromDate`/`toDate` là khoảng đóng theo múi giờ `Asia/Ho_Chi_Minh`.
+- Thời điểm (`createdAtIso`, `lastSeenAtIso`, `loginTimeIso`): ISO-8601 có offset `Asia/Ho_Chi_Minh`, ví dụ `2026-11-28T09:30:00+07:00`; `NULL` → `null`.
+- Không bao giờ có `password_hash` trong phản hồi.
+
+**`PUSH_ACCOUNT_LOCKED`** (Server → Client): payload là `AccountLockedPushDTO(status, message)` với `status` ∈ `LOCKED|DELETED`. Server gửi gói này rồi đóng kết nối của user bị khóa/xóa.
+
+Ví dụ:
+
+```json
+{"action":"ADMIN_USER_CHANGE_STATUS","session_id":"…","payload":{"userId":7,"status":"LOCKED"}}
+{"action":"ADMIN_USER_CHANGE_STATUS","status":"SUCCESS","error":null,"payload":{"user":{"id":7,"username":"ngoc.vo","status":"LOCKED","online":false},"sessionRevoked":true}}
+```
+
 ---
 
 ## 3. Danh mục DTO (`src/shared/dto/`)
@@ -131,3 +161,11 @@
 - `FriendStatsDTO(user, directFriendsCount, friendsOfFriendsCount)`
 - `ActiveUserStatsDTO(user, openAppCount, chatPartnersCount, chatGroupsCount)`
 - `MonthCountDTO(month, count)`
+- `AdminUserFilterDTO(fullName, username, status, sortBy, sortDir)`
+- `AdminUserCreateDTO(username, fullName, address, dobIso, gender, email, password)`
+- `AdminUserUpdateDTO(userId, username, fullName, address, dobIso, gender, email)`
+- `AdminUserStatusDTO(userId, status)`
+- `AdminPasswordResetDTO(userId, newPassword)`
+- `AdminUserRefDTO(userId, limit)`
+- `AdminLoginHistoryFilterDTO(username, fromDate, toDate, limit)`
+- `AccountLockedPushDTO(status, message)`

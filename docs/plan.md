@@ -200,7 +200,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 - [x] **Task M1c (Minh — chuyển từ H2, Hải review):** Tạo `script/seed_demo.sql` (tài khoản `hai.admin`, users mẫu BCrypt thật, quan hệ bạn/FOF, tin nhắn, log 12 tháng). *(Đã kiểm thử sạch trên PostgreSQL 18.4 & xác thực Java BCrypt)*
 
 ### 4.3 Giai đoạn 2 — Nghiệp vụ Backend DAO & Service (Ngày 4–7)
-- [ ] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
+- [x] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
 - [ ] **Task H4 (Hải):** `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler` (nhóm chat/thành viên/admin, spam + khóa nhanh ngắt phiên, thống kê đăng ký mới, FOF, người dùng hoạt động, 2 biểu đồ 12 tháng) + `AdminStatsServiceTest`.
 - [ ] **Task M2 (Minh):** `UserDAO`, `MailService` (Jakarta Mail SMTP), `AuthService` (đăng ký, đăng nhập phân quyền `USER`/`ADMIN`, `OPEN_APP` UUID idempotent, đổi mật khẩu, quên mật khẩu, cập nhật hồ sơ) + `AuthServiceTest`.
 - [ ] **Task M3 (Minh):** `FriendDAO`, `FriendService` (bạn bè/online, kết bạn, đồng ý/từ chối transaction, hủy kết bạn, block transaction + chặn tìm/kết bạn lại, push lời mời) + `FriendServiceTest`.
