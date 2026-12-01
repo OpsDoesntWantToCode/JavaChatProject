@@ -9,7 +9,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import server.admin.AdminHandlers;
 import server.config.ServerConfig;
+import server.dao.DbConnectionFactory;
 import server.dispatcher.Dispatcher;
 import server.network.ClientHandler;
 import server.network.SessionManager;
@@ -44,6 +46,8 @@ public final class ServerApplication {
         ServerConfig config = ServerConfig.load();
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
+        // H3: đăng ký 8 action ADMIN_USER_* / ADMIN_GLOBAL_LOGIN_HISTORY vào route table
+        AdminHandlers.registerAll(dispatcher, new DbConnectionFactory(config), sessionManager);
         ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);
 
         Runtime.getRuntime().addShutdownHook(new Thread(app::stop, "server-shutdown"));

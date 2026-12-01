@@ -28,8 +28,8 @@ Ngoại lệ:
 
 | Task | Spec | Đầu ra chính | Phụ thuộc |
 | :--- | :--- | :--- | :--- |
-| **H3** | `h3-admin-user-service.md` | `AdminUserDAO`, `AdminUserService`, test | `00-context.md` |
-| **H4** | `h4-admin-stats-service.md` | `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler`, test | H3 xong |
+| **H3** | `h3-admin-user-service.md` | `AdminUserDAO`, `AdminUserService`, `AdminUserHandlers`, `AdminHandlers.registerAll`, `AccountSessionRevoker`, test | `00-context.md` |
+| **H4** | `h4-admin-stats-service.md` | `AdminStatsDAO`, `AdminStatsService`, handler thống kê (đăng ký thêm vào `AdminHandlers.registerAll`), test | H3 xong |
 | **H5** | `h5-admin-socket-client.md` | `AdminSocketClient`, `AdminLoginDialog`, `AdminLauncher` | `protocol.md`, H3/H4 đã có hợp đồng |
 | **H6** | `h6-admin-screens-wiring.md` | Nối 9 màn Admin từ `AdminDemoData` sang socket | H3, H4, H5 chạy được |
 
