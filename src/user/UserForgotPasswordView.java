@@ -1,12 +1,12 @@
 package user;
 
-import javafx.animation.PauseTransition;
+import java.util.Objects;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.util.Duration;
 
 /**
  * Giao diện Khởi tạo lại mật khẩu JavaFX — UserForgotPasswordView (Mục 3 Đề bài)
@@ -16,13 +16,15 @@ import javafx.util.Duration;
 public class UserForgotPasswordView {
 
     private final StackPane root = new StackPane();
-    private final TextField txtIdentity = new TextField("tuanminh@example.com");
+    private final TextField txtIdentity = new TextField();
     private final Button btnSend = new Button("Gửi mật khẩu ngẫu nhiên qua Email");
     private final ProgressBar progressBar = new ProgressBar();
     private final Label lblStatus = new Label();
+    private final UserServiceClient api;
     private final Runnable onNavigateToLogin;
 
-    public UserForgotPasswordView(Runnable onNavigateToLogin) {
+    public UserForgotPasswordView(UserServiceClient api, Runnable onNavigateToLogin) {
+        this.api = Objects.requireNonNull(api, "api");
         this.onNavigateToLogin = onNavigateToLogin;
         initUI();
     }
@@ -114,32 +116,36 @@ public class UserForgotPasswordView {
             return;
         }
 
-        // Bat dau trang thai loading indeterminate (gia lap ket noi Jakarta Mail SMTP)
         btnSend.setDisable(true);
-        btnSend.setText("Đang kết nối Mail Server...");
+        btnSend.setText("Đang gửi yêu cầu...");
         progressBar.setVisible(true);
         progressBar.setManaged(true);
         lblStatus.setText("Đang khởi tạo mật khẩu ngẫu nhiên và gửi tới hộp thư...");
         lblStatus.getStyleClass().removeAll("status-success", "status-error");
 
-        PauseTransition delay = new PauseTransition(Duration.millis(1200));
-        delay.setOnFinished(evt -> {
+        api.forgotPassword(identity).whenComplete((msg, ex) -> Platform.runLater(() -> {
             btnSend.setDisable(false);
-            btnSend.setText("Gửi mật khẩu mới qua Email");
+            btnSend.setText("Gửi mật khẩu ngẫu nhiên qua Email");
             progressBar.setVisible(false);
             progressBar.setManaged(false);
 
-            lblStatus.setText("✓ Mật khẩu mới đã được gửi thành công đến: " + identity + "\nVui lòng kiểm tra hộp thư đến (Inbox / Spam).");
-            lblStatus.getStyleClass().add("status-success");
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                lblStatus.setText("✕ " + cause.getMessage());
+                lblStatus.getStyleClass().setAll("status-message", "status-error");
+                return;
+            }
+
+            lblStatus.setText("✓ " + msg);
+            lblStatus.getStyleClass().setAll("status-message", "status-success");
 
             JavaFXTheme.showInfoAlert(
-                null,
+                root.getScene() != null ? root.getScene().getWindow() : null,
                 "Gửi Email Thành công",
                 "Đã cấp lại mật khẩu qua Email",
-                "Hệ thống đã gửi mật khẩu ngẫu nhiên đến " + identity + ".\nBạn có thể quay lại màn hình Đăng nhập để truy cập tài khoản."
+                msg + "\nBạn có thể quay lại màn hình Đăng nhập để truy cập tài khoản."
             );
-        });
-        delay.play();
+        }));
     }
 }
 

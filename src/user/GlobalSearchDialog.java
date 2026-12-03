@@ -1,5 +1,6 @@
 package user;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -15,9 +16,15 @@ import javafx.scene.text.TextFlow;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import javafx.util.Duration;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.function.BiConsumer;
+import shared.dto.GlobalSearchHitDTO;
+import user.UserUiModel.ConversationKey;
+import user.UserUiModel.ConversationSummary;
 
 /**
  * Hộp thoại Tìm kiếm Lịch sử Chat Toàn cục (Mục 11.g — Global Search Dialog)
@@ -33,21 +40,31 @@ import java.util.function.BiConsumer;
 public class GlobalSearchDialog {
 
     private final Stage dialogStage;
-    private final BiConsumer<String, String> onNavigate; // (chatId, messageId) -> navigate
+    private final List<ConversationSummary> conversations;
+    private final UserServiceClient api;
+    private final BiConsumer<ConversationKey, Long> onNavigate;
 
     private final TextField txtSearchInput = new TextField();
     private final Button btnClear = new Button("✕");
     private final VBox resultsContainer = new VBox(8);
     private final ScrollPane scrollPane = new ScrollPane(resultsContainer);
     private final Label lblResultSummary = new Label("Nhập từ khóa để bắt đầu tìm kiếm trên toàn hệ thống...");
+    private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(300));
 
     // Filter Chips
     private String currentFilter = "all"; // all, messages, chats
     private final Button chipAll = new Button("Tất cả");
-    private final Button chipMessages = new Button("Tin nhắn (11.g)");
+    private final Button chipMessages = new Button("Tin nhắn");
     private final Button chipChats = new Button("Hội thoại");
 
-    public GlobalSearchDialog(Stage ownerStage, String initialQuery, BiConsumer<String, String> onNavigate) {
+    public GlobalSearchDialog(
+            Stage ownerStage,
+            String initialQuery,
+            List<ConversationSummary> conversations,
+            UserServiceClient api,
+            BiConsumer<ConversationKey, Long> onNavigate) {
+        this.conversations = conversations != null ? conversations : List.of();
+        this.api = Objects.requireNonNull(api, "api");
         this.onNavigate = onNavigate;
         this.dialogStage = new Stage();
         this.dialogStage.initOwner(ownerStage);
@@ -131,10 +148,11 @@ public class GlobalSearchDialog {
             txtSearchInput.requestFocus();
         });
 
+        searchDebounce.setOnFinished(e -> executeSearch(txtSearchInput.getText()));
         txtSearchInput.textProperty().addListener((obs, oldV, newV) -> {
             boolean hasText = newV != null && !newV.trim().isEmpty();
             btnClear.setVisible(hasText);
-            executeSearch(newV);
+            searchDebounce.playFromStart();
         });
 
         inputRow.getChildren().addAll(lblSearchIcon, txtSearchInput, btnClear);
@@ -251,8 +269,35 @@ public class GlobalSearchDialog {
         }
 
         String query = keyword.trim();
-        List<ChatMockRepository.GlobalMessageMatch> messageMatches = ChatMockRepository.searchAllMessages(query);
-        List<ChatMockRepository.ConversationMeta> chatMatches = ChatMockRepository.searchConversations(query);
+        String lowerQuery = query.toLowerCase(Locale.ROOT);
+        List<ConversationSummary> chatMatches = conversations.stream()
+                .filter(c -> c.title().toLowerCase(Locale.ROOT).contains(lowerQuery)
+                        || c.snippet().toLowerCase(Locale.ROOT).contains(lowerQuery))
+                .toList();
+
+        if ("chats".equals(currentFilter)) {
+            renderSearchResults(query, chatMatches, List.of());
+            return;
+        }
+
+        lblResultSummary.setText("Đang tìm kiếm \"" + query + "\"...");
+        api.searchGlobal(query, 50).whenComplete((hits, ex) -> Platform.runLater(() -> {
+            if (!query.equals(txtSearchInput.getText().trim())) {
+                return;
+            }
+            if (ex != null) {
+                renderSearchResults(query, chatMatches, List.of());
+                return;
+            }
+            renderSearchResults(query, chatMatches, hits);
+        }));
+    }
+
+    private void renderSearchResults(
+            String query,
+            List<ConversationSummary> chatMatches,
+            List<GlobalSearchHitDTO> messageMatches) {
+        resultsContainer.getChildren().clear();
 
         int totalFound = 0;
         if (!"messages".equals(currentFilter)) {
@@ -262,7 +307,7 @@ public class GlobalSearchDialog {
             totalFound += messageMatches.size();
         }
 
-        lblResultSummary.setText("Tìm thấy " + totalFound + " kết quả cho \"" + query + "\"");
+        lblResultSummary.setText("Tìm thấy " + totalFound + " kết quả cho \"" + query + "\" (nhóm mã hóa AES-GCM không thuộc phạm vi tìm kiếm văn bản)");
 
         if (totalFound == 0) {
             VBox emptyBox = new VBox(8);
@@ -286,24 +331,24 @@ public class GlobalSearchDialog {
             lblSectionChats.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted; -fx-padding: 6 4 2 4;");
             resultsContainer.getChildren().add(lblSectionChats);
 
-            for (ChatMockRepository.ConversationMeta conv : chatMatches) {
+            for (ConversationSummary conv : chatMatches) {
                 resultsContainer.getChildren().add(createConversationResultCard(conv));
             }
         }
 
-        // 2. Hiển thị Tin nhắn Toàn cục (Mục 11.g)
+        // 2. Hiển thị Tin nhắn Toàn cục
         if (!"chats".equals(currentFilter) && !messageMatches.isEmpty()) {
-            Label lblSectionMsgs = new Label("TIN NHẮN TOÀN CỤC — MỤC 11.G (" + messageMatches.size() + ")");
+            Label lblSectionMsgs = new Label("TIN NHẮN TOÀN CỤC (" + messageMatches.size() + ")");
             lblSectionMsgs.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #F0B232; -fx-padding: 10 4 2 4;");
             resultsContainer.getChildren().add(lblSectionMsgs);
 
-            for (ChatMockRepository.GlobalMessageMatch match : messageMatches) {
+            for (GlobalSearchHitDTO match : messageMatches) {
                 resultsContainer.getChildren().add(createMessageResultCard(match, query));
             }
         }
     }
 
-    private Node createConversationResultCard(ChatMockRepository.ConversationMeta conv) {
+    private Node createConversationResultCard(ConversationSummary conv) {
         HBox card = new HBox(12);
         card.setAlignment(Pos.CENTER_LEFT);
         card.setPadding(new Insets(10, 14, 10, 14));
@@ -315,21 +360,21 @@ public class GlobalSearchDialog {
             "-fx-cursor: hand;"
         );
 
-        Circle avt = new Circle(16, Color.web(conv.getAvatarColor()));
-        Label lblI = new Label(conv.getInitials());
+        Circle avt = new Circle(16, Color.web(conv.avatarColor()));
+        Label lblI = new Label(conv.initials());
         lblI.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
         StackPane avtBox = new StackPane(avt, lblI);
 
         VBox info = new VBox(2);
-        Label lblName = new Label((conv.isEncrypted() ? "🔒 " : "") + conv.getTitle());
+        Label lblName = new Label((conv.encrypted() ? "🔒 " : "") + conv.title());
         lblName.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
-        Label lblSub = new Label(conv.getSnippet());
+        Label lblSub = new Label(conv.snippet());
         lblSub.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
         info.getChildren().addAll(lblName, lblSub);
         HBox.setHgrow(info, Priority.ALWAYS);
 
-        Label lblBadge = new Label(conv.isGroup() ? "Nhóm chat" : "Trò chuyện 1-1");
+        Label lblBadge = new Label(conv.key().group() ? "Nhóm chat" : "Trò chuyện 1-1");
         lblBadge.setStyle("-fx-font-size: 10.5px; -fx-text-fill: -text-muted; -fx-background-color: #262932; -fx-padding: 2 8; -fx-background-radius: 6px;");
 
         card.getChildren().addAll(avtBox, info, lblBadge);
@@ -352,14 +397,14 @@ public class GlobalSearchDialog {
         card.setOnMouseClicked(e -> {
             dialogStage.close();
             if (onNavigate != null) {
-                onNavigate.accept(conv.getId(), null);
+                onNavigate.accept(conv.key(), null);
             }
         });
 
         return card;
     }
 
-    private Node createMessageResultCard(ChatMockRepository.GlobalMessageMatch match, String query) {
+    private Node createMessageResultCard(GlobalSearchHitDTO match, String query) {
         VBox card = new VBox(6);
         card.setPadding(new Insets(10, 14, 10, 14));
         card.setStyle(
@@ -370,18 +415,18 @@ public class GlobalSearchDialog {
             "-fx-cursor: hand;"
         );
 
-        // Top Row: Tên cuộc hội thoại + Thời gian + Nút chuyển đến
         HBox topRow = new HBox(8);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
-        Circle dot = new Circle(4, Color.web(match.getAvatarColor()));
-        Label lblChatName = new Label(match.getChatTitle());
+        String title = match.targetTitle() != null ? match.targetTitle() : "Hội thoại";
+        Circle dot = new Circle(4, Color.web(UserUiModel.avatarColor(title)));
+        Label lblChatName = new Label(title);
         lblChatName.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: #A0C0FF;");
 
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
 
-        Label lblTime = new Label(match.getMessage().getTimestamp());
+        Label lblTime = new Label(UserUiModel.formatTimeShort(match.createdAtIso()));
         lblTime.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
 
         Label lblJumpHint = new Label("Di chuyển đến đoạn chat ➜");
@@ -389,14 +434,13 @@ public class GlobalSearchDialog {
 
         topRow.getChildren().addAll(dot, lblChatName, sp, lblTime, lblJumpHint);
 
-        // Bottom Row: Người gửi + Đoạn văn bản bôi đậm từ khóa
         HBox contentRow = new HBox(6);
         contentRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblSender = new Label((match.getMessage().isOutgoing() ? "Bạn" : match.getMessage().getSenderName()) + ": ");
+        Label lblSender = new Label((match.senderName() != null ? match.senderName() : "") + ": ");
         lblSender.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
-        TextFlow flow = createHighlightedTextFlow(match.getMessage().getContent(), query);
+        TextFlow flow = createHighlightedTextFlow(match.content(), query);
         HBox.setHgrow(flow, Priority.ALWAYS);
 
         contentRow.getChildren().addAll(lblSender, flow);
@@ -421,7 +465,8 @@ public class GlobalSearchDialog {
         card.setOnMouseClicked(e -> {
             dialogStage.close();
             if (onNavigate != null) {
-                onNavigate.accept(match.getChatId(), match.getMessage().getId());
+                boolean isGroup = "GROUP".equalsIgnoreCase(match.chatType());
+                onNavigate.accept(new ConversationKey(isGroup, match.targetId()), match.messageId());
             }
         });
 

@@ -5,7 +5,16 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
+import shared.dto.DirectMessageDTO;
+import shared.dto.FriendStatusPushDTO;
+import shared.dto.GroupDTO;
+import shared.dto.GroupMessageDTO;
+import shared.dto.LlmSuggestRequestDTO;
+import shared.dto.UserDTO;
+import user.UserUiModel.ConversationKey;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
@@ -178,12 +187,20 @@ public class ChatConversationView extends BorderPane {
     // THÀNH PHẦN GIAO DIỆN CHÍNH
     // =========================================================================
     private Stage ownerStage;
+    private final UserServiceClient api;
+    private UserDTO currentUser;
     private Runnable onReportSpam;
     private Runnable onToggleDrawer;
     private Runnable onToggleSidebar;
-    private java.util.function.Consumer<String> onTriggerGlobalSearch;
+    private Consumer<String> onTriggerGlobalSearch;
+    private Consumer<Long> onDirectMessagesChanged;
 
-    private String currentChatId = "group_project";
+    private ConversationKey currentKey;
+    private UserDTO currentPartner;
+    private GroupDTO currentGroup;
+    private Long oldestMessageId;
+    private boolean hasMoreHistory = false;
+    private boolean loadingOlder = false;
 
     // 1. Header Khung Chat
     private final HBox chatHeader = new HBox(12);
@@ -193,6 +210,9 @@ public class ChatConversationView extends BorderPane {
     private final Circle headerStatusDot = new Circle(4.5);
     private final Label lblChatTitle = new Label();
     private final Label lblChatSubtitle = new Label();
+    private final Button btnToggleMulti = new Button();
+    private final Button btnReportSpam = new Button();
+    private final Button btnLoadOlder = new Button("Tải tin nhắn cũ hơn");
 
     // 2. Thanh Tìm kiếm Nội bộ (Task U9)
     private final HBox searchBar = new HBox(8);
@@ -221,7 +241,12 @@ public class ChatConversationView extends BorderPane {
 
     // 6. Thanh Soạn thảo & Trợ lý AI (Task U11 — Integrated Capsule Bar)
     private final VBox bottomBar = new VBox(6);
+    private final VBox aiAssistantBox = new VBox(6);
     private final HBox smartRepliesBar = new HBox(8);
+    private final HBox aiResultRow = new HBox(8);
+    private final Label lblAiResult = new Label();
+    private final Button btnApplyAi = new Button("Áp dụng vào ô chat");
+    private String lastAiSuggestion = "";
     private final HBox inputCapsule = new HBox(6);
     private final Button btnAiToggle = new Button("✨");
     private final TextField txtMessageInput = new TextField();
@@ -231,16 +256,16 @@ public class ChatConversationView extends BorderPane {
     // =========================================================================
     // CONSTRUCTORS
     // =========================================================================
-    public ChatConversationView() {
-        this(null, null, null, null);
-    }
-
-    public ChatConversationView(Stage ownerStage, Runnable onReportSpam, Runnable onToggleDrawer) {
-        this(ownerStage, onReportSpam, onToggleDrawer, null);
-    }
-
-    public ChatConversationView(Stage ownerStage, Runnable onReportSpam, Runnable onToggleDrawer, Runnable onToggleSidebar) {
+    public ChatConversationView(
+            Stage ownerStage,
+            UserServiceClient api,
+            UserDTO currentUser,
+            Runnable onReportSpam,
+            Runnable onToggleDrawer,
+            Runnable onToggleSidebar) {
         this.ownerStage = ownerStage;
+        this.api = Objects.requireNonNull(api, "api");
+        this.currentUser = Objects.requireNonNull(currentUser, "currentUser");
         this.onReportSpam = onReportSpam;
         this.onToggleDrawer = onToggleDrawer;
         this.onToggleSidebar = onToggleSidebar;
@@ -256,9 +281,16 @@ public class ChatConversationView extends BorderPane {
         VBox topContainer = new VBox(chatHeader, searchBar);
         setTop(topContainer);
         setBottom(bottomBar);
+    }
 
-        // Nạp kịch bản mẫu mặc định: Nhóm Đồ Án Java 2026 có mã hóa E2EE
-        loadConversation("group_project");
+    public void setCurrentUser(UserDTO currentUser) {
+        if (currentUser != null) {
+            this.currentUser = currentUser;
+        }
+    }
+
+    public void setOnDirectMessagesChanged(Consumer<Long> onDirectMessagesChanged) {
+        this.onDirectMessagesChanged = onDirectMessagesChanged;
     }
 
     // =========================================================================
@@ -291,7 +323,6 @@ public class ChatConversationView extends BorderPane {
         HBox.setHgrow(titleBox, Priority.ALWAYS);
 
         // Các nút hành động trên Header (sử dụng SVG Vector chống lỗi font/tofu)
-        Button btnToggleMulti = new Button();
         btnToggleMulti.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CHECKLIST, 0.75));
         btnToggleMulti.getStyleClass().add("btn-icon-subtle");
         btnToggleMulti.setPrefSize(34, 34);
@@ -311,7 +342,6 @@ public class ChatConversationView extends BorderPane {
         btnSearch.setOnAction(e -> toggleSearchBar());
         JavaFXTheme.applyIconButton(btnSearch);
 
-        Button btnReportSpam = new Button();
         btnReportSpam.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.75));
         btnReportSpam.getStyleClass().add("btn-icon-subtle");
         btnReportSpam.setPrefSize(34, 34);
@@ -514,21 +544,18 @@ public class ChatConversationView extends BorderPane {
         Label lblLockIcon = new Label("🔒");
         lblLockIcon.setStyle("-fx-font-size: 11px;");
 
-        Label lblBanner = new Label("Tin nhắn được mã hóa đầu cuối AES-GCM 256-bit");
+        Label lblBanner = new Label("Tin nhắn nhóm được mã hóa AES-GCM 256-bit phía máy chủ");
         lblBanner.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #8E929B;");
         e2eePill.getChildren().addAll(lblLockIcon, lblBanner);
         e2eeBannerContainer.getChildren().setAll(e2eePill);
 
-        // Date Separator Pill kiểu Telegram / Zalo (Căn chính giữa tuyệt đối bằng StackPane)
-        StackPane dateContainer = new StackPane();
-        dateContainer.setAlignment(Pos.CENTER);
-        dateContainer.setMaxWidth(Double.MAX_VALUE);
-        dateContainer.setPadding(new Insets(4, 0, 4, 0));
+        // Nút tải thêm tin nhắn cũ hơn (Phân trang ngược theo beforeMessageId)
+        StackPane loadOlderContainer = new StackPane();
+        loadOlderContainer.setAlignment(Pos.CENTER);
+        loadOlderContainer.setMaxWidth(Double.MAX_VALUE);
+        loadOlderContainer.setPadding(new Insets(4, 0, 4, 0));
 
-        Label lblDate = new Label("Hôm nay, 12/11/2026");
-        lblDate.setAlignment(Pos.CENTER);
-        lblDate.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
-        lblDate.setStyle(
+        btnLoadOlder.setStyle(
             "-fx-background-color: #1A1C23; " +
             "-fx-border-color: #2A2D35; " +
             "-fx-border-radius: 10px; " +
@@ -536,10 +563,13 @@ public class ChatConversationView extends BorderPane {
             "-fx-border-width: 1px; " +
             "-fx-padding: 3px 14px; " +
             "-fx-font-size: 11px; " +
-            "-fx-text-fill: #8E929B;"
+            "-fx-text-fill: #A0C0FF; " +
+            "-fx-cursor: hand;"
         );
-        StackPane.setAlignment(lblDate, Pos.CENTER);
-        dateContainer.getChildren().add(lblDate);
+        btnLoadOlder.setVisible(false);
+        btnLoadOlder.setManaged(false);
+        btnLoadOlder.setOnAction(e -> loadOlderMessages());
+        loadOlderContainer.getChildren().add(btnLoadOlder);
 
         // Cấu hình VirtualFlow ListView: Tràn viền tự nhiên, không đóng hộp
         messageListView.getStyleClass().add("transparent-scroll");
@@ -557,10 +587,9 @@ public class ChatConversationView extends BorderPane {
         centerListContainer.setAlignment(Pos.TOP_CENTER);
         centerListContainer.setFillWidth(true);
         e2eeBannerContainer.prefWidthProperty().bind(centerListContainer.widthProperty());
-        dateContainer.prefWidthProperty().bind(centerListContainer.widthProperty());
-        centerListContainer.getChildren().addAll(e2eeBannerContainer, dateContainer, messageListView);
+        loadOlderContainer.prefWidthProperty().bind(centerListContainer.widthProperty());
+        centerListContainer.getChildren().addAll(e2eeBannerContainer, loadOlderContainer, messageListView);
         VBox.setVgrow(messageListView, Priority.ALWAYS);
-        dateContainer.prefWidthProperty().bind(centerListContainer.widthProperty());
 
         // Thanh công cụ nổi chọn xóa nhiều tin (Task U10 — Floating Action Bar)
         buildFloatingActionBar();
@@ -703,19 +732,43 @@ public class ChatConversationView extends BorderPane {
     }
 
     private void handleDeleteSelectedMessages() {
-        long count = messagesList.stream().filter(MessageItem::isSelected).count();
-        if (count == 0) return;
+        if (currentKey == null || currentKey.group()) {
+            return;
+        }
+        List<MessageItem> selected = messagesList.stream().filter(MessageItem::isSelected).toList();
+        if (selected.isEmpty()) return;
+
+        List<Long> ids = new ArrayList<>();
+        for (MessageItem m : selected) {
+            try {
+                long id = Long.parseLong(m.getId());
+                if (id > 0) ids.add(id);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (ids.isEmpty()) return;
 
         boolean ok = JavaFXTheme.showConfirmDialog(
             ownerStage,
             "Xác nhận xóa tin nhắn",
-            "Xóa " + count + " tin nhắn đã chọn (Mục 11.e)",
-            "Bạn có chắc chắn muốn xóa vĩnh viễn các dòng tin nhắn đã chọn khỏi lịch sử trò chuyện không?"
+            "Xóa " + ids.size() + " tin nhắn đã chọn phía bạn",
+            "Các tin nhắn đã chọn sẽ bị ẩn ở phía bạn (bên đối thoại vẫn giữ nguyên). Bạn có chắc chắn muốn xóa?"
         );
-        if (ok) {
-            messagesList.removeIf(MessageItem::isSelected);
+        if (!ok) return;
+
+        long partnerId = currentKey.id();
+        api.hideDmMessages(partnerId, ids).whenComplete((hiddenCount, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(ownerStage, "Không thể xóa tin nhắn", null, cause.getMessage());
+                return;
+            }
+            messagesList.removeAll(selected);
             setMultiSelectMode(false);
-        }
+            if (onDirectMessagesChanged != null) {
+                onDirectMessagesChanged.accept(partnerId);
+            }
+        }));
     }
 
     // =========================================================================
@@ -725,17 +778,54 @@ public class ChatConversationView extends BorderPane {
         bottomBar.setPadding(new Insets(4, 20, 14, 20));
         bottomBar.getStyleClass().add("chat-bottom-bar");
 
-        // Dải Smart Reply Chips: Ẩn mặc định, chỉ hiện khi nhấn icon ✨ hoặc gõ /ai
+        // Thanh Trợ lý AI tích hợp (LLM_SUGGEST): Chọn phong cách -> Gợi ý -> Áp dụng vào ô chat
         smartRepliesBar.getChildren().clear();
         smartRepliesBar.setAlignment(Pos.CENTER_LEFT);
-        smartRepliesBar.setPadding(new Insets(2, 0, 4, 4));
+        smartRepliesBar.setPadding(new Insets(2, 0, 2, 4));
         smartRepliesBar.getChildren().addAll(
-            createSmartChip("💡 Tóm tắt cuộc họp"),
-            createSmartChip("📁 Gửi tài liệu tiến độ"),
-            createSmartChip("✓ Đã hiểu & Xác nhận")
+            createSmartChip("Lịch sự hơn"),
+            createSmartChip("Ngắn gọn"),
+            createSmartChip("Mở rộng"),
+            createSmartChip("Gợi ý trả lời")
         );
-        smartRepliesBar.setVisible(false);
-        smartRepliesBar.setManaged(false);
+
+        aiResultRow.setAlignment(Pos.CENTER_LEFT);
+        aiResultRow.setPadding(new Insets(4, 10, 4, 10));
+        aiResultRow.setStyle(
+            "-fx-background-color: #1A1C26; " +
+            "-fx-border-color: #3B2E66; " +
+            "-fx-border-radius: 10px; " +
+            "-fx-background-radius: 10px;"
+        );
+        lblAiResult.setWrapText(true);
+        lblAiResult.setStyle("-fx-font-size: 12px; -fx-text-fill: #E2E4EC;");
+        HBox.setHgrow(lblAiResult, Priority.ALWAYS);
+
+        btnApplyAi.getStyleClass().add("btn-primary");
+        btnApplyAi.setStyle("-fx-font-size: 11.5px; -fx-padding: 4 10;");
+        btnApplyAi.setOnAction(e -> {
+            if (!lastAiSuggestion.isEmpty()) {
+                setInputMessage(lastAiSuggestion);
+            }
+        });
+        btnApplyAi.setVisible(false);
+        btnApplyAi.setManaged(false);
+
+        Button btnCloseAi = new Button("✕");
+        btnCloseAi.getStyleClass().add("btn-icon-subtle");
+        btnCloseAi.setOnAction(e -> {
+            isAiChipsManuallyOpened = false;
+            aiAssistantBox.setVisible(false);
+            aiAssistantBox.setManaged(false);
+        });
+
+        aiResultRow.getChildren().addAll(lblAiResult, btnApplyAi, btnCloseAi);
+        aiResultRow.setVisible(false);
+        aiResultRow.setManaged(false);
+
+        aiAssistantBox.getChildren().setAll(smartRepliesBar, aiResultRow);
+        aiAssistantBox.setVisible(false);
+        aiAssistantBox.setManaged(false);
 
         // Khung Capsule nhập tin nhắn (Chuẩn Telegram / Discord, tích hợp Trợ lý AI Mục 11.h)
         inputCapsule.setAlignment(Pos.CENTER_LEFT);
@@ -782,8 +872,8 @@ public class ChatConversationView extends BorderPane {
 
             boolean isAiCommand = newV != null && (newV.trim().startsWith("/ai") || newV.trim().startsWith("@ai"));
             if (isAiCommand) {
-                smartRepliesBar.setVisible(true);
-                smartRepliesBar.setManaged(true);
+                aiAssistantBox.setVisible(true);
+                aiAssistantBox.setManaged(true);
                 inputCapsule.setStyle(
                     "-fx-background-color: -bg-input; " +
                     "-fx-border-color: #8B5CF6; " +
@@ -793,8 +883,8 @@ public class ChatConversationView extends BorderPane {
                 );
             } else {
                 if (!isAiChipsManuallyOpened) {
-                    smartRepliesBar.setVisible(false);
-                    smartRepliesBar.setManaged(false);
+                    aiAssistantBox.setVisible(false);
+                    aiAssistantBox.setManaged(false);
                 }
                 boolean focused = txtMessageInput.isFocused();
                 inputCapsule.setStyle(
@@ -822,7 +912,7 @@ public class ChatConversationView extends BorderPane {
         });
 
         inputCapsule.getChildren().addAll(btnAiToggle, txtMessageInput, btnSend);
-        bottomBar.getChildren().addAll(smartRepliesBar, inputCapsule);
+        bottomBar.getChildren().addAll(aiAssistantBox, inputCapsule);
     }
 
     private void updateSendButtonState(String text) {
@@ -856,8 +946,8 @@ public class ChatConversationView extends BorderPane {
 
     public void toggleAiSmartReplies() {
         isAiChipsManuallyOpened = !isAiChipsManuallyOpened;
-        smartRepliesBar.setVisible(isAiChipsManuallyOpened);
-        smartRepliesBar.setManaged(isAiChipsManuallyOpened);
+        aiAssistantBox.setVisible(isAiChipsManuallyOpened);
+        aiAssistantBox.setManaged(isAiChipsManuallyOpened);
         if (isAiChipsManuallyOpened) {
             btnAiToggle.setStyle("-fx-background-color: #2D2248; -fx-border-color: #8B5CF6; -fx-border-radius: 15px; -fx-background-radius: 15px; -fx-border-width: 1px; -fx-font-size: 13px; -fx-text-fill: #D8B4FE; -fx-padding: 3 5; -fx-cursor: hand;");
         } else {
@@ -865,8 +955,8 @@ public class ChatConversationView extends BorderPane {
         }
     }
 
-    private Button createSmartChip(String text) {
-        Button chip = new Button(text);
+    private Button createSmartChip(String styleName) {
+        Button chip = new Button("✨ " + styleName);
         chip.getStyleClass().add("smart-reply-chip");
         chip.setStyle(
             "-fx-background-color: #1F222A; " +
@@ -878,87 +968,108 @@ public class ChatConversationView extends BorderPane {
             "-fx-padding: 3px 10px; " +
             "-fx-cursor: hand;"
         );
-        chip.setOnAction(e -> {
-            txtMessageInput.setText(text);
-            txtMessageInput.requestFocus();
-            txtMessageInput.positionCaret(text.length());
-        });
+        chip.setOnAction(e -> requestAiSuggestion(styleName, null));
         JavaFXTheme.applyTactileButton(chip);
         return chip;
     }
 
-    private void handleSendMessage() {
-        String msg = txtMessageInput.getText().trim();
-        if (msg.isEmpty()) return;
+    private void requestAiSuggestion(String style, String extraContext) {
+        isAiChipsManuallyOpened = true;
+        aiAssistantBox.setVisible(true);
+        aiAssistantBox.setManaged(true);
+        aiResultRow.setVisible(true);
+        aiResultRow.setManaged(true);
+        btnApplyAi.setVisible(false);
+        btnApplyAi.setManaged(false);
+        lblAiResult.setText("✨ AI đang soạn gợi ý (" + style + ")...");
 
-        String now = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-        MessageItem userMsg = new MessageItem(
-            UUID.randomUUID().toString(),
-            "Trần Nguyễn Tuấn Minh",
-            now,
-            msg,
-            true,  // isOutgoing
-            false, // isAi
-            MessageDeliveryStatus.SENT // Bắt đầu ở trạng thái ĐÃ GỬI (vòng tròn viền mảnh có tick)
-        );
-        userMsg.selectedProperty().addListener((o, ov, nv) -> updateSelectedMessagesCount());
-        messagesList.add(userMsg);
-        txtMessageInput.clear();
-
-        Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
-
-        // Chu trình trạng thái giao nhận chuẩn Messenger:
-        // 1. Sau 600ms -> DELIVERED (Đã nhận: vòng tròn đặc có tick trắng)
-        PauseTransition deliverPause = new PauseTransition(Duration.millis(600));
-        deliverPause.setOnFinished(e -> userMsg.setDeliveryStatus(MessageDeliveryStatus.DELIVERED));
-        deliverPause.play();
-
-        // 2. Sau 1600ms -> SEEN (Đã xem: avatar mini 14px của thành viên trong nhóm)
-        PauseTransition seenPause = new PauseTransition(Duration.millis(1600));
-        seenPause.setOnFinished(e -> {
-            userMsg.getReaders().clear();
-            if ("group_project".equals(currentChatId)) {
-                userMsg.getReaders().add(new ReaderInfo("Lưu Chí Hải", "CH", "#23A55A", now));
-                userMsg.getReaders().add(new ReaderInfo("Nguyễn Lan Anh", "LA", "#E91E63", now));
-            } else if ("user_chihai".equals(currentChatId)) {
-                userMsg.getReaders().add(new ReaderInfo("Lưu Chí Hải", "CH", "#23A55A", now));
-            } else if ("user_lananh".equals(currentChatId)) {
-                userMsg.getReaders().add(new ReaderInfo("Nguyễn Lan Anh", "LA", "#E91E63", now));
-            } else {
-                userMsg.getReaders().add(new ReaderInfo("Bạn chat", "BC", "#4E6BF2", now));
-            }
-            userMsg.setDeliveryStatus(MessageDeliveryStatus.SEEN);
-        });
-        seenPause.play();
-
-        // Nếu người dùng kích hoạt lệnh /ai, sinh phản hồi mô phỏng từ AI Bot sau 600ms
-        if (msg.startsWith("/ai") || msg.toLowerCase().contains("ai bot")) {
-            simulateAiResponse(msg);
+        String draft = txtMessageInput.getText() != null ? txtMessageInput.getText().trim() : "";
+        if (draft.startsWith("/ai") || draft.startsWith("@ai")) {
+            draft = draft.replaceFirst("^(/ai|@ai)\\s*", "").trim();
         }
+        StringBuilder ctx = new StringBuilder();
+        if (extraContext != null && !extraContext.isBlank()) {
+            ctx.append(extraContext).append('\n');
+        }
+        int start = Math.max(0, messagesList.size() - 6);
+        for (int i = start; i < messagesList.size(); i++) {
+            MessageItem m = messagesList.get(i);
+            ctx.append(m.getSenderName()).append(": ").append(m.getContent()).append('\n');
+        }
+        String contextStr = ctx.toString().trim();
+
+        api.suggestLlm(new LlmSuggestRequestDTO(
+                draft.isEmpty() ? null : draft,
+                style,
+                contextStr.isEmpty() ? null : contextStr
+        )).whenComplete((resp, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                lastAiSuggestion = "";
+                lblAiResult.setText("⚠ " + cause.getMessage());
+                btnApplyAi.setVisible(false);
+                btnApplyAi.setManaged(false);
+                return;
+            }
+            lastAiSuggestion = resp.suggestionText() != null ? resp.suggestionText() : "";
+            lblAiResult.setText(lastAiSuggestion);
+            boolean hasSuggestion = !lastAiSuggestion.isEmpty();
+            btnApplyAi.setVisible(hasSuggestion);
+            btnApplyAi.setManaged(hasSuggestion);
+        }));
     }
 
-    private void simulateAiResponse(String prompt) {
-        PauseTransition pause = new PauseTransition(Duration.millis(600));
-        pause.setOnFinished(e -> {
-            String now = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
-            String cleanPrompt = prompt.replaceFirst("^/ai\\s*", "").trim();
-            String aiAnswer = cleanPrompt.isEmpty()
-                ? "💡 Tôi là Trợ lý AI. Tôi đã sẵn sàng hỗ trợ tóm tắt hội thoại, tra cứu CSDL hoặc gợi ý mã nguồn Java cho nhóm!"
-                : "💡 [AI Phản hồi]: Đối với yêu cầu \"" + cleanPrompt + "\", hệ thống khuyến nghị tuân thủ quy chuẩn bảo mật AES-GCM và cấu trúc CSDL 13 bảng.";
+    private void handleSendMessage() {
+        String msg = txtMessageInput.getText().trim();
+        if (msg.isEmpty() || currentKey == null) return;
 
-            MessageItem botMsg = new MessageItem(
-                UUID.randomUUID().toString(),
-                "Trợ lý AI",
-                now,
-                aiAnswer,
-                false, // isOutgoing
-                true   // isAi
-            );
-            botMsg.selectedProperty().addListener((o, ov, nv) -> updateSelectedMessagesCount());
-            messagesList.add(botMsg);
-            Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
-        });
-        pause.play();
+        String now = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        String selfName = currentUser.fullName() != null && !currentUser.fullName().isBlank()
+                ? currentUser.fullName() : "@" + currentUser.username();
+        MessageItem pendingMsg = new MessageItem(
+            "tmp_" + UUID.randomUUID(),
+            selfName,
+            now,
+            msg,
+            true,
+            false,
+            MessageDeliveryStatus.SENDING
+        );
+        addMessageInternal(pendingMsg);
+        txtMessageInput.clear();
+        Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
+
+        ConversationKey sentKey = currentKey;
+        if (sentKey.group()) {
+            api.sendGroupMessage(sentKey.id(), msg).whenComplete((dto, ex) -> Platform.runLater(() -> {
+                if (ex != null) {
+                    messagesList.remove(pendingMsg);
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JavaFXTheme.showInfoAlert(ownerStage, "Không thể gửi tin nhắn", null, cause.getMessage());
+                    return;
+                }
+                int idx = messagesList.indexOf(pendingMsg);
+                if (idx >= 0) {
+                    messagesList.set(idx, toMessageItem(dto));
+                }
+            }));
+        } else {
+            api.sendDirectMessage(sentKey.id(), msg).whenComplete((dto, ex) -> Platform.runLater(() -> {
+                if (ex != null) {
+                    messagesList.remove(pendingMsg);
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JavaFXTheme.showInfoAlert(ownerStage, "Không thể gửi tin nhắn", null, cause.getMessage());
+                    return;
+                }
+                int idx = messagesList.indexOf(pendingMsg);
+                if (idx >= 0) {
+                    messagesList.set(idx, toMessageItem(dto));
+                }
+                if (onDirectMessagesChanged != null) {
+                    onDirectMessagesChanged.accept(sentKey.id());
+                }
+            }));
+        }
     }
 
     private void handleReportSpam() {
@@ -984,66 +1095,260 @@ public class ChatConversationView extends BorderPane {
     }
 
     // =========================================================================
-    // 6. MA TRẬN DỮ LIỆU MẪU SỐNG ĐỘNG (Nạp từ ChatMockRepository)
+    // 6. NẠP DỮ LIỆU HỘI THOẠI TỪ SOCKET SERVER
     // =========================================================================
-    public void loadConversation(String chatId) {
-        this.currentChatId = chatId;
+    public void loadDirectConversation(UserDTO partner, Long jumpToMsgId) {
+        if (partner == null) return;
+        this.currentKey = ConversationKey.direct(partner.id());
+        this.currentPartner = partner;
+        this.currentGroup = null;
+        this.oldestMessageId = null;
+        this.hasMoreHistory = false;
         messagesList.clear();
         closeSearchBar();
         setMultiSelectMode(false);
+        updateLoadOlderButton();
 
-        ChatMockRepository.ConversationMeta meta = ChatMockRepository.getConversation(chatId);
-        if (meta != null) {
-            lblChatTitle.setText((meta.isEncrypted() ? "🔒 " : (meta.isGroup() ? "👥 " : "💬 ")) + meta.getTitle());
-            lblChatSubtitle.setText(meta.getSubtitle());
-            lblHeaderAvatarText.setText(meta.getInitials());
-            headerAvatarCircle.setFill(Color.web(meta.getAvatarColor()));
+        String displayName = partner.fullName() != null && !partner.fullName().isBlank()
+                ? partner.fullName() : "@" + partner.username();
+        lblChatTitle.setText("💬 " + displayName);
+        lblChatSubtitle.setText(partner.online() ? "Đang trực tuyến"
+                : (partner.lastSeenAtIso() != null
+                        ? "Hoạt động lần cuối: " + UserUiModel.formatTimeShort(partner.lastSeenAtIso())
+                        : "Ngoại tuyến"));
+        lblHeaderAvatarText.setText(UserUiModel.initials(displayName));
+        headerAvatarCircle.setFill(Color.web(UserUiModel.avatarColor(displayName)));
+        headerStatusDot.setVisible(partner.online());
+        headerStatusDot.setManaged(partner.online());
 
-            boolean hasStatus = meta.isOnline() && !meta.isGroup();
-            headerStatusDot.setVisible(hasStatus);
-            headerStatusDot.setManaged(hasStatus);
+        e2eeBannerContainer.setVisible(false);
+        e2eeBannerContainer.setManaged(false);
+        btnToggleMulti.setVisible(true);
+        btnToggleMulti.setManaged(true);
+        btnReportSpam.setVisible(true);
+        btnReportSpam.setManaged(true);
 
-            e2eeBannerContainer.setVisible(meta.isEncrypted());
-            e2eeBannerContainer.setManaged(meta.isEncrypted());
-
-            for (MessageItem msg : meta.getMessages()) {
-                MessageItem copy = new MessageItem(
-                    msg.getId(),
-                    msg.getSenderName(),
-                    msg.getTimestamp(),
-                    msg.getContent(),
-                    msg.isOutgoing(),
-                    msg.isAi(),
-                    msg.getDeliveryStatus()
-                );
-                copy.getReaders().addAll(msg.getReaders());
-                addMessageInternal(copy);
+        ConversationKey expectedKey = this.currentKey;
+        api.getDmHistory(partner.id(), 100, null).whenComplete((list, ex) -> Platform.runLater(() -> {
+            if (!expectedKey.equals(this.currentKey) || ex != null) return;
+            for (DirectMessageDTO dto : list) {
+                addMessageInternal(toMessageItem(dto));
             }
-        } else {
-            lblChatTitle.setText("💬 Cuộc trò chuyện");
-            lblChatSubtitle.setText("Đang hoạt động");
-            lblHeaderAvatarText.setText("💬");
-            headerAvatarCircle.setFill(Color.web("#4E6BF2"));
-            headerStatusDot.setVisible(false);
-            headerStatusDot.setManaged(false);
-            e2eeBannerContainer.setVisible(false);
-            e2eeBannerContainer.setManaged(false);
-
-            addMessageInternal(new MessageItem(
-                "msg_fallback",
-                "Hệ thống",
-                "12:00",
-                "Bắt đầu cuộc trò chuyện mới. Mọi dữ liệu truyền tải đều được xác thực qua Socket Server.",
-                false,
-                false
-            ));
-        }
-
-        Platform.runLater(() -> {
-            if (!messagesList.isEmpty()) {
+            if (!list.isEmpty()) {
+                this.oldestMessageId = list.get(0).id();
+                this.hasMoreHistory = list.size() >= 100;
+            }
+            updateLoadOlderButton();
+            if (jumpToMsgId != null) {
+                highlightAndScrollToMessage(String.valueOf(jumpToMsgId));
+            } else if (!messagesList.isEmpty()) {
                 messageListView.scrollTo(messagesList.size() - 1);
             }
-        });
+            api.markDmRead(partner.id());
+        }));
+    }
+
+    public void loadGroupConversation(GroupDTO group, Long jumpToMsgId) {
+        if (group == null) return;
+        this.currentKey = ConversationKey.group(group.id());
+        this.currentGroup = group;
+        this.currentPartner = null;
+        this.oldestMessageId = null;
+        this.hasMoreHistory = false;
+        messagesList.clear();
+        closeSearchBar();
+        setMultiSelectMode(false);
+        updateLoadOlderButton();
+
+        updateGroupHeader(group);
+        btnToggleMulti.setVisible(false);
+        btnToggleMulti.setManaged(false);
+        btnReportSpam.setVisible(false);
+        btnReportSpam.setManaged(false);
+
+        ConversationKey expectedKey = this.currentKey;
+        api.getGroupHistory(group.id(), 100, null).whenComplete((list, ex) -> Platform.runLater(() -> {
+            if (!expectedKey.equals(this.currentKey) || ex != null) return;
+            for (GroupMessageDTO dto : list) {
+                addMessageInternal(toMessageItem(dto));
+            }
+            if (!list.isEmpty()) {
+                this.oldestMessageId = list.get(0).id();
+                this.hasMoreHistory = list.size() >= 100;
+            }
+            updateLoadOlderButton();
+            if (jumpToMsgId != null) {
+                highlightAndScrollToMessage(String.valueOf(jumpToMsgId));
+            } else if (!messagesList.isEmpty()) {
+                messageListView.scrollTo(messagesList.size() - 1);
+            }
+        }));
+    }
+
+    public void updateGroupHeader(GroupDTO group) {
+        if (group == null || currentKey == null || !currentKey.group() || currentKey.id() != group.id()) {
+            return;
+        }
+        this.currentGroup = group;
+        lblChatTitle.setText((group.encrypted() ? "🔒 " : "👥 ") + group.groupName());
+        lblChatSubtitle.setText(group.memberCount() + " thành viên"
+                + (group.encrypted() ? " • Mã hóa AES-GCM" : ""));
+        lblHeaderAvatarText.setText(group.encrypted() ? "🔒" : "👥");
+        headerAvatarCircle.setFill(Color.web(UserUiModel.avatarColor(group.groupName())));
+        headerStatusDot.setVisible(false);
+        headerStatusDot.setManaged(false);
+        e2eeBannerContainer.setVisible(group.encrypted());
+        e2eeBannerContainer.setManaged(group.encrypted());
+    }
+
+    public void updatePartnerStatus(FriendStatusPushDTO status) {
+        if (status == null || currentKey == null || currentKey.group() || currentKey.id() != status.userId()) {
+            return;
+        }
+        headerStatusDot.setVisible(status.online());
+        headerStatusDot.setManaged(status.online());
+        lblChatSubtitle.setText(status.online() ? "Đang trực tuyến"
+                : (status.lastSeenAtIso() != null
+                        ? "Hoạt động lần cuối: " + UserUiModel.formatTimeShort(status.lastSeenAtIso())
+                        : "Ngoại tuyến"));
+    }
+
+    public void appendIncomingDm(DirectMessageDTO dto) {
+        if (dto == null || currentKey == null || currentKey.group()) return;
+        long partnerId = currentKey.id();
+        if (dto.senderId() != partnerId && dto.receiverId() != partnerId) return;
+        String idStr = String.valueOf(dto.id());
+        boolean exists = messagesList.stream().anyMatch(m -> idStr.equals(m.getId()));
+        if (!exists) {
+            addMessageInternal(toMessageItem(dto));
+            Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
+        }
+        if (dto.senderId() == partnerId) {
+            api.markDmRead(partnerId);
+        }
+    }
+
+    public void appendIncomingGroupMessage(GroupMessageDTO dto) {
+        if (dto == null || currentKey == null || !currentKey.group() || currentKey.id() != dto.groupId()) return;
+        String idStr = String.valueOf(dto.id());
+        boolean exists = messagesList.stream().anyMatch(m -> idStr.equals(m.getId()));
+        if (!exists) {
+            addMessageInternal(toMessageItem(dto));
+            Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
+        }
+    }
+
+    private void loadOlderMessages() {
+        if (loadingOlder || !hasMoreHistory || currentKey == null || oldestMessageId == null) {
+            return;
+        }
+        loadingOlder = true;
+        btnLoadOlder.setDisable(true);
+        btnLoadOlder.setText("Đang tải...");
+        ConversationKey expectedKey = this.currentKey;
+        Long cursor = this.oldestMessageId;
+
+        if (expectedKey.group()) {
+            api.getGroupHistory(expectedKey.id(), 100, cursor).whenComplete((list, ex) -> Platform.runLater(() -> {
+                loadingOlder = false;
+                btnLoadOlder.setDisable(false);
+                btnLoadOlder.setText("Tải tin nhắn cũ hơn");
+                if (!expectedKey.equals(this.currentKey) || ex != null) return;
+                prependGroupMessages(list);
+            }));
+        } else {
+            api.getDmHistory(expectedKey.id(), 100, cursor).whenComplete((list, ex) -> Platform.runLater(() -> {
+                loadingOlder = false;
+                btnLoadOlder.setDisable(false);
+                btnLoadOlder.setText("Tải tin nhắn cũ hơn");
+                if (!expectedKey.equals(this.currentKey) || ex != null) return;
+                prependDirectMessages(list);
+            }));
+        }
+    }
+
+    private void prependDirectMessages(List<DirectMessageDTO> list) {
+        if (list == null || list.isEmpty()) {
+            hasMoreHistory = false;
+            updateLoadOlderButton();
+            return;
+        }
+        List<MessageItem> prepended = new ArrayList<>();
+        for (DirectMessageDTO dto : list) {
+            String idStr = String.valueOf(dto.id());
+            if (messagesList.stream().noneMatch(m -> idStr.equals(m.getId()))) {
+                MessageItem item = toMessageItem(dto);
+                item.selectedProperty().addListener((o, ov, nv) -> updateSelectedMessagesCount());
+                prepended.add(item);
+            }
+        }
+        messagesList.addAll(0, prepended);
+        oldestMessageId = list.get(0).id();
+        hasMoreHistory = list.size() >= 100;
+        updateLoadOlderButton();
+    }
+
+    private void prependGroupMessages(List<GroupMessageDTO> list) {
+        if (list == null || list.isEmpty()) {
+            hasMoreHistory = false;
+            updateLoadOlderButton();
+            return;
+        }
+        List<MessageItem> prepended = new ArrayList<>();
+        for (GroupMessageDTO dto : list) {
+            String idStr = String.valueOf(dto.id());
+            if (messagesList.stream().noneMatch(m -> idStr.equals(m.getId()))) {
+                MessageItem item = toMessageItem(dto);
+                item.selectedProperty().addListener((o, ov, nv) -> updateSelectedMessagesCount());
+                prepended.add(item);
+            }
+        }
+        messagesList.addAll(0, prepended);
+        oldestMessageId = list.get(0).id();
+        hasMoreHistory = list.size() >= 100;
+        updateLoadOlderButton();
+    }
+
+    private void updateLoadOlderButton() {
+        btnLoadOlder.setVisible(hasMoreHistory);
+        btnLoadOlder.setManaged(hasMoreHistory);
+    }
+
+    private MessageItem toMessageItem(DirectMessageDTO dto) {
+        boolean outgoing = currentUser != null && dto.senderId() == currentUser.id();
+        String senderName = dto.senderFullName() != null && !dto.senderFullName().isBlank()
+                ? dto.senderFullName() : "@" + dto.senderUsername();
+        MessageDeliveryStatus status = outgoing
+                ? (dto.read() ? MessageDeliveryStatus.SEEN : MessageDeliveryStatus.SENT)
+                : MessageDeliveryStatus.SENT;
+        return new MessageItem(
+                String.valueOf(dto.id()),
+                senderName,
+                UserUiModel.formatMessageTime(dto.createdAtIso()),
+                dto.content(),
+                outgoing,
+                false,
+                status
+        );
+    }
+
+    private MessageItem toMessageItem(GroupMessageDTO dto) {
+        boolean outgoing = currentUser != null && dto.senderId() == currentUser.id();
+        String senderName = dto.senderFullName() != null && !dto.senderFullName().isBlank()
+                ? dto.senderFullName() : "@" + dto.senderUsername();
+        return new MessageItem(
+                String.valueOf(dto.id()),
+                senderName,
+                UserUiModel.formatMessageTime(dto.createdAtIso()),
+                dto.content(),
+                outgoing,
+                false,
+                MessageDeliveryStatus.SENT
+        );
+    }
+
+    public ConversationKey getCurrentKey() {
+        return currentKey;
     }
 
     public boolean highlightAndScrollToMessage(String messageId) {
@@ -1066,7 +1371,6 @@ public class ChatConversationView extends BorderPane {
     // =========================================================================
     // PUBLIC GETTERS & SETTERS
     // =========================================================================
-    public String getCurrentChatId() { return currentChatId; }
     public ObservableList<MessageItem> getMessagesList() { return messagesList; }
     public ListView<MessageItem> getMessageListView() { return messageListView; }
 
@@ -1154,28 +1458,46 @@ public class ChatConversationView extends BorderPane {
                 }
             });
 
-            MenuItem mAskAi = new MenuItem("✨ Hỏi AI về tin này (Mục 11.h)");
+            MenuItem mAskAi = new MenuItem("✨ Hỏi AI về tin này");
             mAskAi.setOnAction(e -> {
                 if (getItem() != null) {
-                    txtMessageInput.setText("/ai Hãy giải thích rõ hơn về: \"" + getItem().getContent() + "\"");
-                    txtMessageInput.requestFocus();
-                    txtMessageInput.positionCaret(txtMessageInput.getText().length());
+                    requestAiSuggestion("Gợi ý trả lời", "Tin nhắn cần trả lời: \"" + getItem().getContent() + "\"");
                 }
             });
 
             MenuItem mSelectMode = new MenuItem("☑ Chọn nhiều tin nhắn...");
             mSelectMode.setOnAction(e -> {
-                if (getItem() != null) {
+                if (getItem() != null && currentKey != null && !currentKey.group()) {
                     setMultiSelectMode(true);
                     getItem().setSelected(true);
                 }
             });
 
-            MenuItem mDeleteThis = new MenuItem("🗑 Xóa tin nhắn này");
+            MenuItem mDeleteThis = new MenuItem("🗑 Xóa tin nhắn phía tôi");
             mDeleteThis.setOnAction(e -> {
-                if (getItem() != null) {
-                    messagesList.remove(getItem());
+                MessageItem target = getItem();
+                if (target == null || currentKey == null || currentKey.group()) {
+                    return;
                 }
+                try {
+                    long msgId = Long.parseLong(target.getId());
+                    long partnerId = currentKey.id();
+                    api.hideDmMessages(partnerId, List.of(msgId)).whenComplete((count, ex) -> Platform.runLater(() -> {
+                        if (ex == null) {
+                            messagesList.remove(target);
+                            if (onDirectMessagesChanged != null) {
+                                onDirectMessagesChanged.accept(partnerId);
+                            }
+                        }
+                    }));
+                } catch (NumberFormatException ignored) {
+                }
+            });
+
+            contextMenu.setOnShowing(e -> {
+                boolean isDm = currentKey != null && !currentKey.group();
+                mSelectMode.setVisible(isDm);
+                mDeleteThis.setVisible(isDm);
             });
 
             contextMenu.getItems().addAll(mCopy, mAskAi, new SeparatorMenuItem(), mSelectMode, mDeleteThis);

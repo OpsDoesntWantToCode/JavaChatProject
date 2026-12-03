@@ -1,5 +1,9 @@
 package user;
 
+import java.time.LocalDate;
+import java.util.Objects;
+import java.util.function.Consumer;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -12,9 +16,8 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
-
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
+import shared.dto.UpdateProfileRequestDTO;
+import shared.dto.UserDTO;
 
 /**
  * Hộp thoại Cài đặt & Hồ sơ cá nhân (Mục 2 & Mục 4 trong đề bài)
@@ -37,12 +40,21 @@ public class UserSettingsDialog extends Stage {
     private int currentTab = 0;
 
     // Các trường Tab 1: Hồ sơ
-    private final TextField txtUsername = new TextField("tuanminh_2026");
-    private final TextField txtFullName = new TextField("Trần Nguyễn Tuấn Minh");
-    private final TextField txtEmail = new TextField("tuanminh@gmail.com");
-    private final DatePicker dpBirthDate = new DatePicker(LocalDate.of(2004, 10, 29));
+    private final UserServiceClient api;
+    private UserDTO currentUser;
+    private final Consumer<UserDTO> onProfileUpdated;
+
+    private final Circle avatarCircle = new Circle(26, Color.web("#4E6BF2"));
+    private final Label lblAvatarInitials = new Label("?");
+    private final Label lblHeaderName = new Label();
+    private final Label lblHeaderTag = new Label();
+
+    private final TextField txtUsername = new TextField();
+    private final TextField txtFullName = new TextField();
+    private final TextField txtEmail = new TextField();
+    private final DatePicker dpBirthDate = new DatePicker();
     private final ComboBox<String> cbGender = new ComboBox<>();
-    private final TextField txtAddress = new TextField("TP. Hồ Chí Minh");
+    private final TextField txtAddress = new TextField();
     private final Label lblProfileStatus = new Label();
 
     // Các trường Tab 2: Đổi mật khẩu
@@ -63,7 +75,15 @@ public class UserSettingsDialog extends Stage {
     private final Label lblChatPreview = new Label("Xem trước: Giao diện Obsidian Dark sang trọng, tin nhắn mẫu hiển thị rõ ràng và sắc nét.");
     private final Label lblAppearanceStatus = new Label();
 
-    public UserSettingsDialog(Window owner) {
+    public UserSettingsDialog(
+            Window owner,
+            UserServiceClient api,
+            UserDTO currentUser,
+            Consumer<UserDTO> onProfileUpdated) {
+        this.api = Objects.requireNonNull(api, "api");
+        this.currentUser = Objects.requireNonNull(currentUser, "currentUser");
+        this.onProfileUpdated = onProfileUpdated;
+
         initModality(Modality.APPLICATION_MODAL);
         initStyle(StageStyle.TRANSPARENT);
         if (owner != null) {
@@ -216,29 +236,17 @@ public class UserSettingsDialog extends Stage {
         avatarBox.setAlignment(Pos.CENTER_LEFT);
         avatarBox.getStyleClass().add("settings-avatar-row");
 
-        StackPane avatarCircle = new StackPane();
-        Circle bgCircle = new Circle(26, Color.web("#4E6BF2"));
-        Label lblInitials = new Label("TM");
-        lblInitials.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
-        avatarCircle.getChildren().addAll(bgCircle, lblInitials);
+        StackPane avatarCirclePane = new StackPane();
+        lblAvatarInitials.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        avatarCirclePane.getChildren().addAll(avatarCircle, lblAvatarInitials);
 
         VBox avatarMeta = new VBox(4);
-        Label lblName = new Label("Trần Nguyễn Tuấn Minh");
-        lblName.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-        Label lblTag = new Label("@tuanminh_2026 • Đang trực tuyến");
-        lblTag.setStyle("-fx-font-size: 12px; -fx-text-fill: -status-online;");
-        avatarMeta.getChildren().addAll(lblName, lblTag);
-
-        Button btnChangeAvatar = new Button("Đổi ảnh đại diện");
-        btnChangeAvatar.getStyleClass().add("btn-secondary");
-        JavaFXTheme.applyTactileButton(btnChangeAvatar);
-        btnChangeAvatar.setOnAction(e -> {
-            lblProfileStatus.setText("✓ Tính năng tải ảnh avatar sẽ kết nối Socket ở mốc 80%");
-            lblProfileStatus.getStyleClass().setAll("status-message", "status-success");
-        });
+        lblHeaderName.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblHeaderTag.setStyle("-fx-font-size: 12px; -fx-text-fill: -status-online;");
+        avatarMeta.getChildren().addAll(lblHeaderName, lblHeaderTag);
 
         HBox.setHgrow(avatarMeta, Priority.ALWAYS);
-        avatarBox.getChildren().addAll(avatarCircle, avatarMeta, btnChangeAvatar);
+        avatarBox.getChildren().addAll(avatarCirclePane, avatarMeta);
 
         // GridPane 2 Cột trường nhập
         GridPane grid = new GridPane();
@@ -299,6 +307,39 @@ public class UserSettingsDialog extends Stage {
         actionRow.getChildren().addAll(lblProfileStatus, btnCancel, btnSave);
 
         tabProfileContent.getChildren().addAll(avatarBox, grid, actionRow);
+        populateProfileFields(currentUser);
+        api.getProfile().thenAccept(fresh -> {
+            if (fresh != null) {
+                Platform.runLater(() -> populateProfileFields(fresh));
+            }
+        });
+    }
+
+    private void populateProfileFields(UserDTO u) {
+        if (u == null) {
+            return;
+        }
+        this.currentUser = u;
+        String displayName = u.fullName() != null && !u.fullName().isBlank() ? u.fullName() : u.username();
+        avatarCircle.setFill(Color.web(UserUiModel.avatarColor(displayName)));
+        lblAvatarInitials.setText(UserUiModel.initials(displayName));
+        lblHeaderName.setText(displayName);
+        lblHeaderTag.setText("@" + u.username() + " • Đang trực tuyến");
+
+        txtUsername.setText(u.username());
+        txtEmail.setText(u.email() != null ? u.email() : "");
+        txtFullName.setText(u.fullName() != null ? u.fullName() : "");
+        txtAddress.setText(u.address() != null ? u.address() : "");
+        cbGender.setValue(UserUiModel.toGenderLabel(u.gender()));
+        if (u.dobIso() != null && !u.dobIso().isBlank()) {
+            try {
+                dpBirthDate.setValue(LocalDate.parse(u.dobIso()));
+            } catch (Exception ignored) {
+                dpBirthDate.setValue(null);
+            }
+        } else {
+            dpBirthDate.setValue(null);
+        }
     }
 
     private void handleSaveProfile() {
@@ -313,16 +354,28 @@ public class UserSettingsDialog extends Stage {
             return;
         }
 
-        if (addr.isEmpty()) {
-            JavaFXTheme.shakeNode(txtAddress);
-            lblProfileStatus.setText("Vui lòng không để trống Địa chỉ!");
-            lblProfileStatus.getStyleClass().setAll("status-message", "status-error");
-            txtAddress.requestFocus();
-            return;
-        }
+        String dobIso = dpBirthDate.getValue() != null ? dpBirthDate.getValue().toString() : null;
+        String gender = UserUiModel.toGenderCode(cbGender.getValue());
+        UpdateProfileRequestDTO dto = new UpdateProfileRequestDTO(
+                name, addr.isEmpty() ? null : addr, dobIso, gender);
 
-        lblProfileStatus.setText("✓ Đã cập nhật thông tin hồ sơ thành công!");
-        lblProfileStatus.getStyleClass().setAll("status-message", "status-success");
+        lblProfileStatus.setText("Đang lưu thay đổi...");
+        lblProfileStatus.getStyleClass().setAll("status-message");
+
+        api.updateProfile(dto).whenComplete((updated, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                lblProfileStatus.setText("✕ " + cause.getMessage());
+                lblProfileStatus.getStyleClass().setAll("status-message", "status-error");
+                return;
+            }
+            populateProfileFields(updated);
+            lblProfileStatus.setText("✓ Đã cập nhật thông tin hồ sơ thành công!");
+            lblProfileStatus.getStyleClass().setAll("status-message", "status-success");
+            if (onProfileUpdated != null) {
+                onProfileUpdated.accept(updated);
+            }
+        }));
     }
 
     private void initSecurityTab() {
@@ -419,9 +472,9 @@ public class UserSettingsDialog extends Stage {
     }
 
     private void handleChangePassword() {
-        String cur = passCurrent.getText().trim();
-        String nw = passNew.getText().trim();
-        String cf = passConfirm.getText().trim();
+        String cur = passCurrent.getText();
+        String nw = passNew.getText();
+        String cf = passConfirm.getText();
 
         if (cur.isEmpty()) {
             JavaFXTheme.shakeNode(passCurrent.getContainer());
@@ -447,11 +500,22 @@ public class UserSettingsDialog extends Stage {
             return;
         }
 
-        lblSecurityStatus.setText("✓ Đổi mật khẩu thành công! Hãy dùng mật khẩu mới ở lần đăng nhập tiếp theo.");
-        lblSecurityStatus.getStyleClass().setAll("status-message", "status-success");
-        passCurrent.clear();
-        passNew.clear();
-        passConfirm.clear();
+        lblSecurityStatus.setText("Đang cập nhật mật khẩu...");
+        lblSecurityStatus.getStyleClass().setAll("status-message");
+
+        api.changePassword(cur, nw).whenComplete((ignored, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                lblSecurityStatus.setText("✕ " + cause.getMessage());
+                lblSecurityStatus.getStyleClass().setAll("status-message", "status-error");
+                return;
+            }
+            lblSecurityStatus.setText("✓ Đổi mật khẩu thành công! Hãy dùng mật khẩu mới ở lần đăng nhập tiếp theo.");
+            lblSecurityStatus.getStyleClass().setAll("status-message", "status-success");
+            passCurrent.clear();
+            passNew.clear();
+            passConfirm.clear();
+        }));
     }
 
     private VBox createFieldBlock(String label, boolean isRequired, javafx.scene.Node inputNode) {

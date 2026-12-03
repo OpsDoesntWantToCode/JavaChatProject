@@ -1,5 +1,6 @@
 package user;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -15,6 +16,7 @@ import javafx.stage.StageStyle;
 
 import java.util.Optional;
 import java.util.function.Consumer;
+import shared.dto.GroupMemberDTO;
 
 /**
  * Hộp thoại Modal Thêm Thành Viên Vào Nhóm Chat (Mục 12.c trong final-project.pdf)
@@ -27,11 +29,29 @@ public class MemberAddDialog {
 
     private final Stage parentStage;
     private final Consumer<String> onMemberAdded;
+    private final long groupId;
+    private final UserServiceClient api;
+    private final Consumer<GroupMemberDTO> onAddedDto;
     private String resultText = null;
 
     public MemberAddDialog(Stage parentStage, Consumer<String> onMemberAdded) {
         this.parentStage = parentStage;
         this.onMemberAdded = onMemberAdded;
+        this.groupId = 0L;
+        this.api = null;
+        this.onAddedDto = null;
+    }
+
+    public MemberAddDialog(Stage parentStage, long groupId, UserServiceClient api, Consumer<GroupMemberDTO> onAddedDto) {
+        this.parentStage = parentStage;
+        this.onMemberAdded = null;
+        this.groupId = groupId;
+        this.api = api;
+        this.onAddedDto = onAddedDto;
+    }
+
+    public static void show(Stage parentStage, long groupId, UserServiceClient api, Consumer<GroupMemberDTO> onAddedDto) {
+        new MemberAddDialog(parentStage, groupId, api, onAddedDto).showAndWait();
     }
 
     public static Optional<String> show(Stage parentStage) {
@@ -95,13 +115,13 @@ public class MemberAddDialog {
             dialog.setY(e.getScreenY() + dragDelta[1]);
         });
 
-        // 2. Ô nhập Username hoặc họ tên
+        // 2. Ô nhập Username
         VBox inputGroup = new VBox(8);
-        Label lblPrompt = new Label("NHẬP USERNAME HOẶC HỌ TÊN BẠN BÈ *");
+        Label lblPrompt = new Label("NHẬP USERNAME THÀNH VIÊN *");
         lblPrompt.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
         TextField txtInput = new TextField();
-        txtInput.setPromptText("Ví dụ: @chihai_2026 hoặc Lưu Chí Hải...");
+        txtInput.setPromptText("Ví dụ: lan.nguyen hoặc @lan.nguyen...");
         txtInput.setStyle(
             "-fx-background-color: #0F1013; " +
             "-fx-border-color: #2A2D35; " +
@@ -149,6 +169,22 @@ public class MemberAddDialog {
             if (val.isEmpty()) {
                 JavaFXTheme.shakeNode(txtInput);
                 txtInput.requestFocus();
+                return;
+            }
+            if (api != null && groupId > 0) {
+                btnAdd.setDisable(true);
+                api.addGroupMember(groupId, val).whenComplete((member, ex) -> Platform.runLater(() -> {
+                    btnAdd.setDisable(false);
+                    if (ex != null) {
+                        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                        JavaFXTheme.showInfoAlert(dialog, "Không thể thêm thành viên", null, cause.getMessage());
+                        return;
+                    }
+                    if (onAddedDto != null) {
+                        onAddedDto.accept(member);
+                    }
+                    JavaFXTheme.closeModalWithAnimation(dialog, root);
+                }));
                 return;
             }
             resultText = val;

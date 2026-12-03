@@ -1,12 +1,19 @@
 package user;
 
-import javafx.animation.PauseTransition;
+import java.util.Objects;
+import java.util.function.Consumer;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
-import javafx.util.Duration;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import shared.dto.UserDTO;
 
 /**
  * Giao diện Đăng nhập JavaFX — UserLoginView
@@ -15,20 +22,22 @@ import javafx.util.Duration;
 public class UserLoginView {
 
     private final StackPane root = new StackPane();
-    private final TextField txtUsername = new TextField("tuanminh_2026");
-    private final JavaFXTheme.PasswordFieldWrapper passWrapper = 
-        new JavaFXTheme.PasswordFieldWrapper("Password@123", "Nhập mật khẩu của bạn...");
+    private final TextField txtUsername = new TextField();
+    private final JavaFXTheme.PasswordFieldWrapper passWrapper =
+        new JavaFXTheme.PasswordFieldWrapper("", "Nhập mật khẩu của bạn...");
     private final Button btnLogin = new Button("Đăng nhập");
 
+    private final UserServiceClient api;
     private final Runnable onNavigateToRegister;
     private final Runnable onNavigateToForgotPassword;
-    private final Runnable onLoginSuccess;
+    private final Consumer<UserDTO> onLoginSuccess;
 
-    public UserLoginView(Runnable onNavigateToRegister, Runnable onNavigateToForgotPassword) {
-        this(onNavigateToRegister, onNavigateToForgotPassword, null);
-    }
-
-    public UserLoginView(Runnable onNavigateToRegister, Runnable onNavigateToForgotPassword, Runnable onLoginSuccess) {
+    public UserLoginView(
+            UserServiceClient api,
+            Runnable onNavigateToRegister,
+            Runnable onNavigateToForgotPassword,
+            Consumer<UserDTO> onLoginSuccess) {
+        this.api = Objects.requireNonNull(api, "api");
         this.onNavigateToRegister = onNavigateToRegister;
         this.onNavigateToForgotPassword = onNavigateToForgotPassword;
         this.onLoginSuccess = onLoginSuccess;
@@ -66,14 +75,17 @@ public class UserLoginView {
         VBox formBox = new VBox(16);
         formBox.setAlignment(Pos.CENTER_LEFT);
 
-        // Username / Email
+        // Username
         VBox userBox = new VBox(8);
         userBox.getChildren().addAll(
-            JavaFXTheme.createFieldLabel("Tên đăng nhập hoặc Email", true),
+            JavaFXTheme.createFieldLabel("Tên đăng nhập", true),
             txtUsername
         );
-        txtUsername.setPromptText("Nhập username hoặc email...");
+        txtUsername.setPromptText("Nhập tên đăng nhập...");
         txtUsername.textProperty().addListener((obs, oldVal, newVal) -> JavaFXTheme.clearError(txtUsername));
+        txtUsername.setOnAction(e -> handleLogin());
+        passWrapper.getPasswordField().setOnAction(e -> handleLogin());
+        passWrapper.getTextField().setOnAction(e -> handleLogin());
 
         // Password với nút con mắt ẩn/hiện mật khẩu
         VBox passBox = new VBox(8);
@@ -122,7 +134,7 @@ public class UserLoginView {
 
     private void handleLogin() {
         String user = txtUsername.getText().trim();
-        String pass = passWrapper.getText().trim();
+        String pass = passWrapper.getText();
 
         if (user.isEmpty()) {
             JavaFXTheme.shakeNode(txtUsername);
@@ -135,21 +147,25 @@ public class UserLoginView {
             return;
         }
 
-        // Loading state
         btnLogin.setDisable(true);
         btnLogin.setText("Đang đăng nhập...");
 
-        PauseTransition delay = new PauseTransition(Duration.millis(500));
-        delay.setOnFinished(evt -> {
+        api.login(user, pass).whenComplete((loggedInUser, ex) -> Platform.runLater(() -> {
             btnLogin.setDisable(false);
             btnLogin.setText("Đăng nhập");
-
-            if (onLoginSuccess != null) {
-                onLoginSuccess.run();
-            } else {
-                JavaFXTheme.showInfoAlert(null, "Thành công", null, "✓ Đăng nhập thành công với tài khoản: " + user);
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(
+                        root.getScene() != null ? root.getScene().getWindow() : null,
+                        "Đăng nhập thất bại",
+                        null,
+                        cause.getMessage());
+                return;
             }
-        });
-        delay.play();
+            passWrapper.clear();
+            if (onLoginSuccess != null) {
+                onLoginSuccess.accept(loggedInUser);
+            }
+        }));
     }
 }

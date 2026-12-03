@@ -2,9 +2,9 @@ package user;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import javafx.animation.FadeTransition;
 import javafx.animation.ParallelTransition;
-import javafx.animation.PauseTransition;
 import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -16,6 +16,7 @@ import javafx.scene.control.skin.ComboBoxListViewSkin;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
+import shared.dto.RegisterRequestDTO;
 
 /**
  * Giao diện Đăng ký tài khoản JavaFX — UserRegisterView (Mục 1 trong spec)
@@ -25,17 +26,17 @@ import javafx.util.StringConverter;
 public class UserRegisterView {
 
     private final StackPane root = new StackPane();
-    private final TextField txtUsername = new TextField("tuanminh_2026");
-    private final TextField txtFullName = new TextField("Trần Nguyễn Tuấn Minh");
-    private final TextField txtEmail = new TextField("tuanminh@example.com");
-    private final DatePicker dpDob = new DatePicker(LocalDate.of(2004, 10, 24));
-    private final TextField txtAddress = new TextField("227 Nguyễn Văn Cừ, Q.5");
+    private final TextField txtUsername = new TextField();
+    private final TextField txtFullName = new TextField();
+    private final TextField txtEmail = new TextField();
+    private final DatePicker dpDob = new DatePicker();
+    private final TextField txtAddress = new TextField();
     private final ComboBox<String> cmbGender = new ComboBox<>();
 
     private final JavaFXTheme.PasswordFieldWrapper passWrapper = 
-        new JavaFXTheme.PasswordFieldWrapper("Password@123", "Tối thiểu 6 ký tự");
+        new JavaFXTheme.PasswordFieldWrapper("", "Tối thiểu 6 ký tự");
     private final JavaFXTheme.PasswordFieldWrapper confirmPassWrapper = 
-        new JavaFXTheme.PasswordFieldWrapper("Password@123", "Nhập lại mật khẩu");
+        new JavaFXTheme.PasswordFieldWrapper("", "Nhập lại mật khẩu");
 
     private final Button btnRegister = new Button("Đăng ký tài khoản");
 
@@ -43,9 +44,11 @@ public class UserRegisterView {
     private final Region[] segments = new Region[4];
     private final Label lblStrength = new Label();
 
+    private final UserServiceClient api;
     private final Runnable onNavigateToLogin;
 
-    public UserRegisterView(Runnable onNavigateToLogin) {
+    public UserRegisterView(UserServiceClient api, Runnable onNavigateToLogin) {
+        this.api = Objects.requireNonNull(api, "api");
         this.onNavigateToLogin = onNavigateToLogin;
         initUI();
     }
@@ -389,22 +392,34 @@ public class UserRegisterView {
         btnRegister.setDisable(true);
         btnRegister.setText("Đang tạo tài khoản...");
 
-        PauseTransition delay = new PauseTransition(Duration.millis(700));
-        delay.setOnFinished(evt -> {
+        String address = txtAddress.getText().trim();
+        String dobIso = dpDob.getValue().toString();
+        String gender = UserUiModel.toGenderCode(cmbGender.getValue());
+        RegisterRequestDTO dto = new RegisterRequestDTO(user, name, address, dobIso, gender, email, pass);
+
+        api.register(dto).whenComplete((createdUser, ex) -> Platform.runLater(() -> {
             btnRegister.setDisable(false);
             btnRegister.setText("Đăng ký tài khoản");
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(
+                        root.getScene() != null ? root.getScene().getWindow() : null,
+                        "Đăng ký thất bại",
+                        null,
+                        cause.getMessage());
+                return;
+            }
 
             JavaFXTheme.showInfoAlert(
-                null,
+                root.getScene() != null ? root.getScene().getWindow() : null,
                 "Thành công",
                 null,
-                "✓ Tạo tài khoản thành công cho: " + name + " (" + user + ")\n(JavaFX 21 + CSS Obsidian Theme)"
+                "✓ Tạo tài khoản thành công cho: " + createdUser.fullName() + " (@" + createdUser.username() + ")"
             );
 
             if (onNavigateToLogin != null) {
                 onNavigateToLogin.run();
             }
-        });
-        delay.play();
+        }));
     }
 }

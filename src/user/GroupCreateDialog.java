@@ -1,8 +1,11 @@
 package user;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -17,9 +20,14 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import shared.dto.GroupCreateRequestDTO;
+import shared.dto.UserDTO;
+import user.UserUiModel.GroupDetailResult;
 
 /**
  * Hộp thoại Modal Tạo Nhóm Chat Mới (Task U12 — GroupCreateDialog)
@@ -69,10 +77,21 @@ public class GroupCreateDialog {
     }
 
     private final Stage parentStage;
-    private final Consumer<GroupResult> onCreated;
+    private final List<UserDTO> friendsSource;
+    private final UserDTO preselectedUser;
+    private final UserServiceClient api;
+    private final Consumer<GroupDetailResult> onCreated;
 
-    public GroupCreateDialog(Stage parentStage, Consumer<GroupResult> onCreated) {
+    public GroupCreateDialog(
+            Stage parentStage,
+            List<UserDTO> friendsSource,
+            UserDTO preselectedUser,
+            UserServiceClient api,
+            Consumer<GroupDetailResult> onCreated) {
         this.parentStage = parentStage;
+        this.friendsSource = friendsSource != null ? friendsSource : List.of();
+        this.preselectedUser = preselectedUser;
+        this.api = Objects.requireNonNull(api, "api");
         this.onCreated = onCreated;
     }
 
@@ -143,34 +162,53 @@ public class GroupCreateDialog {
         e2eeBox.setAlignment(Pos.CENTER_LEFT);
         e2eeBox.setStyle("-fx-background-color: #141824; -fx-border-color: #263354; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 12px 14px;");
 
-        CheckBox chkE2ee = new CheckBox("Bật mã hóa nhóm (E2EE Messenger Style)");
+        CheckBox chkE2ee = new CheckBox("Bật mã hóa nhóm (AES-GCM 256-bit phía máy chủ)");
         chkE2ee.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_LOCK, 0.75, "#A0C0FF"));
         chkE2ee.setGraphicTextGap(6);
         chkE2ee.setSelected(true);
         chkE2ee.setStyle("-fx-text-fill: #A0C0FF; -fx-font-size: 13px; -fx-font-weight: bold;");
 
         VBox e2eeInfo = new VBox(2);
-        Label lblSubE2ee = new Label("Chỉ lưu lựa chọn mẫu; chưa mã hóa tin nhắn.");
+        Label lblSubE2ee = new Label("Tin nhắn nhóm được mã hóa AES-GCM khi lưu trên cơ sở dữ liệu.");
         lblSubE2ee.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
         e2eeInfo.getChildren().addAll(chkE2ee, lblSubE2ee);
         e2eeBox.getChildren().add(e2eeInfo);
 
-        // 4. Danh sách chọn thành viên từ Danh bạ bạn bè (Mục 12.a)
+        // 4. Danh sách chọn thành viên từ Danh bạ bạn bè
         VBox friendsGroup = new VBox(6);
         Label lblSelectFriends = new Label("CHỌN THÀNH VIÊN BAN ĐẦU (Tối thiểu 1 người)");
         lblSelectFriends.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
-        ObservableList<FriendSelectable> friends = FXCollections.observableArrayList(
-            new FriendSelectable("chihai", "Lưu Chí Hải", "@chihai_2026"),
-            new FriendSelectable("lananh", "Nguyễn Lan Anh", "@lananh_it"),
-            new FriendSelectable("namle", "Lê Hoàng Nam", "@nam_le"),
-            new FriendSelectable("duchuy", "Phạm Đức Huy", "@duc_huy"),
-            new FriendSelectable("thuha", "Vũ Thu Hà", "@thu_ha")
-        );
+        ObservableList<FriendSelectable> friends = FXCollections.observableArrayList();
+        IntegerProperty selectedCount = new SimpleIntegerProperty(0);
 
-        // Chọn mặc định Hải và Lan Anh như kịch bản dummy-data-matrix.md
-        friends.get(0).setSelected(true);
-        friends.get(1).setSelected(true);
+        boolean preselectedInFriends = false;
+        for (UserDTO f : friendsSource) {
+            String displayName = f.fullName() != null && !f.fullName().isBlank() ? f.fullName() : "@" + f.username();
+            FriendSelectable item = new FriendSelectable(String.valueOf(f.id()), displayName, f.username());
+            item.selectedProperty().addListener((obs, ov, nv) ->
+                    selectedCount.set(selectedCount.get() + (Boolean.TRUE.equals(nv) ? 1 : -1)));
+            if (preselectedUser != null && f.id() == preselectedUser.id()) {
+                item.setSelected(true);
+                preselectedInFriends = true;
+            }
+            friends.add(item);
+        }
+        if (preselectedUser != null && !preselectedInFriends) {
+            String displayName = preselectedUser.fullName() != null && !preselectedUser.fullName().isBlank()
+                    ? preselectedUser.fullName() : "@" + preselectedUser.username();
+            FriendSelectable extra = new FriendSelectable(
+                    String.valueOf(preselectedUser.id()), displayName, preselectedUser.username());
+            extra.selectedProperty().addListener((obs, ov, nv) ->
+                    selectedCount.set(selectedCount.get() + (Boolean.TRUE.equals(nv) ? 1 : -1)));
+            extra.setSelected(true);
+            friends.add(0, extra);
+        }
+
+        TextField txtExtraUsernames = new TextField();
+        txtExtraUsernames.setPromptText("Hoặc nhập thêm @username (cách nhau bởi dấu phẩy)...");
+        txtExtraUsernames.getStyleClass().add("text-field");
+        txtExtraUsernames.setStyle("-fx-pref-height: 36px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 12px;");
 
         ListView<FriendSelectable> listView = new ListView<>(friends);
         listView.setPrefHeight(160);
@@ -222,7 +260,7 @@ public class GroupCreateDialog {
             }
         });
 
-        friendsGroup.getChildren().addAll(lblSelectFriends, listView);
+        friendsGroup.getChildren().addAll(lblSelectFriends, listView, txtExtraUsernames);
 
         // 5. Nút Thao tác dưới đáy
         HBox buttonBar = new HBox(10);
@@ -241,31 +279,50 @@ public class GroupCreateDialog {
         btnCreate.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnCreate);
 
-        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng và chọn >= 1 thành viên
+        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng và có >= 1 thành viên
         btnCreate.disableProperty().bind(
             Bindings.createBooleanBinding(
-                () -> txtGroupName.getText().trim().isEmpty() || friends.stream().noneMatch(FriendSelectable::isSelected),
+                () -> txtGroupName.getText().trim().isEmpty()
+                        || (selectedCount.get() <= 0 && txtExtraUsernames.getText().trim().isEmpty()),
                 txtGroupName.textProperty(),
-                friends.get(0).selectedProperty(),
-                friends.get(1).selectedProperty(),
-                friends.get(2).selectedProperty(),
-                friends.get(3).selectedProperty(),
-                friends.get(4).selectedProperty()
+                selectedCount,
+                txtExtraUsernames.textProperty()
             )
         );
 
         btnCreate.setOnAction(e -> {
             String gName = txtGroupName.getText().trim();
             boolean isEncrypted = chkE2ee.isSelected();
-            List<String> chosenMembers = new ArrayList<>();
+            Set<String> chosenUsernames = new LinkedHashSet<>();
             for (FriendSelectable f : friends) {
-                if (f.isSelected()) chosenMembers.add(f.getName());
+                if (f.isSelected()) {
+                    chosenUsernames.add(f.getUsername());
+                }
+            }
+            String extraRaw = txtExtraUsernames.getText().trim();
+            if (!extraRaw.isEmpty()) {
+                for (String token : extraRaw.split("[,;\\s]+")) {
+                    String cleaned = token.trim();
+                    if (!cleaned.isEmpty()) {
+                        chosenUsernames.add(cleaned);
+                    }
+                }
             }
 
-            if (onCreated != null) {
-                onCreated.accept(new GroupResult(gName, isEncrypted, chosenMembers));
-            }
-            JavaFXTheme.closeModalWithAnimation(dialog, root);
+            btnCancel.setDisable(true);
+            api.createGroup(new GroupCreateRequestDTO(gName, isEncrypted, List.copyOf(chosenUsernames)))
+                    .whenComplete((result, ex) -> Platform.runLater(() -> {
+                        btnCancel.setDisable(false);
+                        if (ex != null) {
+                            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                            JavaFXTheme.showInfoAlert(dialog, "Không thể tạo nhóm", null, cause.getMessage());
+                            return;
+                        }
+                        if (onCreated != null) {
+                            onCreated.accept(result);
+                        }
+                        JavaFXTheme.closeModalWithAnimation(dialog, root);
+                    }));
         });
 
         buttonBar.getChildren().addAll(btnCancel, btnCreate);

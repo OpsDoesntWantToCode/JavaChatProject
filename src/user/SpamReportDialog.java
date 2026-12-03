@@ -12,7 +12,10 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
+import java.util.Objects;
 import java.util.function.Consumer;
+import javafx.application.Platform;
+import shared.dto.SpamReportDTO;
 
 /**
  * Hộp thoại Modal Báo Cáo Vi Phạm / Spam (Task U13 — SpamReportDialog)
@@ -26,14 +29,24 @@ import java.util.function.Consumer;
 public class SpamReportDialog {
 
     private final Stage parentStage;
+    private final long reportedUserId;
     private final String targetName;
     private final String targetUsername;
-    private final Consumer<String> onSubmitted;
+    private final UserServiceClient api;
+    private final Consumer<SpamReportDTO> onSubmitted;
 
-    public SpamReportDialog(Stage parentStage, String targetName, String targetUsername, Consumer<String> onSubmitted) {
+    public SpamReportDialog(
+            Stage parentStage,
+            long reportedUserId,
+            String targetName,
+            String targetUsername,
+            UserServiceClient api,
+            Consumer<SpamReportDTO> onSubmitted) {
         this.parentStage = parentStage;
+        this.reportedUserId = reportedUserId;
         this.targetName = targetName;
         this.targetUsername = targetUsername;
+        this.api = Objects.requireNonNull(api, "api");
         this.onSubmitted = onSubmitted;
     }
 
@@ -154,19 +167,31 @@ public class SpamReportDialog {
         JavaFXTheme.applyTactileButton(btnSubmit);
         btnSubmit.setOnAction(e -> {
             RadioButton selected = (RadioButton) reasonGroup.getSelectedToggle();
-            String reason = selected != null ? selected.getText() : "Spam";
+            String baseReason = selected != null ? selected.getText() : "Spam";
+            String detail = txtDetail.getText() != null ? txtDetail.getText().trim() : "";
+            String fullReason = detail.isEmpty() ? baseReason : baseReason + " — " + detail;
 
-            JavaFXTheme.showInfoAlert(
-                parentStage,
-                "Báo cáo đã gửi",
-                "Báo cáo vi phạm đã được ghi nhận",
-                "Thông tin vi phạm đối với " + targetName + " đã được chuyển đến Ban quản trị (ghi nhận vào bảng spam_reports). Cảm ơn sự đóng góp của bạn!"
-            );
-
-            if (onSubmitted != null) {
-                onSubmitted.accept(reason);
-            }
-            JavaFXTheme.closeModalWithAnimation(dialog, root);
+            btnSubmit.setDisable(true);
+            btnCancel.setDisable(true);
+            api.submitSpamReport(reportedUserId, fullReason).whenComplete((report, ex) -> Platform.runLater(() -> {
+                btnSubmit.setDisable(false);
+                btnCancel.setDisable(false);
+                if (ex != null) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JavaFXTheme.showInfoAlert(dialog, "Không thể gửi báo cáo", null, cause.getMessage());
+                    return;
+                }
+                JavaFXTheme.showInfoAlert(
+                    parentStage,
+                    "Báo cáo đã gửi",
+                    "Báo cáo vi phạm đã được ghi nhận",
+                    "Thông tin vi phạm đối với " + targetName + " đã được chuyển đến Ban quản trị."
+                );
+                if (onSubmitted != null) {
+                    onSubmitted.accept(report);
+                }
+                JavaFXTheme.closeModalWithAnimation(dialog, root);
+            }));
         });
 
         buttonBar.getChildren().addAll(btnCancel, btnSubmit);

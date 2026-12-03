@@ -13,6 +13,7 @@ import server.admin.AdminHandlers;
 import server.config.ServerConfig;
 import server.dao.DbConnectionFactory;
 import server.dispatcher.Dispatcher;
+import server.handler.UserRequestHandler;
 import server.network.ClientHandler;
 import server.network.SessionManager;
 
@@ -46,8 +47,11 @@ public final class ServerApplication {
         ServerConfig config = ServerConfig.load();
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
+        DbConnectionFactory db = new DbConnectionFactory(config);
         // H3: đăng ký 8 action ADMIN_USER_* / ADMIN_GLOBAL_LOGIN_HISTORY vào route table
-        AdminHandlers.registerAll(dispatcher, new DbConnectionFactory(config), sessionManager);
+        AdminHandlers.registerAll(dispatcher, db, sessionManager);
+        // M2-M5: đăng ký 35 action User/Auth và presence listener
+        UserRequestHandler.registerAll(dispatcher, config, db, sessionManager);
         ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);
 
         Runtime.getRuntime().addShutdownHook(new Thread(app::stop, "server-shutdown"));

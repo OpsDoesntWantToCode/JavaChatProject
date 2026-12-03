@@ -19,6 +19,7 @@ import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 
 import java.util.Optional;
+import shared.dto.UserDTO;
 
 /**
  * Ngăn kéo Cột 4: Thông tin Người chat & Quản lý Hội thoại 1-1 (Task U8, U10 — UserDirectDrawer)
@@ -124,14 +125,7 @@ public class UserDirectDrawer extends VBox {
         lblRoleTitle.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
         lblRoleVal.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-normal;");
 
-        HBox secBox = new HBox(6);
-        secBox.setAlignment(Pos.CENTER_LEFT);
-        secBox.setPadding(new Insets(4, 0, 0, 0));
-        Label lblSecText = new Label("Hội thoại bảo mật AES-GCM 256-bit");
-        lblSecText.setStyle("-fx-font-size: 11px; -fx-text-fill: #3B82F6;");
-        secBox.getChildren().addAll(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_LOCK, 0.75, "#3B82F6"), lblSecText);
-
-        infoSection.getChildren().addAll(lblInfoTitle, new Separator(), lblEmailTitle, lblEmailVal, lblRoleTitle, lblRoleVal, secBox);
+        infoSection.getChildren().addAll(lblInfoTitle, new Separator(), lblEmailTitle, lblEmailVal, lblRoleTitle, lblRoleVal);
 
         // 4. Khối hành động tương tác
         VBox actionSection = new VBox(6);
@@ -175,8 +169,8 @@ public class UserDirectDrawer extends VBox {
                 boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                     primaryStage,
                     "Xác nhận chặn",
-                    "Chặn người dùng " + lblFullName.getText() + "? (Mục 8.d)",
-                    "Sau khi chặn, người này sẽ không thể tìm thấy bạn hoặc gửi tin nhắn cho bạn. Bạn có thể mở khóa bất cứ lúc nào.",
+                    "Chặn người dùng " + lblFullName.getText() + "?",
+                    "Sau khi chặn, quan hệ bạn bè sẽ bị hủy và người này không thể tìm thấy hoặc gửi tin nhắn cho bạn.",
                     "Chặn người dùng"
                 );
                 if (ok && onBlockUser != null) {
@@ -208,6 +202,25 @@ public class UserDirectDrawer extends VBox {
         });
         JavaFXTheme.applyTactileButton(btn);
         return btn;
+    }
+
+    public void setUser(UserDTO user) {
+        if (user == null) {
+            return;
+        }
+        String displayName = user.fullName() != null && !user.fullName().isBlank()
+                ? user.fullName() : "@" + user.username();
+        String addressInfo = user.address() != null && !user.address().isBlank()
+                ? user.address() : "Chưa cập nhật địa chỉ";
+        setUser(
+                displayName,
+                "@" + user.username(),
+                user.email(),
+                addressInfo,
+                user.online(),
+                UserUiModel.avatarColor(displayName),
+                UserUiModel.initials(displayName)
+        );
     }
 
     public void setUser(String name, String username, String email, String bio, boolean isOnline, String color, String initials) {

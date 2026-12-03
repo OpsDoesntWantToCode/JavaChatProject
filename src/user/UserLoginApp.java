@@ -3,18 +3,19 @@ package user;
 import javafx.animation.FadeTransition;
 import javafx.animation.TranslateTransition;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.util.Duration;
+import shared.ClientConfig;
+import shared.dto.UserDTO;
 
 /**
  * Ứng dụng JavaFX chính thức cho phân hệ User (Minh phụ trách)
@@ -32,6 +33,9 @@ public class UserLoginApp extends Application {
     private StackPane masterRoot;
     private StackPane formContainer;
 
+    private UserSocketClient socketClient;
+    private UserServiceClient api;
+
     private UserLoginView loginView;
     private UserRegisterView registerView;
     private UserForgotPasswordView forgotPasswordView;
@@ -40,13 +44,18 @@ public class UserLoginApp extends Application {
     @Override
     public void start(Stage stage) {
         this.primaryStage = stage;
+        this.socketClient = new UserSocketClient(ClientConfig.load());
+        this.api = new UserServiceClient(socketClient);
+
         stage.initStyle(StageStyle.UNDECORATED);
         stage.setTitle("Java Chat System — User Portal (JavaFX 21)");
 
         // Khởi tạo các Views với Navigation Callbacks
-        loginView = new UserLoginView(this::showRegisterView, this::showForgotPasswordView, this::showMainWorkspace);
-        registerView = new UserRegisterView(this::showLoginView);
-        forgotPasswordView = new UserForgotPasswordView(this::showLoginView);
+        loginView = new UserLoginView(api, this::showRegisterView, this::showForgotPasswordView, this::showMainWorkspace);
+        registerView = new UserRegisterView(api, this::showLoginView);
+        forgotPasswordView = new UserForgotPasswordView(api, this::showLoginView);
+
+        stage.setOnCloseRequest(e -> shutdownSocket());
 
         // Khởi tạo khung chứa chính (Master Shell)
         masterRoot = new StackPane();
@@ -117,13 +126,13 @@ public class UserLoginApp extends Application {
      * Chuyển sang Khung Không gian Làm việc Chính (UserMainWorkspace — Task U3)
      * Kích thước chuẩn 1000x700 responsive theo quy chuẩn đồ án
      */
-    private void showMainWorkspace() {
+    private void showMainWorkspace(UserDTO user) {
         primaryStage.getProperties().put("custom_maximized", Boolean.FALSE);
-        mainWorkspace = new UserMainWorkspace(primaryStage, this::showLoginView);
+        mainWorkspace = new UserMainWorkspace(primaryStage, user, socketClient, api, this::handleLogout);
         mainWorkspace.setOpacity(0.0);
 
         scene.setRoot(mainWorkspace);
-        primaryStage.setTitle("Java Chat System — Không gian làm việc (@tuanminh_2026)");
+        primaryStage.setTitle("Java Chat System — Không gian làm việc (@" + user.username() + ")");
         primaryStage.setMinWidth(960);
         primaryStage.setMinHeight(640);
         primaryStage.setWidth(1080);
@@ -134,6 +143,26 @@ public class UserLoginApp extends Application {
         fadeIn.setFromValue(0.0);
         fadeIn.setToValue(1.0);
         fadeIn.play();
+    }
+
+    private void handleLogout() {
+        socketClient.setPushListener(null);
+        api.logout().whenComplete((v, ex) -> Platform.runLater(() -> {
+            mainWorkspace = null;
+            showLoginView();
+        }));
+    }
+
+    private void shutdownSocket() {
+        if (socketClient != null) {
+            socketClient.setPushListener(null);
+            socketClient.close();
+        }
+    }
+
+    @Override
+    public void stop() {
+        shutdownSocket();
     }
 
     /**

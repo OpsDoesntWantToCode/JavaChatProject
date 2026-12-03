@@ -78,10 +78,10 @@ public class EmptyChatWelcomeView extends StackPane {
     }
 
     private void initSlides() {
-        // Slide 1: bản mẫu và tùy chọn mã hóa nhóm mô phỏng.
+        // Slide 1: giới thiệu bảo mật nhóm AES-GCM và TCP Socket realtime.
         slides.add(new CarouselSlide(
             "Chào mừng đến với Java Chat System!",
-            "Khám phá bản mẫu trò chuyện và làm việc nhóm. Tùy chọn mã hóa nhóm đang được mô phỏng, chưa mã hóa tin nhắn.",
+            "Kết nối nhắn tin 1-1 và trò chuyện nhóm theo thời gian thực qua TCP Socket, hỗ trợ mã hóa nhóm AES-GCM 256-bit phía máy chủ.",
             "Bảo mật thông tin & Truyền tải Socket thời gian thực",
             createShieldIllustration()
         ));
