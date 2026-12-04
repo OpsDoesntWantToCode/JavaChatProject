@@ -56,3 +56,9 @@
 9. **Handler:** H3 viết handler cho 8 action và `AdminHandlers.registerAll`; H4 bổ sung vào đó.
 10. **Mật khẩu:** 6 ký tự đến 72 byte UTF-8, bắt buộc khi tạo user.
 11. **Giới hạn kết quả:** không phân trang; lịch sử đăng nhập mặc định 200 dòng, trần 1000.
+
+**Đã chốt khi viết spec H4 (01/12/2026, chi tiết ở [h4-admin-stats-service.md](h4-admin-stats-service.md) §1):**
+12. **Lọc/sắp xếp A5–A11:** Server chỉ nhận khoảng ngày, năm, `groupId`, `reportId`; client lọc chuỗi, lọc số `=`/`<`/`>` và sắp xếp.
+13. **`ADMIN_SPAM_LOCK_USER`:** payload `{reportId}`; Server lấy `reported_id` rồi gọi lại `AdminUserService.changeStatus(LOCKED)`.
+14. **Biểu đồ:** phản hồi `{year, months[12], years}`; `year = null` → năm hiện tại.
+15. **Thành viên nhóm `DELETED`:** loại khỏi chi tiết nhóm và `memberCount`; giữ `LOCKED`.
