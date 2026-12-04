@@ -1,6 +1,6 @@
 # H4 — DỊCH VỤ NHÓM, SPAM VÀ THỐNG KÊ PHÍA SERVER (ADMIN)
 
-> **Trạng thái:** Bản nháp ngày 01/12/2026, các điểm mở đã chốt với Hải (§1); chờ Hải duyệt toàn văn và Minh review vùng chung (§8).
+> **Trạng thái:** Spec đã duyệt với Hải ngày 04/12/2026 (bản nháp 01/12/2026). Minh đã đồng ý toàn bộ phần vùng chung (§8: 4 DTO, `protocol.md` §2.8, đổi tên `AdminRequestHandler` và sửa `ServerApplication`) ngày 04/12/2026.
 > **Ngữ cảnh chung:** [00-context.md](00-context.md). Tái sử dụng hạ tầng của [h3-admin-user-service.md](h3-admin-user-service.md). Nếu mâu thuẫn với `schema.md`, `protocol.md` hoặc `admin-screens.md` thì tài liệu gốc thắng và phải sửa lại spec.
 > **Nhánh:** `feat/admin-db`.
 
@@ -12,6 +12,7 @@
 | 13 | `ADMIN_SPAM_LOCK_USER` | Payload `{reportId}`. Server tự lấy `reported_id` từ `spam_reports` (không thể khóa nhầm người báo cáo) rồi gọi lại `AdminUserService.changeStatus(actorId, (reportedId, "LOCKED"))` của H3. Advisory lock, chặn Admin cuối cùng, cấm tự khóa, ngắt phiên + `PUSH_ACCOUNT_LOCKED` đều dùng lại, không viết lại. |
 | 14 | Danh sách năm của biểu đồ | Kèm trong phản hồi: `{year, months: [12 MonthCountDTO], years: [...]}`. `years` = năm hiện tại ∪ các năm có dữ liệu của biểu đồ đó, giảm dần. `year = null` → năm hiện tại (theo `Clock`, giờ VN). Không thêm `SocketAction`. |
 | 15 | Thành viên nhóm `DELETED` | Loại khỏi chi tiết nhóm và không tính vào `memberCount`. Thành viên `LOCKED` vẫn hiển thị và được tính. Không đổi `GroupMemberDTO`. |
+| 16 | Tên lớp handler (04/12/2026, Minh đã đồng ý) | Thống nhất theo `plan.md`: `AdminRequestHandler` là **cổng vào duy nhất** của phân hệ Admin (đổi tên từ `AdminHandlers` của H3), đối xứng với `UserRequestHandler` của Minh. Handler theo nhóm chức năng: `AdminUserHandlers` (H3), `AdminStatsHandlers` (H4), cùng tiền tố với Service/DAO tương ứng. |
 
 Các quy tắc trạng thái của thống kê đã chốt từ trước ở `admin-screens.md` §2 (mục 9–11) và được áp dụng nguyên văn:
 - A7/A10 tính mọi tài khoản theo ngày đăng ký, kể cả hiện đã `LOCKED`/`DELETED`.
@@ -20,7 +21,7 @@ Các quy tắc trạng thái của thống kê đã chốt từ trước ở `ad
 
 ## 2. Phạm vi
 
-**Trong phạm vi:** 9 action `ADMIN_GROUP_LIST`, `ADMIN_GROUP_DETAIL`, `ADMIN_SPAM_LIST`, `ADMIN_SPAM_LOCK_USER`, `ADMIN_NEW_USERS_STATS`, `ADMIN_FRIEND_STATS`, `ADMIN_ACTIVE_USERS_STATS`, `ADMIN_CHART_REGISTRATIONS`, `ADMIN_CHART_ACTIVITY`; DAO, Service, handler, đăng ký vào `AdminHandlers.registerAll`, test.
+**Trong phạm vi:** 9 action `ADMIN_GROUP_LIST`, `ADMIN_GROUP_DETAIL`, `ADMIN_SPAM_LIST`, `ADMIN_SPAM_LOCK_USER`, `ADMIN_NEW_USERS_STATS`, `ADMIN_FRIEND_STATS`, `ADMIN_ACTIVE_USERS_STATS`, `ADMIN_CHART_REGISTRATIONS`, `ADMIN_CHART_ACTIVITY`; DAO, Service, handler, đổi tên `AdminHandlers` thành `AdminRequestHandler` và đăng ký vào đó, test.
 
 **Ngoài phạm vi:** sửa nhóm từ phía Admin hệ thống; xử lý/đóng báo cáo spam (không có cột trạng thái báo cáo); ghi `activity_logs` (`OPEN_APP` là việc của Minh, M2); nối UI (H6); `AdminSocketClient` (H5); refactor lại mã H3.
 
@@ -34,11 +35,29 @@ Các quy tắc trạng thái của thống kê đã chốt từ trước ở `ad
 | `dao/AdminStatsRows.java` | Các `record` nội bộ: `GroupRow`, `GroupMemberRow`, `SpamRow`, `FriendStatsRow(AdminUserRow user, int direct, int fof)`, `ActivityRow(AdminUserRow user, int opens, int partners, int groups)`. Dòng user dùng lại `AdminUserRow` của H3. |
 | `service/AdminStatsService.java` | Validate tham số, mở kết nối auto-commit (chỉ đọc), ánh xạ DTO, ghép 12 tháng; `lockReportedUser` ủy quyền cho `AdminUserService`. |
 | `service/AdminMapping.java` | `static String iso(OffsetDateTime)` và `static UserDTO userDto(AdminUserRow, boolean online)` — cùng định dạng H3 (ISO có offset `+07:00`, cắt giây). H3 không bắt buộc chuyển sang dùng lớp này. |
-| `handler/AdminRequestHandler.java` | Mỗi action một phương thức `SocketResponse handleX(SocketRequest, ClientSession)`, cùng khuôn `respond`/`parse` của `AdminUserHandlers`. |
+| `handler/AdminStatsHandlers.java` | Mỗi action một phương thức `SocketResponse handleX(SocketRequest, ClientSession)`, cùng khuôn `respond`/`parse` của `AdminUserHandlers`. |
 
-Sửa thêm (file của Hải): `AdminHandlers.registerAll` dựng `AdminStatsService(db, new AdminStatsDAO(), sessions::isOnline, userService, clock)` và `AdminRequestHandler`, rồi đăng ký 9 action. Tên `AdminRequestHandler` lấy đúng theo `plan.md` (Task H4); lớp này chỉ chứa handler của 9 action H4. `AdminHandlers` (điểm nối) và `AdminUserHandlers` (8 action H3) giữ tên cũ vì `plan.md` không đặt tên cho chúng.
+**Đổi tên điểm nối (quyết định 16):**
 
-### 3.2 DTO request dùng chung (`src/shared/dto/`, cần Minh review)
+| Việc | Chi tiết |
+| :--- | :--- |
+| `AdminHandlers.java` → `AdminRequestHandler.java` | Dùng `git mv` để giữ lịch sử. Đổi tên lớp, giữ nguyên chữ ký `public static void registerAll(Dispatcher, DbConnectionFactory, SessionManager)`, cập nhật Javadoc: "Cổng vào duy nhất của phân hệ Admin: đăng ký mọi action `ADMIN_*` vào `Dispatcher`." |
+| Bổ sung trong `registerAll` | Dựng `AdminStatsService(db, new AdminStatsDAO(), sessions::isOnline, userService, clock)` (dùng chung `userService` và `clock` đã có) và `AdminStatsHandlers`, rồi đăng ký 9 action H4 sau 8 action H3. |
+| `ServerApplication.java` | Đổi import và lời gọi (mục 8.5). |
+| `test/server/admin/handler/AdminUserHandlersTest.java` | Đổi import và lời gọi `AdminHandlers.registerAll` → `AdminRequestHandler.registerAll`; không đổi gì khác. |
+
+Sau khi đổi, phải không còn chuỗi `AdminHandlers` nào trong `src/` và `test/` (kiểm bằng grep; `AdminUserHandlers` và `AdminStatsHandlers` là tên khác, không tính).
+
+Kiến trúc kết quả, đối xứng với `UserRequestHandler` của Minh (M5):
+
+```
+Dispatcher
+ └─ AdminRequestHandler.registerAll(...)          ← cổng vào phân hệ Admin (tên trong plan.md)
+      ├─ AdminUserHandlers  → AdminUserService  → AdminUserDAO    (H3, 8 action)
+      └─ AdminStatsHandlers → AdminStatsService → AdminStatsDAO   (H4, 9 action)
+```
+
+### 3.2 DTO request dùng chung (`src/shared/dto/`, Minh đã đồng ý 04/12/2026)
 
 | DTO | Trường | Dùng cho |
 | :--- | :--- | :--- |
@@ -54,7 +73,7 @@ Phản hồi dùng lại DTO đã có: `GroupDTO`, `GroupMemberDTO`, `SpamReport
 | Tệp | Loại | Cần DB |
 | :--- | :--- | :---: |
 | `service/AdminStatsServiceTest.java` | Tích hợp (tiêu chí bắt buộc trong `test-checklist.md` §1) | Có |
-| `handler/AdminRequestHandlerTest.java` | Đơn vị qua `Dispatcher` (payload sai, tham số sai, lỗi DB) | Không |
+| `handler/AdminStatsHandlersTest.java` | Đơn vị qua `Dispatcher` (payload sai, tham số sai, lỗi DB) | Không |
 
 ## 4. Hợp đồng socket
 
@@ -265,14 +284,17 @@ Thiếu payload bắt buộc (`ADMIN_GROUP_DETAIL`, `ADMIN_SPAM_LOCK_USER`) → 
 - Mọi action của H4 chỉ đọc, trừ `ADMIN_SPAM_LOCK_USER` mà phần ghi nằm trọn trong transaction của `AdminUserService`.
 - **Hàm khởi tạo Service:** `AdminStatsService(DbConnectionFactory db, AdminStatsDAO dao, LongPredicate isOnline, AdminUserService userService, Clock clock)`.
 
-## 8. Thay đổi vùng chung và tài liệu (cần Minh review)
+## 8. Thay đổi vùng chung và tài liệu (Minh đã đồng ý 04/12/2026)
 
 1. 4 DTO mới trong `src/shared/dto/` (mục 3.2).
 2. `docs/protocol.md`: thêm **§2.8 Payload Admin H4** (bảng mục 4), ghi rõ lọc chuỗi/lọc số/sắp xếp do client thực hiện (quyết định 12); thêm 4 DTO vào §3.
-3. `docs/database/schema.md` §4.5 (tài liệu DB của Hải): thay truy vấn FOF bằng bản 5.6 (loại `DELETED` mọi nút) và ghi chú truy vấn biểu đồ đếm theo `AT TIME ZONE 'Asia/Ho_Chi_Minh'`; đóng điểm đã nêu ở `admin-screens.md` §6.1.
-4. `docs/plan.md`: tick Task H4 khi xong (bước 5 của `workflow.md`).
-
-Không cần sửa `ServerApplication`: lời gọi `AdminHandlers.registerAll` đã có từ H3.
+3. `docs/database/schema.md` §4.5 (tài liệu DB của Hải): thay truy vấn FOF bằng bản 5.6 (loại `DELETED` mọi nút) và ghi chú truy vấn biểu đồ đếm theo `AT TIME ZONE 'Asia/Ho_Chi_Minh'`; đóng điểm đã nêu ở `admin-screens.md` §6.1. **Đã xong** (commit `26de86d`).
+4. `docs/plan.md`: tick Task H4 khi xong (bước 5 của `workflow.md`). Không cần sửa nội dung `plan.md`: tên `AdminRequestHandler` đã khớp.
+5. `src/server/ServerApplication.java` (quyết định 16, Minh đã đồng ý 04/12/2026): đổi import `server.admin.AdminHandlers` → `server.admin.AdminRequestHandler` và lời gọi thành:
+   ```java
+   AdminRequestHandler.registerAll(dispatcher, new DbConnectionFactory(config), sessionManager);
+   ```
+   Chỉ sửa 2 dòng này, không đụng phần khác của file.
 
 ## 9. Kế hoạch test
 
@@ -302,7 +324,7 @@ Không cần sửa `ServerApplication`: lời gọi `AdminHandlers.registerAll` 
 | 13 | Biểu đồ hoạt động 2001: một user mở app 3 lần tháng 2 và 1 lần tháng 3 | Tháng 2 = 1, tháng 3 = 1, còn lại 0 |
 | 14 | `year = null` với `Clock` cố định năm 2026; `year = 1899` | `year = 2026`, `years` chứa 2026 và 2001 giảm dần; 1899 lỗi |
 
-### 9.3 `AdminRequestHandlerTest` (không DB)
+### 9.3 `AdminStatsHandlersTest` (không DB)
 
 - Service trỏ tới cổng PostgreSQL không tồn tại, đăng ký vào `Dispatcher` mới qua session Admin.
 - `ADMIN_GROUP_DETAIL`/`ADMIN_SPAM_LOCK_USER` với payload `null`, `"groupId":"abc"`, `[1,2]` → "Dữ liệu yêu cầu không hợp lệ.".
@@ -315,18 +337,19 @@ Không cần sửa `ServerApplication`: lời gọi `AdminHandlers.registerAll` 
 
 ```powershell
 mvn -q test -Dtest=AdminStatsServiceTest
-mvn -q test -Dtest=AdminRequestHandlerTest
+mvn -q test -Dtest=AdminStatsHandlersTest
+mvn -q test -Dtest=AdminUserHandlersTest   # bảo đảm H3 vẫn xanh sau khi đổi tên
 mvn -q test
 ```
 
 ## 10. Tiêu chí hoàn thành
 
-- [ ] 9 action đăng ký qua `AdminHandlers.registerAll`, trả đúng payload mục 4.
+- [ ] `AdminHandlers` đã đổi tên thành `AdminRequestHandler`; 17 action Admin (8 H3 + 9 H4) đăng ký qua `AdminRequestHandler.registerAll`, H4 trả đúng payload mục 4; test H3 vẫn xanh.
 - [ ] Toàn bộ SQL trong `AdminStatsDAO`, chỉ `PreparedStatement` với `?`; không đọc khóa mã hóa hay nội dung tin nhắn.
 - [ ] Khóa từ báo cáo spam đi qua `AdminUserService.changeStatus`: không khóa nhầm người báo cáo, giữ bảo vệ Admin cuối cùng, user đang online bị ngắt phiên và nhận `PUSH_ACCOUNT_LOCKED`.
 - [ ] FOF loại bản thân, bạn trực tiếp và `DELETED` ở mọi nút; biểu đồ luôn đủ 12 tháng; `OPEN_APP` không đếm trùng cùng `session_id`.
 - [ ] Hai lớp test ở mục 9 xanh trên `java_chat_test`; `mvn -q test` toàn dự án không đỏ.
-- [ ] Đã gửi Minh review mục 8.1–8.2; đã cập nhật `schema.md` §4.5.
+- [ ] Đã làm 8.1, 8.2 và 8.5 (Minh đã đồng ý 04/12/2026). `schema.md` §4.5 đã cập nhật ở `26de86d`.
 
 ## 11. Rủi ro và giới hạn đã biết
 
