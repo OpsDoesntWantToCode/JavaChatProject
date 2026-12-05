@@ -9,6 +9,7 @@ import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
@@ -58,11 +59,13 @@ public class UserRegisterView {
     }
 
     private void initUI() {
+        root.getStyleClass().add("island-shell");
         root.setPadding(new Insets(16));
         root.setAlignment(Pos.CENTER);
 
         VBox card = new VBox(22);
-        card.getStyleClass().add("auth-card");
+        card.getStyleClass().add("island-panel");
+        card.setPadding(new Insets(28, 32, 28, 32));
         card.setMaxWidth(680);
         card.setMaxHeight(Region.USE_PREF_SIZE);
         card.setAlignment(Pos.CENTER);
@@ -162,14 +165,17 @@ public class UserRegisterView {
         updatePasswordStrength(passWrapper.getText());
 
         VBox pnlConfirm = new VBox(6);
-        pnlConfirm.setAlignment(Pos.CENTER_LEFT);
+        pnlConfirm.setAlignment(Pos.TOP_LEFT);
         pnlConfirm.getChildren().addAll(
             JavaFXTheme.createFieldLabel("Xác nhận mật khẩu", true),
             confirmPassWrapper.getContainer()
         );
 
+        pnlPass.setAlignment(Pos.TOP_LEFT);
         grid.add(pnlPass, 0, 3);
         grid.add(pnlConfirm, 1, 3);
+        GridPane.setValignment(pnlPass, VPos.TOP);
+        GridPane.setValignment(pnlConfirm, VPos.TOP);
 
         // CTA Button
         btnRegister.getStyleClass().add("btn-primary");
@@ -248,11 +254,11 @@ public class UserRegisterView {
             private void updateCellVisuals() {
                 if (getItem() == null || isEmpty()) return;
                 if (isSelected()) {
-                    setStyle("-fx-background-color: #4E6BF2; -fx-text-fill: #FFFFFF; -fx-font-weight: bold; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
+                    setStyle("-fx-background-color: -accent-primary; -fx-text-fill: -accent-text; -fx-font-weight: bold; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
                 } else if (isHover()) {
-                    setStyle("-fx-background-color: #262932; -fx-text-fill: #FFFFFF; -fx-font-weight: normal; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
+                    setStyle("-fx-background-color: -bg-hover; -fx-text-fill: -text-normal; -fx-font-weight: normal; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
                 } else {
-                    setStyle("-fx-background-color: transparent; -fx-text-fill: #EDEDED; -fx-font-weight: normal; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
+                    setStyle("-fx-background-color: transparent; -fx-text-fill: -text-normal; -fx-font-weight: normal; -fx-background-radius: 6px; -fx-padding: 8px 12px; -fx-font-size: 14.5px;");
                 }
             }
         });
@@ -265,7 +271,7 @@ public class UserRegisterView {
                     setText(null);
                 } else {
                     setText(item);
-                    setStyle("-fx-text-fill: #EDEDED; -fx-font-size: 15px; -fx-background-color: transparent;");
+                    setStyle("-fx-text-fill: -text-normal; -fx-font-size: 15px; -fx-background-color: transparent;");
                 }
             }
         });
@@ -325,28 +331,28 @@ public class UserRegisterView {
 
         if (pass.isEmpty()) {
             lblStrength.setText("Vui lòng nhập mật khẩu");
-            lblStrength.setStyle("-fx-text-fill: #949BA4;");
+            lblStrength.setStyle("-fx-text-fill: -text-muted;");
         } else if (score < 40) {
             segments[0].getStyleClass().add("strength-segment-weak");
             lblStrength.setText("Độ mạnh: Yếu (Cần thêm số/ký tự hoa)");
-            lblStrength.setStyle("-fx-text-fill: #FA777C;");
+            lblStrength.setStyle("-fx-text-fill: -status-danger;");
         } else if (score < 70) {
             segments[0].getStyleClass().add("strength-segment-medium");
             segments[1].getStyleClass().add("strength-segment-medium");
             lblStrength.setText("Độ mạnh: Trung bình (Có thể an toàn hơn)");
-            lblStrength.setStyle("-fx-text-fill: #F0B232;");
+            lblStrength.setStyle("-fx-text-fill: -status-warning;");
         } else if (score < 90) {
             segments[0].getStyleClass().add("strength-segment-good");
             segments[1].getStyleClass().add("strength-segment-good");
             segments[2].getStyleClass().add("strength-segment-good");
             lblStrength.setText("Độ mạnh: Khá (Bảo mật tốt)");
-            lblStrength.setStyle("-fx-text-fill: #4E6BF2;");
+            lblStrength.setStyle("-fx-text-fill: -accent-primary;");
         } else {
             for (Region seg : segments) {
                 seg.getStyleClass().add("strength-segment-strong");
             }
             lblStrength.setText("Độ mạnh: Rất an toàn ✓");
-            lblStrength.setStyle("-fx-text-fill: #23A55A;");
+            lblStrength.setStyle("-fx-text-fill: -status-online;");
         }
     }
 

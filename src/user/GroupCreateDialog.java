@@ -96,6 +96,10 @@ public class GroupCreateDialog {
     }
 
     public void show() {
+        createDialogStage().showAndWait();
+    }
+
+    Stage createDialogStage() {
         Stage dialog = new Stage();
         dialog.initModality(Modality.APPLICATION_MODAL);
         dialog.initStyle(StageStyle.TRANSPARENT);
@@ -104,22 +108,14 @@ public class GroupCreateDialog {
 
         VBox root = new VBox(16);
         root.setPadding(new Insets(24));
-        root.getStyleClass().add("settings-dialog-card");
-        root.setStyle(
-            "-fx-background-color: #1A1C23; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 14px; " +
-            "-fx-background-radius: 14px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.65), 32, 0, 0, 10);"
-        );
+        root.getStyleClass().add("lightbox-card");
 
         // 1. Tiêu đề hộp thoại
         HBox headerRow = new HBox(8);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label lblHeader = new Label("Tạo nhóm trò chuyện mới");
-        lblHeader.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_USERS, 0.85, "#4E6BF2"));
+        lblHeader.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 18, JavaFXTheme.IconTone.ACCENT));
         lblHeader.setGraphicTextGap(8);
         lblHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
@@ -127,7 +123,7 @@ public class GroupCreateDialog {
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.MUTED));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -160,13 +156,13 @@ public class GroupCreateDialog {
         // 3. Công tắc mã hóa nhóm mô phỏng (Mục 12.g).
         HBox e2eeBox = new HBox(10);
         e2eeBox.setAlignment(Pos.CENTER_LEFT);
-        e2eeBox.setStyle("-fx-background-color: #141824; -fx-border-color: #263354; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 12px 14px;");
+        e2eeBox.getStyleClass().add("drawer-section-box");
 
         CheckBox chkE2ee = new CheckBox("Bật mã hóa nhóm (AES-GCM 256-bit phía máy chủ)");
-        chkE2ee.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_LOCK, 0.75, "#A0C0FF"));
+        chkE2ee.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 15, JavaFXTheme.IconTone.ACCENT));
         chkE2ee.setGraphicTextGap(6);
         chkE2ee.setSelected(true);
-        chkE2ee.setStyle("-fx-text-fill: #A0C0FF; -fx-font-size: 13px; -fx-font-weight: bold;");
+        chkE2ee.setStyle("-fx-text-fill: -accent-primary; -fx-font-size: 13px; -fx-font-weight: bold;");
 
         VBox e2eeInfo = new VBox(2);
         Label lblSubE2ee = new Label("Tin nhắn nhóm được mã hóa AES-GCM khi lưu trên cơ sở dữ liệu.");
@@ -211,7 +207,10 @@ public class GroupCreateDialog {
         txtExtraUsernames.setStyle("-fx-pref-height: 36px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 12px;");
 
         ListView<FriendSelectable> listView = new ListView<>(friends);
-        listView.setPrefHeight(160);
+        double dynamicListH = Math.max(84, Math.min(220, friends.size() * 48.0 + 10));
+        listView.setMinHeight(84);
+        listView.setPrefHeight(dynamicListH);
+        listView.setMaxHeight(220);
         listView.getStyleClass().add("transparent-scroll");
         listView.setStyle("-fx-background-color: -bg-input; -fx-control-inner-background: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px;");
 
@@ -229,7 +228,7 @@ public class GroupCreateDialog {
                     row.setPadding(new Insets(6, 10, 6, 10));
                     row.setStyle("-fx-background-color: transparent; -fx-background-radius: 6px;");
                     row.setCursor(javafx.scene.Cursor.HAND);
-                    row.setOnMouseEntered(e -> row.setStyle("-fx-background-color: #1E2129; -fx-background-radius: 6px;"));
+                    row.setOnMouseEntered(e -> row.setStyle("-fx-background-color: -bg-hover; -fx-background-radius: 6px;"));
                     row.setOnMouseExited(e -> row.setStyle("-fx-background-color: transparent; -fx-background-radius: 6px;"));
                     row.setOnMouseClicked(e -> {
                         if (e.getTarget() != null && !e.getTarget().toString().contains("CheckBox") && !e.getTarget().toString().contains("box") && !e.getTarget().toString().contains("mark")) {
@@ -273,7 +272,7 @@ public class GroupCreateDialog {
         JavaFXTheme.applyTactileButton(btnCancel);
 
         Button btnCreate = new Button("Tạo nhóm");
-        btnCreate.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_USERS, 0.8, "#FFFFFF"));
+        btnCreate.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 16, JavaFXTheme.IconTone.ON_ACCENT));
         btnCreate.setGraphicTextGap(6);
         btnCreate.getStyleClass().add("btn-primary");
         btnCreate.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px;");
@@ -328,8 +327,9 @@ public class GroupCreateDialog {
         buttonBar.getChildren().addAll(btnCancel, btnCreate);
 
         root.getChildren().addAll(headerRow, nameGroup, e2eeBox, friendsGroup, buttonBar);
+        root.setPrefWidth(500);
 
-        Scene scene = new Scene(root, 460, 520);
+        Scene scene = new Scene(root, 500, 540);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -340,10 +340,11 @@ public class GroupCreateDialog {
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
+        JavaFXTheme.applySavedTheme(scene);
 
         dialog.setScene(scene);
         dialog.setResizable(false);
         dialog.setOnShown(e -> JavaFXTheme.applyModalEntrance(root));
-        dialog.showAndWait();
+        return dialog;
     }
 }

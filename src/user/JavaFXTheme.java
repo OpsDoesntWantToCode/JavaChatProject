@@ -61,22 +61,111 @@ public final class JavaFXTheme {
     public static final String SVG_SETTINGS = "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z";
     public static final String SVG_LOGOUT = "M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z";
     public static final String SVG_PLUS = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z";
+    public static final String SVG_IMAGE = "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z";
+    public static final String SVG_EMOJI = "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z";
+    public static final String SVG_REPLY = "M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z";
+    public static final String SVG_SUN = "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z";
+    public static final String SVG_MOON = "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z";
+    public static final String SVG_DOWNLOAD = "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z";
+    public static final String SVG_BOLD = "M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.52-.86-2.82-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z";
+    public static final String SVG_ITALIC = "M10 4v3h2.21l-3.42 8H6v3h8v-3h-2.21l3.42-8H18V4h-8z";
+    public static final String SVG_CODE = "M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z";
+    public static final String SVG_SEND = "M2.01 21L23 12 2.01 3 2 10l15 2-15 2z";
+    public static final String SVG_SPARKLES = "M19 3l1.25 3.75L24 8l-3.75 1.25L19 13l-1.25-3.75L14 8l3.75-1.25L19 3zM9.5 5l2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6z";
+    public static final String SVG_EYE = "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z";
+    public static final String SVG_EYE_OFF = "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z";
+    public static final String SVG_CHEVRON_UP = "M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z";
+    public static final String SVG_CHEVRON_DOWN = "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z";
+    public static final String SVG_GLOBE = "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.91-4.33-3.56zm2.95-8H5.08c.96-1.65 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z";
+    public static final String SVG_MAIL = "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z";
+    public static final String SVG_USER = "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z";
 
-    /**
-     * Tạo đối tượng SVGPath chuẩn sắc thái -text-muted (#8E929B) tương thích hoàn hảo với JavaFX CSS
-     */
-    public static SVGPath createSvgIcon(String pathData, double scale) {
-        return createSvgIcon(pathData, scale, "#8E929B");
+    public enum IconTone {
+        DEFAULT("svg-icon-default"),
+        MUTED("svg-icon-muted"),
+        ACCENT("svg-icon-accent"),
+        ON_ACCENT("svg-icon-on-accent"),
+        WARNING("svg-icon-warning"),
+        DANGER("svg-icon-danger"),
+        SUCCESS("svg-icon-success");
+
+        private final String styleClass;
+        IconTone(String styleClass) { this.styleClass = styleClass; }
+        public String styleClass() { return styleClass; }
     }
 
     /**
-     * Tạo đối tượng SVGPath với màu sắc tùy biến
+     * Tạo icon vector tỷ lệ đồng nhất 1:1 (không bao giờ kéo giãn dọc) bọc trong hộp vuông cố định.
+     */
+    public static StackPane createVectorIcon(String pathData, double boxPx, IconTone tone) {
+        SVGPath svg = new SVGPath();
+        svg.setContent(pathData);
+        svg.getStyleClass().add((tone != null ? tone : IconTone.DEFAULT).styleClass());
+
+        javafx.geometry.Bounds b = svg.getLayoutBounds();
+        double maxSide = Math.max(b.getWidth(), b.getHeight());
+        double scale = maxSide > 0.5 ? (boxPx * 0.85) / maxSide : (boxPx / 24.0);
+        svg.setScaleX(scale);
+        svg.setScaleY(scale);
+
+        javafx.scene.Group group = new javafx.scene.Group(svg);
+        StackPane box = new StackPane(group);
+        box.setPrefSize(boxPx, boxPx);
+        box.setMinSize(boxPx, boxPx);
+        box.setMaxSize(boxPx, boxPx);
+        box.setAlignment(Pos.CENTER);
+        box.setMouseTransparent(true);
+        return box;
+    }
+
+    /**
+     * Tạo thumbnail hình vuông sắc nét bằng center-crop (giữ nguyên tỷ lệ gốc, không bóp méo ảnh).
+     */
+    public static javafx.scene.image.ImageView createSquareThumbnail(
+            javafx.scene.image.Image image, double sizePx, double cornerRadiusPx) {
+        javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView(image);
+        iv.setPreserveRatio(true);
+        iv.setSmooth(true);
+        if (image != null && image.getWidth() > 0 && image.getHeight() > 0) {
+            double side = Math.min(image.getWidth(), image.getHeight());
+            double vx = (image.getWidth() - side) / 2.0;
+            double vy = (image.getHeight() - side) / 2.0;
+            iv.setViewport(new javafx.geometry.Rectangle2D(vx, vy, side, side));
+        }
+        iv.setFitWidth(sizePx);
+        iv.setFitHeight(sizePx);
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(sizePx, sizePx);
+        clip.setArcWidth(cornerRadiusPx * 2.0);
+        clip.setArcHeight(cornerRadiusPx * 2.0);
+        iv.setClip(clip);
+        return iv;
+    }
+
+    /**
+     * Tạo đối tượng SVGPath chuẩn sắc thái -icon-default (không bị đè màu bởi CSS cũ).
+     */
+    public static SVGPath createSvgIcon(String pathData, double scale) {
+        SVGPath svg = new SVGPath();
+        svg.setContent(pathData);
+        svg.getStyleClass().add("svg-icon-default");
+        if (scale != 1.0) {
+            svg.setScaleX(scale);
+            svg.setScaleY(scale);
+        }
+        return svg;
+    }
+
+    /**
+     * Tạo đối tượng SVGPath với màu sắc tùy biến (giữ tỷ lệ đồng nhất 1:1).
      */
     public static SVGPath createSvgIcon(String pathData, double scale, String colorHex) {
         SVGPath svg = new SVGPath();
         svg.setContent(pathData);
-        svg.setFill(Color.web(colorHex));
-        svg.getStyleClass().add("header-svg-icon");
+        if (colorHex != null && !colorHex.isBlank()) {
+            svg.setFill(Color.web(colorHex));
+        } else {
+            svg.getStyleClass().add("svg-icon-default");
+        }
         if (scale != 1.0) {
             svg.setScaleX(scale);
             svg.setScaleY(scale);
@@ -123,7 +212,7 @@ public final class JavaFXTheme {
         private final StackPane container = new StackPane();
         private final PasswordField passwordField = new PasswordField();
         private final TextField textField = new TextField();
-        private final Button btnToggle = new Button("👁");
+        private final Button btnToggle = new Button();
         private boolean isRevealed = false;
 
         public PasswordFieldWrapper(String initialText, String promptText) {
@@ -152,9 +241,11 @@ public final class JavaFXTheme {
                 clearError(container);
             });
 
-            // Nut toggle con mat co animation vi mo
+            // Nut toggle con mat vector 1:1 co animation vi mo
+            btnToggle.setGraphic(createVectorIcon(SVG_EYE, 16, IconTone.DEFAULT));
             btnToggle.getStyleClass().add("btn-eye-toggle");
             btnToggle.setFocusTraversable(false);
+            btnToggle.setAccessibleText("Hiện hoặc ẩn mật khẩu");
             btnToggle.setOnAction(e -> toggleReveal());
             applyIconButton(btnToggle);
 
@@ -177,7 +268,7 @@ public final class JavaFXTheme {
                 textField.setManaged(true);
                 passwordField.setVisible(false);
                 passwordField.setManaged(false);
-                btnToggle.setText("🔒");
+                btnToggle.setGraphic(createVectorIcon(SVG_EYE_OFF, 16, IconTone.ACCENT));
                 textField.requestFocus();
                 textField.positionCaret(textField.getText().length());
             } else {
@@ -186,7 +277,7 @@ public final class JavaFXTheme {
                 passwordField.setManaged(true);
                 textField.setVisible(false);
                 textField.setManaged(false);
-                btnToggle.setText("👁");
+                btnToggle.setGraphic(createVectorIcon(SVG_EYE, 16, IconTone.DEFAULT));
                 passwordField.requestFocus();
                 passwordField.positionCaret(passwordField.getText().length());
             }
@@ -393,9 +484,6 @@ public final class JavaFXTheme {
                 hoverAnim.setToX(1.1);
                 hoverAnim.setToY(1.1);
                 hoverAnim.playFromStart();
-                if (button.getGraphic() instanceof javafx.scene.shape.SVGPath) {
-                    ((javafx.scene.shape.SVGPath) button.getGraphic()).setFill(Color.web("#FA777C"));
-                }
             }
         });
 
@@ -405,9 +493,6 @@ public final class JavaFXTheme {
             hoverAnim.setToX(1.0);
             hoverAnim.setToY(1.0);
             hoverAnim.playFromStart();
-            if (button.getGraphic() instanceof javafx.scene.shape.SVGPath) {
-                ((javafx.scene.shape.SVGPath) button.getGraphic()).setFill(Color.web("#8E929B"));
-            }
         });
 
         button.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> {
@@ -618,32 +703,41 @@ public final class JavaFXTheme {
         try {
             dialog.initStyle(StageStyle.TRANSPARENT);
         } catch (Exception ignored) {}
+        DialogPane pane = dialog.getDialogPane();
         java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
         if (cssUrl != null) {
-            DialogPane pane = dialog.getDialogPane();
             if (!pane.getStylesheets().contains(cssUrl.toExternalForm())) {
                 pane.getStylesheets().add(cssUrl.toExternalForm());
             }
         }
         dialog.setGraphic(null);
+        applySavedTheme(pane.getScene());
+        pane.getStyleClass().remove("theme-dark");
+        if (isDarkMode()) {
+            pane.getStyleClass().add("theme-dark");
+        }
         dialog.setOnShowing(e -> {
-            DialogPane pane = dialog.getDialogPane();
-            if (pane.getScene() != null) {
-                pane.getScene().setFill(Color.TRANSPARENT);
-                Stage stg = (Stage) pane.getScene().getWindow();
+            DialogPane p = dialog.getDialogPane();
+            p.getStyleClass().remove("theme-dark");
+            if (isDarkMode()) {
+                p.getStyleClass().add("theme-dark");
+            }
+            if (p.getScene() != null) {
+                p.getScene().setFill(Color.TRANSPARENT);
+                Stage stg = (Stage) p.getScene().getWindow();
                 if (stg != null) {
                     final double[] dragDelta = new double[2];
-                    pane.setOnMousePressed(me -> {
+                    p.setOnMousePressed(me -> {
                         dragDelta[0] = stg.getX() - me.getScreenX();
                         dragDelta[1] = stg.getY() - me.getScreenY();
                     });
-                    pane.setOnMouseDragged(me -> {
+                    p.setOnMouseDragged(me -> {
                         stg.setX(me.getScreenX() + dragDelta[0]);
                         stg.setY(me.getScreenY() + dragDelta[1]);
                     });
                 }
             }
-            applyModalEntrance(pane);
+            applyModalEntrance(p);
         });
     }
 
@@ -659,15 +753,8 @@ public final class JavaFXTheme {
         applyDialogTheme(dialog);
         TextField editor = dialog.getEditor();
         if (editor != null) {
-            editor.setStyle(
-                "-fx-background-color: #0F1013; " +
-                "-fx-border-color: #2A2D35; " +
-                "-fx-border-radius: 8px; " +
-                "-fx-background-radius: 8px; " +
-                "-fx-text-fill: -text-normal; " +
-                "-fx-font-size: 13.5px; " +
-                "-fx-padding: 8px 12px;"
-            );
+            editor.getStyleClass().add("text-field");
+            editor.setStyle("-fx-font-size: 13.5px; -fx-padding: 8px 12px;");
         }
         return dialog.showAndWait();
     }
@@ -772,97 +859,70 @@ public final class JavaFXTheme {
         VBox card = new VBox(12);
         card.setPrefWidth(260);
         card.setPadding(new Insets(16));
-        card.setStyle(
-            "-fx-background-color: #18191E; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 12px; " +
-            "-fx-background-radius: 12px; " +
-            "-fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 18, 0, 0, 8);"
-        );
+        card.getStyleClass().add("lightbox-card");
+        if (isDarkMode()) {
+            card.getStyleClass().add("theme-dark");
+        }
 
         // Header: Avatar lớn 48px + chấm online
         HBox topRow = new HBox(12);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(fullName);
         StackPane avtStack = new StackPane();
-        Circle circle = new Circle(24, Color.web(avatarColor != null ? avatarColor : "#4E6BF2"));
+        avtStack.setPrefSize(48, 48);
+        avtStack.setMinSize(48, 48);
+        avtStack.setMaxSize(48, 48);
+        Circle circle = new Circle(24, Color.web(tone.bgHex()));
         Label lblInit = new Label(initials != null ? initials : "?");
-        lblInit.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        lblInit.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         avtStack.getChildren().addAll(circle, lblInit);
 
-        Circle statusDot = new Circle(5, Color.web(online ? "#23A55A" : "#8E929B"));
-        statusDot.setStroke(Color.web("#18191E"));
-        statusDot.setStrokeWidth(2);
+        Circle statusDot = new Circle(5, Color.web(online ? "#2FA86E" : "#8C96A6"));
+        statusDot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 2;");
         StackPane.setAlignment(statusDot, Pos.BOTTOM_RIGHT);
         avtStack.getChildren().add(statusDot);
 
         VBox nameBox = new VBox(2);
         Label lblName = new Label(fullName != null ? fullName : "Người dùng");
-        lblName.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #EDEDED;");
+        lblName.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         Label lblUser = new Label(username != null && !username.isEmpty() ? username : "@user");
         lblUser.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
-        Label lblStatus = new Label(online ? "🟢 Đang trực tuyến" : "⚪ Ngoại tuyến");
-        lblStatus.setStyle("-fx-font-size: 11px; -fx-text-fill: " + (online ? "#23A55A;" : "#8E929B;"));
+        Label lblStatus = new Label(online ? "● Đang trực tuyến" : "○ Ngoại tuyến");
+        lblStatus.setStyle("-fx-font-size: 11px; -fx-text-fill: " + (online ? "-status-online;" : "-text-muted;"));
         nameBox.getChildren().addAll(lblName, lblUser, lblStatus);
 
         topRow.getChildren().addAll(avtStack, nameBox);
 
-        // Huy hiệu bảo mật / thành viên
-        HBox badgeRow = new HBox(6);
-        badgeRow.setAlignment(Pos.CENTER_LEFT);
-        Label badgeE2EE = new Label("🔒 Mã hóa nhóm · Mẫu");
-        badgeE2EE.setStyle("-fx-font-size: 10.5px; -fx-text-fill: #8E929B; -fx-background-color: #22252C; -fx-padding: 2px 7px; -fx-background-radius: 4px;");
-        Label badgeRole = new Label(username != null && username.contains("minh") ? "👑 Chủ nhóm" : "🛡️ Thành viên");
-        badgeRole.setStyle("-fx-font-size: 10.5px; -fx-text-fill: #A78BFA; -fx-background-color: rgba(139, 92, 246, 0.15); -fx-padding: 2px 7px; -fx-background-radius: 4px;");
-        badgeRow.getChildren().addAll(badgeE2EE, badgeRole);
-
         Separator sep = new Separator();
-        sep.setStyle("-fx-background-color: #2A2D35; -fx-pref-height: 1px;");
 
         // Action Buttons
         VBox actions = new VBox(6);
 
         Button btnDm = new Button("Nhắn tin trực tiếp");
-        btnDm.setGraphic(createSvgIcon(SVG_MESSAGE, 0.8, "#739AFE"));
+        btnDm.setGraphic(createSvgIcon(SVG_MESSAGE, 0.8, "#3B5BDB"));
         btnDm.setGraphicTextGap(6);
         btnDm.setMaxWidth(Double.MAX_VALUE);
-        btnDm.setStyle(
-            "-fx-background-color: #242A3E; " +
-            "-fx-border-color: #3B4B75; " +
-            "-fx-border-radius: 7px; " +
-            "-fx-background-radius: 7px; " +
-            "-fx-text-fill: #739AFE; " +
-            "-fx-font-size: 12px; " +
-            "-fx-font-weight: bold; " +
-            "-fx-padding: 6 10; " +
-            "-fx-cursor: hand;"
-        );
+        btnDm.getStyleClass().add("btn-secondary");
+        btnDm.setStyle("-fx-font-size: 12px; -fx-padding: 6 10;");
         btnDm.setOnAction(e -> {
             popup.hide();
             showInfoAlert(anchor.getScene().getWindow(), "Cuộc trò chuyện trực tiếp", "Chuyển tới tin nhắn riêng", "Đã mở cuộc trò chuyện trực tiếp với " + fullName);
         });
         applyTactileButton(btnDm);
 
-        Button btnBlock = new Button("Chặn người dùng (Mục 6.d)");
-        btnBlock.setGraphic(createSvgIcon(SVG_BAN, 0.8, "#FA777C"));
+        Button btnBlock = new Button("Chặn người dùng");
+        btnBlock.setGraphic(createSvgIcon(SVG_BAN, 0.8, "#D94E5A"));
         btnBlock.setGraphicTextGap(6);
         btnBlock.setMaxWidth(Double.MAX_VALUE);
-        btnBlock.setStyle(
-            "-fx-background-color: rgba(250, 119, 124, 0.08); " +
-            "-fx-border-color: rgba(250, 119, 124, 0.3); " +
-            "-fx-border-radius: 7px; " +
-            "-fx-background-radius: 7px; " +
-            "-fx-text-fill: #FA777C; " +
-            "-fx-font-size: 12px; " +
-            "-fx-padding: 6 10; " +
-            "-fx-cursor: hand;"
-        );
+        btnBlock.getStyleClass().add("btn-danger-outline");
+        btnBlock.setStyle("-fx-font-size: 12px; -fx-padding: 6 10;");
         btnBlock.setOnAction(e -> {
             popup.hide();
             boolean ok = showDestructiveConfirmDialog(
                 anchor.getScene().getWindow(),
                 "Xác nhận chặn",
-                "Chặn người dùng (Mục 6.d)",
+                "Chặn người dùng " + fullName + "?",
                 "Bạn có chắc chắn muốn chặn " + fullName + " (" + username + ") không? Người này sẽ không thể gửi tin nhắn cho bạn.",
                 "Chặn người dùng"
             );
@@ -874,7 +934,7 @@ public final class JavaFXTheme {
 
         actions.getChildren().addAll(btnDm, btnBlock);
 
-        card.getChildren().addAll(topRow, badgeRow, sep, actions);
+        card.getChildren().addAll(topRow, sep, actions);
 
         // Đăng ký CSS
         java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
@@ -894,78 +954,46 @@ public final class JavaFXTheme {
         }
     }
 
-    private static int currentThemeIndex = 0;
-    private static double currentFontSize = 13.0;
+    private static final java.util.prefs.Preferences UI_PREFS =
+            java.util.prefs.Preferences.userRoot().node("com.chatapp.user.ui");
+    private static int currentThemeIndex = "dark".equals(UI_PREFS.get("theme.mode", "light")) ? 1 : 0;
+    private static double currentFontSize = Math.round(UI_PREFS.getDouble("theme.fontSize", 14.0));
 
     public static int getCurrentThemeIndex() { return currentThemeIndex; }
     public static double getCurrentFontSize() { return currentFontSize; }
+    public static boolean isDarkMode() { return currentThemeIndex == 1; }
+
+    public static void applySavedTheme(Scene scene) {
+        applyThemeToScene(scene, currentThemeIndex, currentFontSize);
+    }
+
+    public static void toggleDarkMode(Scene scene) {
+        applyThemeToScene(scene, isDarkMode() ? 0 : 1, currentFontSize);
+    }
 
     /**
      * Chuyển đổi và áp dụng Theme toàn diện cho ứng dụng ngay lập tức (Real-time Dynamic Theming)
-     * Thay đổi các biến CSS Design Tokens trên root của Scene:
-     * - 0: Obsidian Dark (Mặc định)
-     * - 1: Midnight Blue (Sắc xanh đêm)
-     * - 2: Deep Emerald (Sắc rêu ngọc)
+     * - 0: Sương Mây (Sáng dịu — Mặc định)
+     * - 1: Chạng Vạng (Tối dịu — .theme-dark)
      */
     public static void applyThemeToScene(Scene scene, int themeIndex, double fontSize) {
+        currentThemeIndex = (themeIndex == 1) ? 1 : 0;
+        if (fontSize > 0) {
+            currentFontSize = Math.round(fontSize);
+        }
+        UI_PREFS.put("theme.mode", currentThemeIndex == 1 ? "dark" : "light");
+        UI_PREFS.putDouble("theme.fontSize", currentFontSize);
+
         if (scene == null || scene.getRoot() == null) return;
-        currentThemeIndex = themeIndex;
-        if (fontSize > 0) currentFontSize = fontSize;
 
-        String themeVariables;
-        switch (themeIndex) {
-            case 1: // Midnight Blue
-                themeVariables =
-                    "-bg-canvas: #090E17; " +
-                    "-bg-card: #121A29; " +
-                    "-bg-input: #0B111D; " +
-                    "-bg-nav-rail: #080D16; " +
-                    "-accent-primary: #38BDF8; " +
-                    "-accent-hover: #0EA5E9; " +
-                    "-accent-active: #0284C7; " +
-                    "-border-subtle: #1E2D44; " +
-                    "-text-normal: #F1F5F9; " +
-                    "-text-muted: #94A3B8; " +
-                    "-text-link: #38BDF8;";
-                break;
-            case 2: // Deep Emerald
-                themeVariables =
-                    "-bg-canvas: #07120D; " +
-                    "-bg-card: #0F231B; " +
-                    "-bg-input: #091712; " +
-                    "-bg-nav-rail: #06110D; " +
-                    "-accent-primary: #10B981; " +
-                    "-accent-hover: #059669; " +
-                    "-accent-active: #047857; " +
-                    "-border-subtle: #1B3D30; " +
-                    "-text-normal: #ECFDF5; " +
-                    "-text-muted: #86EFAC; " +
-                    "-text-link: #10B981;";
-                break;
-            default: // 0: Obsidian Dark
-                themeVariables =
-                    "-bg-canvas: #141619; " +
-                    "-bg-card: #1B1D22; " +
-                    "-bg-input: #0F1013; " +
-                    "-bg-nav-rail: #0F1013; " +
-                    "-accent-primary: #4E6BF2; " +
-                    "-accent-hover: #3D5AE0; " +
-                    "-accent-active: #2E48C7; " +
-                    "-border-subtle: #2A2D35; " +
-                    "-text-normal: #EDEDED; " +
-                    "-text-muted: #8E929B; " +
-                    "-text-link: #4E6BF2;";
-                break;
+        scene.getRoot().getStyleClass().removeAll("theme-dark", "theme-midnight", "theme-emerald");
+        if (currentThemeIndex == 1) {
+            scene.getRoot().getStyleClass().add("theme-dark");
         }
-
-        String fontRule = fontSize > 0 ? " -fx-font-size: " + String.format(java.util.Locale.US, "%.1f", fontSize) + "px;" : "";
-        scene.getRoot().getStyleClass().removeAll("theme-midnight", "theme-emerald");
-        if (themeIndex == 1) {
-            scene.getRoot().getStyleClass().add("theme-midnight");
-        } else if (themeIndex == 2) {
-            scene.getRoot().getStyleClass().add("theme-emerald");
-        }
-        scene.getRoot().setStyle(themeVariables + fontRule);
+        String fontRule = currentFontSize > 0
+                ? "-fx-font-size: " + String.format(java.util.Locale.US, "%.0f", currentFontSize) + "px;"
+                : "";
+        scene.getRoot().setStyle(fontRule);
         scene.getRoot().applyCss();
     }
 }

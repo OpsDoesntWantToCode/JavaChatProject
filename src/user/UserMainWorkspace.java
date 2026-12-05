@@ -62,18 +62,35 @@ public class UserMainWorkspace extends BorderPane {
     private final StackPane navAvatarBox = new StackPane();
     private final Circle navAvatarCircle = new Circle(20, Color.web("#4E6BF2"));
     private final Label lblNavInitials = new Label();
-    private final Button btnNavChat = new Button("💬");
-    private final Button btnNavFriends = new Button("👥");
-    private final Button btnNavSettings = new Button("⚙");
-    private final Button btnNavLogout = new Button("🚪");
+    private final Button btnNavChat = new Button();
+    private final Button btnNavFriends = new Button();
+    private final Button btnNavSettings = new Button();
+    private final Button btnNavTheme = new Button();
+    private final Button btnNavLogout = new Button();
     private boolean isChatMode = true;
 
-    // Cột 2: Sub-Sidebar
-    private final VBox subSidebar = new VBox(12);
+    // Cột 2: Sub-Sidebar + Khay bạn đang Online (hỗ trợ kéo chỉnh độ rộng 220..420px)
+    private static final double DEFAULT_SIDEBAR_WIDTH = 288.0;
+    private static final double MIN_SIDEBAR_WIDTH = 220.0;
+    private static final double MAX_SIDEBAR_WIDTH = 420.0;
+    private static final double DEFAULT_DRAWER_WIDTH = 280.0;
+    private static final double MIN_DRAWER_WIDTH = 240.0;
+    private static final double MAX_DRAWER_WIDTH = 400.0;
+    private static final double MIN_MAIN_WIDTH = 380.0;
+    private static final java.util.prefs.Preferences LAYOUT_PREFS =
+            java.util.prefs.Preferences.userRoot().node("com.chatapp.user.ui");
+
+    private final HBox workspaceRow = new HBox(0);
+    private javafx.scene.layout.StackPane leftResizeHandle;
+    private javafx.scene.layout.StackPane rightResizeHandle;
+
+    private final VBox subSidebar = new VBox(10);
     private final Label lblSidebarTitle = new Label("Đoạn chat");
     private final TextField txtSearch = new TextField();
-    private final Button btnClearSearch = new Button("✕");
-    private final Button btnNewGroup = new Button("➕");
+    private final Button btnClearSearch = new Button();
+    private final Button btnNewGroup = new Button();
+    private final VBox onlineTraySection = new VBox(6);
+    private final HBox onlineTrayBox = new HBox(10);
     private final VBox conversationListBox = new VBox(4);
     private final VBox friendsCategoryBox = new VBox(4);
     private final ScrollPane conversationScrollPane = new ScrollPane();
@@ -123,7 +140,8 @@ public class UserMainWorkspace extends BorderPane {
         this.api = Objects.requireNonNull(api, "api");
         this.onLogout = onLogout;
 
-        getStyleClass().add("ambient-canvas");
+        getStyleClass().add("island-shell");
+        setPadding(new Insets(0));
 
         customTitleBar = new CustomTitleBar(
                 primaryStage,
@@ -138,9 +156,25 @@ public class UserMainWorkspace extends BorderPane {
         buildMainView();
         buildRightDrawer();
 
-        setLeft(new HBox(navRail, subSidebar));
-        setCenter(mainViewPane);
-        setRight(rightDrawer);
+        Region navGap = new Region();
+        navGap.setPrefWidth(8);
+        navGap.setMinWidth(8);
+        navGap.setMaxWidth(8);
+
+        leftResizeHandle = createColumnResizeHandle(true);
+        rightResizeHandle = createColumnResizeHandle(false);
+        leftResizeHandle.visibleProperty().bind(subSidebar.visibleProperty());
+        leftResizeHandle.managedProperty().bind(subSidebar.managedProperty());
+        rightResizeHandle.visibleProperty().bind(rightDrawer.visibleProperty());
+        rightResizeHandle.managedProperty().bind(rightDrawer.managedProperty());
+
+        HBox.setHgrow(mainViewPane, Priority.ALWAYS);
+        mainViewPane.setMinWidth(MIN_MAIN_WIDTH);
+
+        workspaceRow.setPadding(new Insets(8));
+        workspaceRow.getChildren().addAll(
+                navRail, navGap, subSidebar, leftResizeHandle, mainViewPane, rightResizeHandle, rightDrawer);
+        setCenter(workspaceRow);
 
         showEmptyWelcome();
         registerPushListener();
@@ -153,7 +187,7 @@ public class UserMainWorkspace extends BorderPane {
                         openGlobalSearchDialog(txtSearch.getText());
                     } else if (e.isControlDown() && e.getCode() == KeyCode.K) {
                         openGlobalSearchDialog(txtSearch.getText());
-                    } else if (e.isControlDown() && e.getCode() == KeyCode.B) {
+                    } else if (e.isControlDown() && e.getCode() == KeyCode.BACK_SLASH) {
                         toggleSidebar();
                     } else if (e.isControlDown() && e.getCode() == KeyCode.F) {
                         txtSearch.requestFocus();
@@ -164,11 +198,63 @@ public class UserMainWorkspace extends BorderPane {
         });
     }
 
+    private javafx.scene.layout.StackPane createColumnResizeHandle(boolean leftColumn) {
+        javafx.scene.layout.StackPane handle = new javafx.scene.layout.StackPane();
+        handle.setPrefWidth(8);
+        handle.setMinWidth(8);
+        handle.setMaxWidth(8);
+        handle.getStyleClass().add("column-resize-handle");
+        javafx.scene.shape.Rectangle pill = new javafx.scene.shape.Rectangle(3, 36);
+        pill.setArcWidth(3);
+        pill.setArcHeight(3);
+        pill.getStyleClass().add("column-resize-pill");
+        handle.getChildren().add(pill);
+        Tooltip.install(handle, new Tooltip("Kéo để chỉnh độ rộng cột • Nhấp đúp để đặt lại mặc định"));
+
+        final double[] dragStart = new double[2];
+        Region target = leftColumn ? subSidebar : rightDrawer;
+
+        handle.setOnMousePressed(e -> {
+            dragStart[0] = e.getScreenX();
+            dragStart[1] = target.getWidth() > 0 ? target.getWidth() : target.getPrefWidth();
+            e.consume();
+        });
+        handle.setOnMouseDragged(e -> {
+            double delta = e.getScreenX() - dragStart[0];
+            double raw = leftColumn ? (dragStart[1] + delta) : (dragStart[1] - delta);
+            double otherWidth = leftColumn
+                    ? (rightDrawer.isVisible() ? rightDrawer.getWidth() : 0)
+                    : (subSidebar.isVisible() ? subSidebar.getWidth() : 0);
+            double availMax = workspaceRow.getWidth() - navRail.getWidth() - 24 - otherWidth - MIN_MAIN_WIDTH;
+            double minW = leftColumn ? MIN_SIDEBAR_WIDTH : MIN_DRAWER_WIDTH;
+            double maxW = Math.max(minW, Math.min(leftColumn ? MAX_SIDEBAR_WIDTH : MAX_DRAWER_WIDTH, availMax));
+            double clamped = Math.max(minW, Math.min(maxW, raw));
+            target.setPrefWidth(clamped);
+            target.setMinWidth(clamped);
+            target.setMaxWidth(clamped);
+            e.consume();
+        });
+        handle.setOnMouseReleased(e -> {
+            LAYOUT_PREFS.putDouble(leftColumn ? "layout.sidebarWidth" : "layout.drawerWidth", target.getPrefWidth());
+            e.consume();
+        });
+        handle.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) {
+                double def = leftColumn ? DEFAULT_SIDEBAR_WIDTH : DEFAULT_DRAWER_WIDTH;
+                target.setPrefWidth(def);
+                target.setMinWidth(def);
+                target.setMaxWidth(def);
+                LAYOUT_PREFS.putDouble(leftColumn ? "layout.sidebarWidth" : "layout.drawerWidth", def);
+            }
+        });
+        return handle;
+    }
+
     private void buildConnectionBanner() {
         connectionBanner.setAlignment(Pos.CENTER);
         connectionBanner.setPadding(new Insets(4, 12, 4, 12));
-        connectionBanner.setStyle("-fx-background-color: #3A2A14; -fx-border-color: #F0B232; -fx-border-width: 0 0 1 0;");
-        lblConnectionStatus.setStyle("-fx-text-fill: #FDE68A; -fx-font-size: 12px; -fx-font-weight: bold;");
+        connectionBanner.setStyle("-fx-background-color: -accent-soft; -fx-border-color: -status-warning; -fx-border-width: 0 0 1px 0;");
+        lblConnectionStatus.setStyle("-fx-text-fill: -text-normal; -fx-font-size: 12px; -fx-font-weight: bold;");
         btnReconnectNow.getStyleClass().add("btn-secondary");
         btnReconnectNow.setStyle("-fx-font-size: 11px; -fx-padding: 2 10;");
         btnReconnectNow.setOnAction(e -> socketClient.triggerReconnectNow());
@@ -291,6 +377,7 @@ public class UserMainWorkspace extends BorderPane {
         api.listFriends(null).thenAccept(friends -> Platform.runLater(() -> {
             cachedFriends.clear();
             cachedFriends.addAll(friends);
+            rebuildOnlineTray();
             if (!isChatMode) {
                 buildFriendsSidebarList();
             }
@@ -308,8 +395,10 @@ public class UserMainWorkspace extends BorderPane {
         this.currentUser = user;
         String displayName = user.fullName() != null && !user.fullName().isBlank()
                 ? user.fullName() : "@" + user.username();
-        navAvatarCircle.setFill(Color.web(UserUiModel.avatarColor(displayName)));
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(displayName);
+        navAvatarCircle.setFill(Color.web(tone.bgHex()));
         lblNavInitials.setText(UserUiModel.initials(displayName));
+        lblNavInitials.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         Tooltip.install(navAvatarBox, new Tooltip("Hồ sơ & Cài đặt (@" + user.username() + ")"));
         primaryStage.setTitle("Java Chat System — Không gian làm việc (@" + user.username() + ")");
         if (chatConversationView != null) {
@@ -321,20 +410,19 @@ public class UserMainWorkspace extends BorderPane {
        CỘT 1: NAVIGATION RAIL (60px)
        ========================================================================== */
     private void buildNavigationRail() {
-        navRail.setPrefWidth(60);
-        navRail.setMinWidth(60);
-        navRail.setMaxWidth(60);
+        navRail.setPrefWidth(58);
+        navRail.setMinWidth(58);
+        navRail.setMaxWidth(58);
         navRail.setAlignment(Pos.TOP_CENTER);
-        navRail.setPadding(new Insets(16, 0, 16, 0));
-        navRail.getStyleClass().add("nav-rail");
+        navRail.setPadding(new Insets(14, 0, 14, 0));
+        navRail.getStyleClass().addAll("nav-rail", "island-panel");
 
         navAvatarBox.setPrefSize(42, 42);
         navAvatarBox.getStyleClass().add("nav-avatar-btn");
         lblNavInitials.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
 
-        Circle onlineDot = new Circle(4.5, Color.web("#23A55A"));
-        onlineDot.setStroke(Color.web("#0F1013"));
-        onlineDot.setStrokeWidth(2);
+        Circle onlineDot = new Circle(4.5, Color.web("#2FA86E"));
+        onlineDot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 2;");
         StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(onlineDot, new Insets(0, 2, 2, 0));
 
@@ -342,23 +430,40 @@ public class UserMainWorkspace extends BorderPane {
         navAvatarBox.setOnMouseClicked(e -> openSettingsDialog());
         applyCurrentUser(currentUser);
 
+        btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.ACCENT));
         btnNavChat.getStyleClass().addAll("nav-item-btn", "nav-item-btn-active");
+        btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.DEFAULT));
         btnNavFriends.getStyleClass().add("nav-item-btn");
+        btnNavTheme.getStyleClass().add("nav-item-btn");
+        btnNavSettings.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SETTINGS, 20, JavaFXTheme.IconTone.DEFAULT));
         btnNavSettings.getStyleClass().add("nav-item-btn");
-        btnNavLogout.getStyleClass().add("nav-item-btn");
+        btnNavLogout.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOGOUT, 20, JavaFXTheme.IconTone.DANGER));
+        btnNavLogout.getStyleClass().addAll("nav-item-btn", "nav-item-btn-danger");
 
         JavaFXTheme.applyIconButton(btnNavChat);
         JavaFXTheme.applyIconButton(btnNavFriends);
+        JavaFXTheme.applyIconButton(btnNavTheme);
         JavaFXTheme.applyIconButton(btnNavSettings);
         JavaFXTheme.applyIconButton(btnNavLogout);
 
+        updateThemeButtonIcon();
         Tooltip.install(btnNavChat, new Tooltip("Đoạn chat & Nhóm"));
         Tooltip.install(btnNavFriends, new Tooltip("Danh bạ & Bạn bè"));
+        Tooltip.install(btnNavTheme, new Tooltip("Chuyển chế độ Sáng / Tối"));
         Tooltip.install(btnNavSettings, new Tooltip("Cài đặt hệ thống"));
         Tooltip.install(btnNavLogout, new Tooltip("Đăng xuất tài khoản"));
 
         btnNavChat.setOnAction(e -> switchMode(true));
         btnNavFriends.setOnAction(e -> switchMode(false));
+        btnNavTheme.setOnAction(e -> {
+            if (getScene() != null) {
+                JavaFXTheme.toggleDarkMode(getScene());
+                updateThemeButtonIcon();
+                if (chatConversationView != null) {
+                    chatConversationView.refreshTheme();
+                }
+            }
+        });
         btnNavSettings.setOnAction(e -> openSettingsDialog());
         btnNavLogout.setOnAction(e -> {
             if (onLogout != null) {
@@ -375,9 +480,19 @@ public class UserMainWorkspace extends BorderPane {
                 btnNavChat,
                 btnNavFriends,
                 spacer,
+                btnNavTheme,
                 btnNavSettings,
                 btnNavLogout
         );
+    }
+
+    private void updateThemeButtonIcon() {
+        boolean dark = JavaFXTheme.isDarkMode();
+        btnNavTheme.setText("");
+        btnNavTheme.setGraphic(JavaFXTheme.createVectorIcon(
+                dark ? JavaFXTheme.SVG_SUN : JavaFXTheme.SVG_MOON,
+                20,
+                dark ? JavaFXTheme.IconTone.WARNING : JavaFXTheme.IconTone.ACCENT));
     }
 
     private void switchMode(boolean chatMode) {
@@ -389,6 +504,8 @@ public class UserMainWorkspace extends BorderPane {
                 btnNavChat.getStyleClass().add("nav-item-btn-active");
             }
             btnNavFriends.getStyleClass().remove("nav-item-btn-active");
+            btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.ACCENT));
+            btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.DEFAULT));
 
             lblSidebarTitle.setText("Đoạn chat");
             btnNewGroup.setVisible(true);
@@ -413,6 +530,8 @@ public class UserMainWorkspace extends BorderPane {
                 btnNavFriends.getStyleClass().add("nav-item-btn-active");
             }
             btnNavChat.getStyleClass().remove("nav-item-btn-active");
+            btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.DEFAULT));
+            btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.ACCENT));
 
             lblSidebarTitle.setText("Danh bạ");
             btnNewGroup.setVisible(false);
@@ -432,9 +551,11 @@ public class UserMainWorkspace extends BorderPane {
                         user -> openCreateGroupDialog(user),
                         this::syncFriendCountsFromView
                 );
+                friendsManagementView.setEmbeddedTabsVisible(false);
             } else {
                 friendsManagementView.refreshAll();
             }
+            friendsManagementView.switchTab(currentFriendsCat);
             buildFriendsSidebarList();
             conversationScrollPane.setContent(friendsCategoryBox);
 
@@ -453,6 +574,7 @@ public class UserMainWorkspace extends BorderPane {
         api.listFriends(null).thenAccept(friends -> Platform.runLater(() -> {
             cachedFriends.clear();
             cachedFriends.addAll(friends);
+            rebuildOnlineTray();
             if (!isChatMode) {
                 buildFriendsSidebarList();
             }
@@ -462,6 +584,10 @@ public class UserMainWorkspace extends BorderPane {
     private void openSettingsDialog() {
         UserSettingsDialog dialog = new UserSettingsDialog(primaryStage, api, currentUser, this::applyCurrentUser);
         dialog.showAndWait();
+        updateThemeButtonIcon();
+        if (chatConversationView != null) {
+            chatConversationView.refreshTheme();
+        }
     }
 
     private void openCreateGroupDialog(UserDTO preselectedUser) {
@@ -478,44 +604,49 @@ public class UserMainWorkspace extends BorderPane {
        CỘT 2: SUB-SIDEBAR (300px)
        ========================================================================== */
     private void buildSubSidebar() {
-        subSidebar.setPrefWidth(300);
-        subSidebar.setMinWidth(300);
-        subSidebar.setMaxWidth(300);
-        subSidebar.setPadding(new Insets(16, 12, 16, 12));
-        subSidebar.getStyleClass().add("sub-sidebar");
+        double savedSbW = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.sidebarWidth", DEFAULT_SIDEBAR_WIDTH)));
+        subSidebar.setPrefWidth(savedSbW);
+        subSidebar.setMinWidth(savedSbW);
+        subSidebar.setMaxWidth(savedSbW);
+        subSidebar.setPadding(new Insets(14, 12, 14, 12));
+        subSidebar.getStyleClass().addAll("sub-sidebar", "island-panel");
 
         HBox topBox = new HBox(8);
         topBox.setAlignment(Pos.CENTER_LEFT);
-        lblSidebarTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblSidebarTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
 
+        btnNewGroup.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_PLUS, 17, JavaFXTheme.IconTone.DEFAULT));
         btnNewGroup.getStyleClass().add("btn-icon-subtle");
+        btnNewGroup.setPrefSize(30, 30);
+        btnNewGroup.setMinSize(30, 30);
+        btnNewGroup.setMaxSize(30, 30);
         Tooltip.install(btnNewGroup, new Tooltip("Tạo nhóm trò chuyện mới"));
         JavaFXTheme.applyIconButton(btnNewGroup);
         btnNewGroup.setOnAction(e -> openCreateGroupDialog(null));
 
         Button btnCollapseSidebar = new Button();
-        btnCollapseSidebar.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 0.75));
+        btnCollapseSidebar.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 17, JavaFXTheme.IconTone.DEFAULT));
         btnCollapseSidebar.getStyleClass().add("btn-icon-subtle");
-        btnCollapseSidebar.setPrefSize(28, 28);
-        btnCollapseSidebar.setMinSize(28, 28);
-        btnCollapseSidebar.setMaxSize(28, 28);
-        Tooltip.install(btnCollapseSidebar, new Tooltip("Thu gọn danh sách đoạn chat (Ctrl+B)"));
+        btnCollapseSidebar.setPrefSize(30, 30);
+        btnCollapseSidebar.setMinSize(30, 30);
+        btnCollapseSidebar.setMaxSize(30, 30);
+        Tooltip.install(btnCollapseSidebar, new Tooltip("Thu gọn danh sách đoạn chat (Ctrl+\\)"));
         JavaFXTheme.applyIconButton(btnCollapseSidebar);
         btnCollapseSidebar.setOnAction(e -> toggleSidebar());
 
         topBox.getChildren().addAll(lblSidebarTitle, sp, btnNewGroup, btnCollapseSidebar);
 
-        HBox searchContainer = new HBox(6);
+        HBox searchContainer = new HBox(8);
         searchContainer.setAlignment(Pos.CENTER_LEFT);
-        searchContainer.setMinHeight(28);
-        searchContainer.setPrefHeight(28);
-        searchContainer.setMaxHeight(28);
-        searchContainer.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 2px 8px;");
+        searchContainer.setMinHeight(34);
+        searchContainer.setPrefHeight(34);
+        searchContainer.setMaxHeight(34);
+        searchContainer.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 2px 10px;");
 
-        Label lblSearchIcon = new Label("🔍");
-        lblSearchIcon.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
+        javafx.scene.Node lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 15, JavaFXTheme.IconTone.DEFAULT);
 
         txtSearch.setPromptText("Tìm kiếm cuộc trò chuyện...");
         txtSearch.setStyle(
@@ -539,8 +670,9 @@ public class UserMainWorkspace extends BorderPane {
             }
         });
 
+        btnClearSearch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClearSearch.getStyleClass().add("btn-icon-subtle");
-        btnClearSearch.setStyle("-fx-font-size: 11px; -fx-padding: 2 4;");
+        btnClearSearch.setStyle("-fx-padding: 2;");
         btnClearSearch.setVisible(false);
         btnClearSearch.setOnAction(e -> {
             txtSearch.clear();
@@ -565,6 +697,21 @@ public class UserMainWorkspace extends BorderPane {
 
         setupChatPills();
 
+        // Khay "Đang hoạt động" (Online Friends Tray) kiểu Locket / IG Notes
+        Label lblOnlineTray = new Label("Đang hoạt động");
+        lblOnlineTray.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        onlineTrayBox.setAlignment(Pos.CENTER_LEFT);
+        ScrollPane trayScroll = new ScrollPane(onlineTrayBox);
+        trayScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        trayScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        trayScroll.setFitToHeight(true);
+        trayScroll.setPrefHeight(66);
+        trayScroll.setMinHeight(66);
+        trayScroll.getStyleClass().add("transparent-scroll");
+        onlineTraySection.getChildren().addAll(lblOnlineTray, trayScroll);
+        onlineTraySection.setVisible(false);
+        onlineTraySection.setManaged(false);
+
         conversationScrollPane.setFitToWidth(true);
         conversationScrollPane.getStyleClass().add("transparent-scroll");
         VBox.setVgrow(conversationScrollPane, Priority.ALWAYS);
@@ -572,7 +719,52 @@ public class UserMainWorkspace extends BorderPane {
         buildConversationList();
         conversationScrollPane.setContent(conversationListBox);
 
-        subSidebar.getChildren().addAll(topBox, searchContainer, pillFilterBar, conversationScrollPane);
+        subSidebar.getChildren().addAll(topBox, searchContainer, onlineTraySection, pillFilterBar, conversationScrollPane);
+    }
+
+    private void rebuildOnlineTray() {
+        onlineTrayBox.getChildren().clear();
+        List<UserDTO> onlineFriends = cachedFriends.stream().filter(UserDTO::online).toList();
+        boolean show = isChatMode && !onlineFriends.isEmpty();
+        onlineTraySection.setVisible(show);
+        onlineTraySection.setManaged(show);
+        if (!show) return;
+
+        for (UserDTO f : onlineFriends) {
+            String displayName = f.fullName() != null && !f.fullName().isBlank() ? f.fullName() : f.username();
+            UserUiModel.AvatarTone tone = UserUiModel.avatarTone(displayName);
+
+            VBox item = new VBox(3);
+            item.setAlignment(Pos.CENTER);
+            item.getStyleClass().add("online-tray-item");
+            item.setPrefWidth(54);
+
+            StackPane avt = new StackPane();
+            avt.setPrefSize(40, 40);
+            avt.setMinSize(40, 40);
+            avt.setMaxSize(40, 40);
+            Circle c = new Circle(19, Color.web(tone.bgHex()));
+            c.setStroke(Color.web("#3B5BDB"));
+            c.setStrokeWidth(1.5);
+            Label lblInit = new Label(UserUiModel.initials(displayName));
+            lblInit.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+            Circle dot = new Circle(4.5, Color.web("#2FA86E"));
+            dot.setStroke(Color.WHITE);
+            dot.setStrokeWidth(1.5);
+            StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
+            avt.getChildren().addAll(c, lblInit, dot);
+
+            String firstWord = displayName.trim().contains(" ")
+                    ? displayName.trim().substring(displayName.trim().lastIndexOf(' ') + 1)
+                    : displayName.trim();
+            Label lblShortName = new Label(firstWord);
+            lblShortName.setStyle("-fx-font-size: 10.5px; -fx-text-fill: -text-normal;");
+            lblShortName.setMaxWidth(50);
+
+            item.getChildren().addAll(avt, lblShortName);
+            item.setOnMouseClicked(e -> openDirectConversation(f, null));
+            onlineTrayBox.getChildren().add(item);
+        }
     }
 
     private void setupChatPills() {
@@ -588,6 +780,7 @@ public class UserMainWorkspace extends BorderPane {
     }
 
     private void configurePill(Button pill, String filterType) {
+        pill.getStyleClass().add("pill-filter-btn");
         pill.setOnAction(e -> {
             this.currentChatFilter = filterType;
             updateChatPillStyles();
@@ -597,12 +790,12 @@ public class UserMainWorkspace extends BorderPane {
     }
 
     private void updateChatPillStyles() {
-        String activeStyle = "-fx-background-color: #2D313D; -fx-text-fill: #FFFFFF; -fx-font-weight: bold; -fx-font-size: 11.5px; -fx-background-radius: 12px; -fx-padding: 3 10; -fx-cursor: hand;";
-        String inactiveStyle = "-fx-background-color: transparent; -fx-text-fill: -text-muted; -fx-font-size: 11.5px; -fx-background-radius: 12px; -fx-padding: 3 10; -fx-cursor: hand;";
-
-        pillAll.setStyle("all".equals(currentChatFilter) ? activeStyle : inactiveStyle);
-        pillUnread.setStyle("unread".equals(currentChatFilter) ? activeStyle : inactiveStyle);
-        pillGroups.setStyle("groups".equals(currentChatFilter) ? activeStyle : inactiveStyle);
+        pillAll.getStyleClass().remove("pill-filter-btn-active");
+        pillUnread.getStyleClass().remove("pill-filter-btn-active");
+        pillGroups.getStyleClass().remove("pill-filter-btn-active");
+        if ("all".equals(currentChatFilter)) pillAll.getStyleClass().add("pill-filter-btn-active");
+        if ("unread".equals(currentChatFilter)) pillUnread.getStyleClass().add("pill-filter-btn-active");
+        if ("groups".equals(currentChatFilter)) pillGroups.getStyleClass().add("pill-filter-btn-active");
     }
 
     private List<ConversationSummary> buildMergedConversations() {
@@ -674,7 +867,9 @@ public class UserMainWorkspace extends BorderPane {
             conversationListBox.getChildren().add(emptyBox);
         }
 
-        Button btnSearchGlobal = new Button("🌐 Tìm tin nhắn chứa \"" + (query.length() > 18 ? query.substring(0, 15) + "..." : query) + "\"...");
+        Button btnSearchGlobal = new Button("Tìm tin nhắn chứa \"" + (query.length() > 18 ? query.substring(0, 15) + "..." : query) + "\"...");
+        btnSearchGlobal.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_GLOBE, 15, JavaFXTheme.IconTone.ACCENT));
+        btnSearchGlobal.setGraphicTextGap(6);
         btnSearchGlobal.setStyle(
                 "-fx-background-color: rgba(78, 107, 242, 0.12); " +
                 "-fx-border-color: rgba(78, 107, 242, 0.35); " +
@@ -717,18 +912,18 @@ public class UserMainWorkspace extends BorderPane {
         avtBox.setMinSize(42, 42);
         avtBox.setMaxSize(42, 42);
         avtBox.setAlignment(Pos.CENTER);
-        Circle c = new Circle(21, Color.web(conv.avatarColor()));
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(conv.title());
+        Circle c = new Circle(21, Color.web(tone.bgHex()));
         Label lblI = new Label(conv.initials());
-        lblI.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        lblI.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         lblI.setAlignment(Pos.CENTER);
         StackPane.setAlignment(c, Pos.CENTER);
         StackPane.setAlignment(lblI, Pos.CENTER);
         avtBox.getChildren().addAll(c, lblI);
 
         if (!conv.key().group() && conv.online()) {
-            Circle dot = new Circle(4.5, Color.web("#23A55A"));
-            dot.setStroke(Color.web("#1B1D22"));
-            dot.setStrokeWidth(2);
+            Circle dot = new Circle(4.5, Color.web("#2FA86E"));
+            dot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 2;");
             StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
             avtBox.getChildren().add(dot);
         }
@@ -741,8 +936,7 @@ public class UserMainWorkspace extends BorderPane {
         lblT.getStyleClass().add("conversation-item-title");
 
         if (conv.encrypted()) {
-            Label lblLock = new Label("🔒");
-            lblLock.setStyle("-fx-font-size: 11px;");
+            javafx.scene.Node lblLock = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 12, JavaFXTheme.IconTone.MUTED);
             titleRow.getChildren().addAll(lblT, lblLock);
         } else {
             titleRow.getChildren().add(lblT);
@@ -756,8 +950,10 @@ public class UserMainWorkspace extends BorderPane {
 
         VBox rightBox = new VBox(4);
         rightBox.setAlignment(Pos.CENTER_RIGHT);
+        rightBox.setMinWidth(Region.USE_PREF_SIZE);
 
         Label lblTime = new Label(UserUiModel.formatTimeShort(conv.lastTimeIso()));
+        lblTime.setMinWidth(Region.USE_PREF_SIZE);
         lblTime.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
         rightBox.getChildren().add(lblTime);
 
@@ -786,29 +982,32 @@ public class UserMainWorkspace extends BorderPane {
         int onlineCount = (int) cachedFriends.stream().filter(UserDTO::online).count();
 
         friendsCategoryBox.getChildren().addAll(
-                createFriendsCategoryItem("all", "👥 Tất cả bạn bè", allCount),
-                createFriendsCategoryItem("online", "🟢 Đang trực tuyến", onlineCount),
-                createFriendsCategoryItem("pending", "📩 Lời mời kết bạn", cachedPendingCount),
-                createFriendsCategoryItem("add", "➕ Thêm bạn / Tìm kiếm", 0)
+                createFriendsCategoryItem("all", JavaFXTheme.SVG_USERS, "Tất cả bạn bè", allCount),
+                createFriendsCategoryItem("online", JavaFXTheme.SVG_USER, "Đang trực tuyến", onlineCount),
+                createFriendsCategoryItem("pending", JavaFXTheme.SVG_MAIL, "Lời mời kết bạn", cachedPendingCount),
+                createFriendsCategoryItem("add", JavaFXTheme.SVG_USER_PLUS, "Thêm bạn / Tìm kiếm", 0)
         );
     }
 
-    private HBox createFriendsCategoryItem(String catId, String title, int count) {
+    private HBox createFriendsCategoryItem(String catId, String iconSvg, String title, int count) {
         HBox item = new HBox(10);
         item.setAlignment(Pos.CENTER_LEFT);
         item.getStyleClass().add("conversation-item");
-        if (catId.equals(currentFriendsCat)) {
+        boolean active = catId.equals(currentFriendsCat);
+        if (active) {
             item.getStyleClass().add("conversation-item-selected");
         }
 
+        javafx.scene.Node ic = JavaFXTheme.createVectorIcon(
+                iconSvg, 16, active ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.DEFAULT);
         Label lbl = new Label(title);
         lbl.getStyleClass().add("conversation-item-title");
         HBox.setHgrow(lbl, Priority.ALWAYS);
-        item.getChildren().add(lbl);
+        item.getChildren().addAll(ic, lbl);
 
         if (count > 0) {
             Label cnt = new Label(String.valueOf(count));
-            cnt.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-background-color: #262932; -fx-padding: 2 6; -fx-background-radius: 10px;");
+            cnt.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-background-color: -bg-subtle; -fx-padding: 2 7; -fx-background-radius: 10px;");
             item.getChildren().add(cnt);
         }
 
@@ -826,6 +1025,7 @@ public class UserMainWorkspace extends BorderPane {
        CỘT 3: MAIN VIEW (Flexible)
        ========================================================================== */
     private void buildMainView() {
+        mainViewPane.getStyleClass().add("island-panel");
         emptyWelcomeView = new EmptyChatWelcomeView(() -> switchMode(false));
         chatConversationView = new ChatConversationView(
                 primaryStage, api, currentUser,
@@ -834,6 +1034,14 @@ public class UserMainWorkspace extends BorderPane {
                 this::toggleSidebar);
         chatConversationView.setOnTriggerGlobalSearch(this::openGlobalSearchDialog);
         chatConversationView.setOnDirectMessagesChanged(partnerId -> refreshDmSummaryList());
+        chatConversationView.setOnSharedMediaChanged(items -> {
+            if (directUserDrawer != null) {
+                directUserDrawer.setSharedMedia(items);
+            }
+            if (groupManagementDrawer != null) {
+                groupManagementDrawer.setSharedMedia(items);
+            }
+        });
         mainViewPane.setCenter(emptyWelcomeView);
     }
 
@@ -943,10 +1151,12 @@ public class UserMainWorkspace extends BorderPane {
        CỘT 4: RIGHT DRAWER (280px)
        ========================================================================== */
     private void buildRightDrawer() {
-        rightDrawer.setPrefWidth(280);
-        rightDrawer.setMinWidth(280);
-        rightDrawer.setMaxWidth(280);
-        rightDrawer.getStyleClass().add("right-drawer");
+        double savedDrW = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
+        rightDrawer.setPrefWidth(savedDrW);
+        rightDrawer.setMinWidth(savedDrW);
+        rightDrawer.setMaxWidth(savedDrW);
+        rightDrawer.setStyle("-fx-background-color: transparent; -fx-border-width: 0;");
 
         groupManagementDrawer = new GroupManagementDrawer(
                 primaryStage,
@@ -1037,6 +1247,8 @@ public class UserMainWorkspace extends BorderPane {
                     }));
                 }
         );
+        VBox.setVgrow(groupManagementDrawer, Priority.ALWAYS);
+        VBox.setVgrow(directUserDrawer, Priority.ALWAYS);
     }
 
     /* ==========================================================================
@@ -1150,22 +1362,83 @@ public class UserMainWorkspace extends BorderPane {
 
     public void toggleSidebar() {
         isSidebarOpen = !isSidebarOpen;
+        if (chatConversationView != null) {
+            chatConversationView.setSidebarActive(isSidebarOpen);
+        }
+        double targetW = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.sidebarWidth", DEFAULT_SIDEBAR_WIDTH)));
         if (isSidebarOpen) {
-            JavaFXTheme.animateLeftDrawerOpen(subSidebar, 300);
+            JavaFXTheme.animateLeftDrawerOpen(subSidebar, targetW);
         } else {
-            JavaFXTheme.animateLeftDrawerClose(subSidebar, 300, () -> {
+            JavaFXTheme.animateLeftDrawerClose(subSidebar, targetW, () -> {
                 subSidebar.setVisible(false);
                 subSidebar.setManaged(false);
             });
         }
     }
 
+    void previewDirectWorkspace(
+            List<DirectConversationSummaryDTO> dms,
+            List<GroupDTO> groups,
+            List<UserDTO> friends,
+            UserDTO activePartner,
+            List<ChatConversationView.MessageItem> messages,
+            List<ChatConversationView.SharedMediaItem> sharedMedia) {
+        dmMap.clear();
+        if (dms != null) {
+            for (DirectConversationSummaryDTO s : dms) {
+                dmMap.put(s.partner().id(), s);
+            }
+        }
+        groupMap.clear();
+        if (groups != null) {
+            for (GroupDTO g : groups) {
+                groupMap.put(g.id(), g);
+            }
+        }
+        cachedFriends.clear();
+        if (friends != null) {
+            cachedFriends.addAll(friends);
+        }
+        rebuildOnlineTray();
+        buildConversationList();
+        if (activePartner != null) {
+            this.currentKey = ConversationKey.direct(activePartner.id());
+            if (mainViewPane.getCenter() != chatConversationView) {
+                mainViewPane.setCenter(chatConversationView);
+            }
+            String displayName = activePartner.fullName() != null && !activePartner.fullName().isBlank()
+                    ? activePartner.fullName() : "@" + activePartner.username();
+            chatConversationView.setPreviewHeader(
+                    displayName,
+                    activePartner.online() ? "Đang trực tuyến · @" + activePartner.username() : "Ngoại tuyến",
+                    UserUiModel.initials(displayName),
+                    activePartner.online());
+            if (messages != null) {
+                chatConversationView.getMessagesList().setAll(messages);
+            }
+            directUserDrawer.setUser(activePartner);
+            if (sharedMedia != null) {
+                directUserDrawer.setSharedMedia(sharedMedia);
+            }
+            rightDrawer.setVisible(true);
+            rightDrawer.setManaged(true);
+            rightDrawer.getChildren().setAll(directUserDrawer);
+            buildConversationList();
+        }
+    }
+
     private void toggleRightDrawer() {
         isDrawerOpen = !isDrawerOpen;
+        if (chatConversationView != null) {
+            chatConversationView.setDrawerActive(isDrawerOpen);
+        }
+        double targetW = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
         if (isDrawerOpen) {
-            JavaFXTheme.animateDrawerOpen(rightDrawer, 280);
+            JavaFXTheme.animateDrawerOpen(rightDrawer, targetW);
         } else {
-            JavaFXTheme.animateDrawerClose(rightDrawer, 280, null);
+            JavaFXTheme.animateDrawerClose(rightDrawer, targetW, null);
         }
     }
 }

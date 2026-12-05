@@ -51,6 +51,10 @@ public class SpamReportDialog {
     }
 
     public void show() {
+        createDialogStage().showAndWait();
+    }
+
+    Stage createDialogStage() {
         Stage dialog = new Stage();
         dialog.initModality(Modality.APPLICATION_MODAL);
         dialog.initStyle(StageStyle.TRANSPARENT);
@@ -59,22 +63,14 @@ public class SpamReportDialog {
 
         VBox root = new VBox(16);
         root.setPadding(new Insets(24));
-        root.getStyleClass().add("settings-dialog-card");
-        root.setStyle(
-            "-fx-background-color: #1A1C23; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 14px; " +
-            "-fx-background-radius: 14px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.65), 32, 0, 0, 10);"
-        );
+        root.getStyleClass().add("lightbox-card");
 
         // 1. Tiêu đề
         HBox headerRow = new HBox(8);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label lblHeader = new Label("Báo cáo vi phạm người dùng");
-        lblHeader.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.8, "#FA777C"));
+        lblHeader.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 18, JavaFXTheme.IconTone.DANGER));
         lblHeader.setGraphicTextGap(8);
         lblHeader.setStyle("-fx-font-size: 15.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
@@ -82,7 +78,7 @@ public class SpamReportDialog {
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.MUTED));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -105,8 +101,9 @@ public class SpamReportDialog {
         targetBox.setAlignment(Pos.CENTER_LEFT);
         targetBox.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 10px 14px;");
 
-        Circle avt = new Circle(16, Color.web("#FA777C"));
-        javafx.scene.shape.SVGPath avtIcon = JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_SHIELD, 0.75, "#FFFFFF");
+        Circle avt = new Circle(16);
+        avt.setStyle("-fx-fill: -status-danger;");
+        StackPane avtIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 16, JavaFXTheme.IconTone.ON_ACCENT);
         StackPane avtBox = new StackPane(avt, avtIcon);
 
         VBox targetMeta = new VBox(2);
@@ -161,7 +158,7 @@ public class SpamReportDialog {
         JavaFXTheme.applyTactileButton(btnCancel);
 
         Button btnSubmit = new Button("Gửi báo cáo vi phạm");
-        btnSubmit.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.75, "#FFFFFF"));
+        btnSubmit.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 15, JavaFXTheme.IconTone.ON_ACCENT));
         btnSubmit.setGraphicTextGap(6);
         btnSubmit.getStyleClass().add("btn-danger-solid");
         JavaFXTheme.applyTactileButton(btnSubmit);
@@ -197,8 +194,9 @@ public class SpamReportDialog {
         buttonBar.getChildren().addAll(btnCancel, btnSubmit);
 
         root.getChildren().addAll(headerRow, targetBox, reasonsBox, detailBox, buttonBar);
+        root.setPrefWidth(480);
 
-        Scene scene = new Scene(root, 440, 480);
+        Scene scene = new Scene(root, 480, 500);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -209,10 +207,11 @@ public class SpamReportDialog {
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
+        JavaFXTheme.applySavedTheme(scene);
 
         dialog.setScene(scene);
         dialog.setResizable(false);
         dialog.setOnShown(e -> JavaFXTheme.applyModalEntrance(root));
-        dialog.showAndWait();
+        return dialog;
     }
 }

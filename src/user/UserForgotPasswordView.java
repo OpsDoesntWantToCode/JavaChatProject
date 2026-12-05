@@ -34,11 +34,13 @@ public class UserForgotPasswordView {
     }
 
     private void initUI() {
+        root.getStyleClass().add("island-shell");
         root.setPadding(new Insets(16));
         root.setAlignment(Pos.CENTER);
 
         VBox card = new VBox(22);
-        card.getStyleClass().add("auth-card");
+        card.getStyleClass().add("island-panel");
+        card.setPadding(new Insets(28, 32, 28, 32));
         card.setMaxWidth(460);
         card.setMaxHeight(Region.USE_PREF_SIZE);
         card.setAlignment(Pos.CENTER);

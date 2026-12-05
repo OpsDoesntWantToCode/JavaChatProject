@@ -23,8 +23,16 @@ public final class UserUiModel {
     private static final DateTimeFormatter TIME_HM = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE_DM = DateTimeFormatter.ofPattern("dd/MM");
     private static final DateTimeFormatter DATE_DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final String[] AVATAR_PALETTE = {
-            "#4E6BF2", "#10B981", "#EC4899", "#8B5CF6", "#F59E0B", "#06B6D4", "#EF4444", "#6366F1"
+    public record AvatarTone(String bgHex, String fgHex) {
+    }
+
+    private static final AvatarTone[] PASTEL_AVATAR_TONES = {
+            new AvatarTone("#D9EAE1", "#22573D"),
+            new AvatarTone("#F3E1E6", "#7F3349"),
+            new AvatarTone("#E3E7F7", "#344485"),
+            new AvatarTone("#F2E8D8", "#785328"),
+            new AvatarTone("#E6E1F4", "#4B3A82"),
+            new AvatarTone("#DCEEF2", "#235D6B")
     };
 
     private UserUiModel() {
@@ -53,7 +61,7 @@ public final class UserUiModel {
     ) {
         public static ConversationSummary fromDirect(DirectConversationSummaryDTO dm) {
             UserDTO p = dm.partner();
-            String snippet = dm.lastMessage() != null ? dm.lastMessage().content() : "";
+            String snippet = dm.lastMessage() != null ? RichMessageCodec.toPreviewText(dm.lastMessage().content()) : "";
             String timeIso = dm.lastMessage() != null ? dm.lastMessage().createdAtIso() : p.lastSeenAtIso();
             return new ConversationSummary(
                     ConversationKey.direct(p.id()),
@@ -69,10 +77,11 @@ public final class UserUiModel {
         }
 
         public static ConversationSummary fromGroup(GroupDTO g, String snippet, String lastTimeIso, int unreadCount) {
+            String preview = snippet != null ? RichMessageCodec.toPreviewText(snippet) : null;
             return new ConversationSummary(
                     ConversationKey.group(g.id()),
                     g.groupName(),
-                    snippet != null ? snippet : (g.encrypted() ? "Nhóm mã hóa AES-GCM • " + g.memberCount() + " thành viên"
+                    preview != null ? preview : (g.encrypted() ? "Mã hóa AES-GCM · " + g.memberCount() + " thành viên"
                             : g.memberCount() + " thành viên"),
                     lastTimeIso != null ? lastTimeIso : g.createdAtIso(),
                     g.encrypted(),
@@ -88,7 +97,7 @@ public final class UserUiModel {
         }
 
         public String initials() {
-            return key.group() ? "👥" : UserUiModel.initials(title);
+            return UserUiModel.initials(title);
         }
     }
 
@@ -170,12 +179,16 @@ public final class UserUiModel {
         }
     }
 
-    public static String avatarColor(String nameOrUsername) {
+    public static AvatarTone avatarTone(String nameOrUsername) {
         if (nameOrUsername == null || nameOrUsername.isBlank()) {
-            return AVATAR_PALETTE[0];
+            return PASTEL_AVATAR_TONES[0];
         }
-        int idx = Math.floorMod(nameOrUsername.trim().toLowerCase(Locale.ROOT).hashCode(), AVATAR_PALETTE.length);
-        return AVATAR_PALETTE[idx];
+        int idx = Math.floorMod(nameOrUsername.trim().toLowerCase(Locale.ROOT).hashCode(), PASTEL_AVATAR_TONES.length);
+        return PASTEL_AVATAR_TONES[idx];
+    }
+
+    public static String avatarColor(String nameOrUsername) {
+        return avatarTone(nameOrUsername).bgHex();
     }
 
     public static String initials(String fullName) {

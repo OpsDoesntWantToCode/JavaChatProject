@@ -78,8 +78,8 @@ public class UserLoginApp extends Application {
         authShell.setTop(authTitleBar);
         authShell.setCenter(masterRoot);
 
-        // Khởi tạo Scene ban đầu chuẩn Telegram/Discord Desktop (540 x 600)
-        scene = new Scene(authShell, 540, 600);
+        // Khởi tạo Scene ban đầu bố cục Split 2 cột Mây & Chàm (820 x 540)
+        scene = new Scene(authShell, 820, 540);
 
         // Nạp stylesheet CSS chính thức của hệ thống (theme.css)
         java.net.URL cssUrl = getClass().getResource("theme.css");
@@ -88,10 +88,11 @@ public class UserLoginApp extends Application {
         } else {
             System.err.println("WARNING: theme.css not found in classpath!");
         }
+        JavaFXTheme.applySavedTheme(scene);
 
         stage.setScene(scene);
         stage.setMinWidth(520);
-        stage.setMinHeight(560);
+        stage.setMinHeight(500);
         stage.centerOnScreen();
 
         // Gắn tính năng kéo giãn mép cửa sổ Undecorated chuẩn ngành
@@ -110,12 +111,12 @@ public class UserLoginApp extends Application {
             scene.setRoot(authShell);
             primaryStage.setTitle("Java Chat System — User Portal (JavaFX 21)");
             primaryStage.setMinWidth(520);
-            primaryStage.setMinHeight(560);
-            primaryStage.setWidth(540);
-            primaryStage.setHeight(600);
+            primaryStage.setMinHeight(500);
+            primaryStage.setWidth(820);
+            primaryStage.setHeight(540);
             primaryStage.centerOnScreen();
         }
-        switchViewSmooth(loginView.getView(), 540, 600);
+        switchViewSmooth(loginView.getView(), 820, 540);
     }
 
     private void showForgotPasswordView() {
@@ -132,6 +133,7 @@ public class UserLoginApp extends Application {
         mainWorkspace.setOpacity(0.0);
 
         scene.setRoot(mainWorkspace);
+        JavaFXTheme.applySavedTheme(scene);
         primaryStage.setTitle("Java Chat System — Không gian làm việc (@" + user.username() + ")");
         primaryStage.setMinWidth(960);
         primaryStage.setMinHeight(640);

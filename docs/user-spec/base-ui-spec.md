@@ -256,3 +256,23 @@ Mọi hoạt động bổ sung hoặc sửa đổi giao diện phân hệ User B
 4. **Kỷ Luật Ngữ Cảnh Zero-Noise (Context Hygiene):**
    - Mỗi chu trình chỉ nạp đúng 1 file spec liên quan và file code mục tiêu.
    - Khuyến nghị thực hiện `/compact` sau mỗi vòng lặp nguyên tử để giải phóng bộ nhớ context trước khi chuyển sang task mới.
+
+---
+
+## 9. Bản Sắc "Sương Mây & Chàm Dịu" (Soft Light Mist & Twilight Islands) — Cập nhật 2026-12-04
+
+- **Chủ đề mặc định — Sương Mây (Light Mist, chống chói tuyệt đối):**
+  - Không dùng nền `#FFFFFF` thuần trên bất kỳ bề mặt nào: `-bg-outer: #DDE3EC`, `-bg-nav-rail: #E9EEF5`, `-bg-sidebar: #EFF2F7`, `-bg-canvas / -bg-card: #F4F6F9`, `-bg-elevated: #F9FAFC`, `-bg-input: #E6EBF3`, `-border-subtle: #CFD7E3`.
+  - Độ tương phản chữ WCAG AAA: `-text-primary: #1A202C`, `-text-secondary: #434C5E`, `-text-muted: #5C667A`, màu nhấn Chàm dịu `-accent-primary: #3B5BDB` (`-accent-soft: rgba(59, 91, 219, 0.14)`).
+- **Chế độ Tối dịu — Chạng Vạng (`.theme-dark`):** Nền ngoài `#14171D`, đảo nổi `#1B1F27`, elevated `#222733`, nhấn `#6B84EC`, chuyển đổi 1 chạm trên `NavRail` hoặc `UserSettingsDialog` và lưu vào `Preferences`.
+- **Biểu tượng Vector SVG 1:1 & Thumbnail (`JavaFXTheme`):**
+  - Dùng `JavaFXTheme.createVectorIcon(pathData, boxPx, IconTone)` gói trong khung vuông `boxPx × boxPx` (`IconTone`: `DEFAULT`, `MUTED`, `ACCENT`, `ON_ACCENT`, `WARNING`, `DANGER`, `SUCCESS`), cấm ép giãn dọc (`setPreserveRatio(false)`) và cấm dùng emoji làm icon điều hướng UI chrome.
+  - Ảnh thumbnail đính kèm dùng `createSquareThumbnail(img, size, radius)` cắt vuông tâm (`Viewport2D`) giữ nguyên tỷ lệ khung hình.
+- **Trình soạn thảo WYSIWYG (`RichTextComposer` & `RichComposerDocument`):**
+  - Soạn thảo trực tiếp trên nền JavaFX `TextFlow` có thanh định dạng `B` (`Ctrl+B`), `I` (`Ctrl+I`), `</>` (`Ctrl+E`), đồng bộ hai chiều với chuỗi Markdown của `RichMessageCodec` (`**đậm**`, `*nghiêng*`, `` `code` ``).
+  - Độ dài dòng đọc trong khung chat được khóa (`<= 460px` cho text thường, `<= 500px` cho AI).
+- **Kéo giãn độ rộng cột (`ColumnResizeHandle`):**
+  - Cho phép kéo giãn mượt độ rộng Cột 2 (`SubSidebar`: `220px – 420px`, mặc định `288px`) và Cột 4 (`RightDrawer`: `240px – 400px`, mặc định `280px`), nhấp đúp để đặt lại mặc định, lưu vào `Preferences`, phím tắt `Ctrl+\` ẩn/hiện cột danh sách.
+- **Nhất quán điều hướng & Cỡ chữ chuẩn nguyên:**
+  - `FriendsManagementView` ẩn thanh tab ngang trùng lặp khi nhúng trong `UserMainWorkspace` (chỉ điều hướng từ danh mục cột trái); màn hình Đăng nhập báo lỗi bằng `.inline-error-banner`; `EmptyChatWelcomeView` dùng minh họa bong bóng mềm tối giản; `UserSettingsDialog` dùng 3 tab đều nhau căn giữa và cỡ chữ bước nguyên `12px – 16px` (mặc định `14px`).
+- **Tin nhắn giàu nội dung (`RichMessageCodec`):** Đóng gói Reply + Ảnh nén JPEG (`<= 38 KB` Base64, tổng payload `<= 44 KB` UTF-8) tương thích ngược 100% với cột `content` 64 KB và nhóm mã hóa AES-GCM; hỗ trợ `EmojiPickerPopover`, `ImageLightboxDialog` và **Jumbo Emoji** (1–3 emoji).

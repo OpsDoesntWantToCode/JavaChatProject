@@ -1,13 +1,37 @@
 package user;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import javafx.scene.control.TextArea;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.TransferMode;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+import javafx.stage.FileChooser;
+import user.RichMessageCodec.ImagePayload;
+import user.RichMessageCodec.ReplyRef;
+import user.RichMessageCodec.RichMessage;
+import user.RichTextFormatter.SpanType;
+import user.RichTextFormatter.TextSpan;
 import shared.dto.DirectMessageDTO;
 import shared.dto.FriendStatusPushDTO;
 import shared.dto.GroupDTO;
@@ -129,11 +153,19 @@ public class ChatConversationView extends BorderPane {
         public String getSeenTime() { return seenTime; }
     }
 
+    public record SharedMediaItem(
+            String messageId,
+            String senderName,
+            String timestamp,
+            ImagePayload image
+    ) {}
+
     public static class MessageItem {
         private final String id;
         private final String senderName;
         private final String timestamp;
         private final String content;
+        private final RichMessage rich;
         private final boolean outgoing;
         private final boolean ai;
 
@@ -156,6 +188,7 @@ public class ChatConversationView extends BorderPane {
             this.senderName = senderName;
             this.timestamp = timestamp;
             this.content = content;
+            this.rich = RichMessageCodec.decode(content);
             this.outgoing = outgoing;
             this.ai = ai;
             this.deliveryStatus.set(status);
@@ -165,6 +198,7 @@ public class ChatConversationView extends BorderPane {
         public String getSenderName() { return senderName; }
         public String getTimestamp() { return timestamp; }
         public String getContent() { return content; }
+        public RichMessage getRich() { return rich; }
         public boolean isOutgoing() { return outgoing; }
         public boolean isAi() { return ai; }
 
@@ -194,6 +228,14 @@ public class ChatConversationView extends BorderPane {
     private Runnable onToggleSidebar;
     private Consumer<String> onTriggerGlobalSearch;
     private Consumer<Long> onDirectMessagesChanged;
+    private Consumer<List<SharedMediaItem>> onSharedMediaChanged;
+
+    private final Map<String, Image> imageCache = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Image> eldest) {
+            return size() > 64;
+        }
+    };
 
     private ConversationKey currentKey;
     private UserDTO currentPartner;
@@ -206,23 +248,27 @@ public class ChatConversationView extends BorderPane {
     private final HBox chatHeader = new HBox(12);
     private final StackPane headerAvatarStack = new StackPane();
     private final Circle headerAvatarCircle = new Circle(19);
-    private final Label lblHeaderAvatarText = new Label("👥");
+    private final Label lblHeaderAvatarText = new Label("");
     private final Circle headerStatusDot = new Circle(4.5);
     private final Label lblChatTitle = new Label();
     private final Label lblChatSubtitle = new Label();
+    private final Button btnToggleSidebar = new Button();
     private final Button btnToggleMulti = new Button();
+    private final Button btnSearch = new Button();
     private final Button btnReportSpam = new Button();
+    private final Button btnToggleDrawer = new Button();
     private final Button btnLoadOlder = new Button("Tải tin nhắn cũ hơn");
 
     // 2. Thanh Tìm kiếm Nội bộ (Task U9)
     private final HBox searchBar = new HBox(8);
     private final TextField txtSearchBox = new TextField();
     private final Label lblSearchCount = new Label("0/0");
-    private final Button btnPrevMatch = new Button("▲");
-    private final Button btnNextMatch = new Button("▼");
-    private final Button btnCloseSearch = new Button("✕");
+    private final Button btnPrevMatch = new Button();
+    private final Button btnNextMatch = new Button();
+    private final Button btnCloseSearch = new Button();
     private final List<Integer> searchMatchIndices = new ArrayList<>();
     private int currentSearchPointer = -1;
+    private String activeSearchKeyword = "";
 
     // 3. Banner Mã hóa Đầu cuối E2EE (Dạng Pill tinh tế, không bao viền gắt toàn màn hình)
     private final HBox e2eeBannerContainer = new HBox();
@@ -236,21 +282,38 @@ public class ChatConversationView extends BorderPane {
     private final BooleanProperty multiSelectMode = new SimpleBooleanProperty(false);
     private final HBox floatingActionBar = new HBox(12);
     private final Label lblSelectedCount = new Label("Đã chọn: 0");
-    private final Button btnDeleteSelected = new Button("🗑 Xóa (0)");
-    private final Button btnCancelMulti = new Button("✕ Hủy");
+    private final Button btnDeleteSelected = new Button("Xóa (0)");
+    private final Button btnCancelMulti = new Button("Hủy");
 
-    // 6. Thanh Soạn thảo & Trợ lý AI (Task U11 — Integrated Capsule Bar)
-    private final VBox bottomBar = new VBox(6);
+    // 6. Thanh Soạn thảo WYSIWYG, Đính kèm Ảnh, Emoji, Reply & Trợ lý AI
+    private final VBox bottomBar = new VBox(8);
+    private final HBox replyComposeBar = new HBox(8);
+    private final Label lblReplyAuthor = new Label();
+    private final Label lblReplyPreview = new Label();
+    private ReplyRef pendingReply = null;
+
+    private final HBox imagePreviewBar = new HBox(10);
+    private final ImageView imgPendingThumb = new ImageView();
+    private final Label lblPendingImgName = new Label();
+    private final Label lblPendingImgMeta = new Label();
+    private ImagePayload pendingImage = null;
+
     private final VBox aiAssistantBox = new VBox(6);
     private final HBox smartRepliesBar = new HBox(8);
     private final HBox aiResultRow = new HBox(8);
     private final Label lblAiResult = new Label();
     private final Button btnApplyAi = new Button("Áp dụng vào ô chat");
     private String lastAiSuggestion = "";
-    private final HBox inputCapsule = new HBox(6);
-    private final Button btnAiToggle = new Button("✨");
-    private final TextField txtMessageInput = new TextField();
-    private final Button btnSend = new Button("➤");
+    private final VBox composerDock = new VBox(6);
+    private final RichTextComposer txtMessageInput = new RichTextComposer();
+    private final Button btnBold = new Button();
+    private final Button btnItalic = new Button();
+    private final Button btnCode = new Button();
+    private final Button btnAttachImage = new Button("Ảnh");
+    private final Button btnEmoji = new Button("Emoji");
+    private final Button btnAiToggle = new Button("Gợi ý AI");
+    private final Button btnSend = new Button("Gửi");
+    private EmojiPickerPopover emojiPicker;
     private boolean isAiChipsManuallyOpened = false;
 
     // =========================================================================
@@ -289,8 +352,31 @@ public class ChatConversationView extends BorderPane {
         }
     }
 
+    public void refreshTheme() {
+        txtMessageInput.refreshTheme();
+        messageListView.refresh();
+    }
+
+    public void setSidebarActive(boolean active) {
+        btnToggleSidebar.getStyleClass().remove("btn-icon-active");
+        if (active) {
+            btnToggleSidebar.getStyleClass().add("btn-icon-active");
+        }
+    }
+
+    public void setDrawerActive(boolean active) {
+        btnToggleDrawer.getStyleClass().remove("btn-icon-active");
+        if (active) {
+            btnToggleDrawer.getStyleClass().add("btn-icon-active");
+        }
+    }
+
     public void setOnDirectMessagesChanged(Consumer<Long> onDirectMessagesChanged) {
         this.onDirectMessagesChanged = onDirectMessagesChanged;
+    }
+
+    public void setOnSharedMediaChanged(Consumer<List<SharedMediaItem>> onSharedMediaChanged) {
+        this.onSharedMediaChanged = onSharedMediaChanged;
     }
 
     // =========================================================================
@@ -306,10 +392,10 @@ public class ChatConversationView extends BorderPane {
         headerAvatarStack.setMinSize(40, 40);
         headerAvatarStack.setMaxSize(40, 40);
         headerAvatarStack.setAlignment(Pos.CENTER);
-        headerAvatarCircle.setFill(Color.web("#262932"));
-        lblHeaderAvatarText.setStyle("-fx-font-size: 14px; -fx-text-fill: -text-normal;");
+        headerAvatarCircle.setFill(Color.web("#E3E7F7"));
+        lblHeaderAvatarText.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #344485;");
         lblHeaderAvatarText.setAlignment(Pos.CENTER);
-        headerStatusDot.setFill(Color.web("#23A55A"));
+        headerStatusDot.setFill(Color.web("#2FA86E"));
         StackPane.setAlignment(headerAvatarCircle, Pos.CENTER);
         StackPane.setAlignment(lblHeaderAvatarText, Pos.CENTER);
         StackPane.setAlignment(headerStatusDot, Pos.BOTTOM_RIGHT);
@@ -322,42 +408,44 @@ public class ChatConversationView extends BorderPane {
         titleBox.getChildren().addAll(lblChatTitle, lblChatSubtitle);
         HBox.setHgrow(titleBox, Priority.ALWAYS);
 
-        // Các nút hành động trên Header (sử dụng SVG Vector chống lỗi font/tofu)
-        btnToggleMulti.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CHECKLIST, 0.75));
+        // Các nút hành động trên Header (SVG Vector 1:1 sắc nét, đồng bộ trạng thái active)
+        btnToggleMulti.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHECKLIST, 18, JavaFXTheme.IconTone.DEFAULT));
         btnToggleMulti.getStyleClass().add("btn-icon-subtle");
         btnToggleMulti.setPrefSize(34, 34);
         btnToggleMulti.setMinSize(34, 34);
         btnToggleMulti.setMaxSize(34, 34);
-        Tooltip.install(btnToggleMulti, new Tooltip("Chọn nhiều tin nhắn để xóa (Mục 11.e)"));
+        btnToggleMulti.setAccessibleText("Chọn nhiều tin nhắn");
+        Tooltip.install(btnToggleMulti, new Tooltip("Chọn nhiều tin nhắn để xóa"));
         btnToggleMulti.setOnAction(e -> setMultiSelectMode(!isMultiSelectMode()));
         JavaFXTheme.applyIconButton(btnToggleMulti);
 
-        Button btnSearch = new Button();
-        btnSearch.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_SEARCH, 0.75));
+        btnSearch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 18, JavaFXTheme.IconTone.DEFAULT));
         btnSearch.getStyleClass().add("btn-icon-subtle");
         btnSearch.setPrefSize(34, 34);
         btnSearch.setMinSize(34, 34);
         btnSearch.setMaxSize(34, 34);
-        Tooltip.install(btnSearch, new Tooltip("Tìm kiếm trong cuộc trò chuyện (Mục 11.f)"));
+        btnSearch.setAccessibleText("Tìm kiếm trong cuộc trò chuyện");
+        Tooltip.install(btnSearch, new Tooltip("Tìm kiếm trong cuộc trò chuyện"));
         btnSearch.setOnAction(e -> toggleSearchBar());
         JavaFXTheme.applyIconButton(btnSearch);
 
-        btnReportSpam.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.75));
+        btnReportSpam.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 18, JavaFXTheme.IconTone.WARNING));
         btnReportSpam.getStyleClass().add("btn-icon-subtle");
         btnReportSpam.setPrefSize(34, 34);
         btnReportSpam.setMinSize(34, 34);
         btnReportSpam.setMaxSize(34, 34);
-        Tooltip.install(btnReportSpam, new Tooltip("Báo cáo vi phạm / Spam (Mục 10)"));
+        btnReportSpam.setAccessibleText("Báo cáo vi phạm");
+        Tooltip.install(btnReportSpam, new Tooltip("Báo cáo vi phạm / Spam"));
         btnReportSpam.setOnAction(e -> handleReportSpam());
         JavaFXTheme.applyIconButton(btnReportSpam);
 
-        Button btnToggleDrawer = new Button();
-        btnToggleDrawer.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_INFO, 0.75));
-        btnToggleDrawer.getStyleClass().add("btn-icon-subtle");
+        btnToggleDrawer.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_INFO, 18, JavaFXTheme.IconTone.DEFAULT));
+        btnToggleDrawer.getStyleClass().addAll("btn-icon-subtle", "btn-icon-active");
         btnToggleDrawer.setPrefSize(34, 34);
         btnToggleDrawer.setMinSize(34, 34);
         btnToggleDrawer.setMaxSize(34, 34);
-        Tooltip.install(btnToggleDrawer, new Tooltip("Thông tin chi tiết hội thoại (Cột 4)"));
+        btnToggleDrawer.setAccessibleText("Thông tin chi tiết hội thoại");
+        Tooltip.install(btnToggleDrawer, new Tooltip("Thông tin chi tiết hội thoại"));
         btnToggleDrawer.setOnAction(e -> {
             if (onToggleDrawer != null) {
                 onToggleDrawer.run();
@@ -365,17 +453,17 @@ public class ChatConversationView extends BorderPane {
         });
         JavaFXTheme.applyIconButton(btnToggleDrawer);
 
-        HBox headerActions = new HBox(6, btnToggleMulti, btnSearch, btnReportSpam, btnToggleDrawer);
+        HBox headerActions = new HBox(8, btnToggleMulti, btnSearch, btnReportSpam, btnToggleDrawer);
         headerActions.setAlignment(Pos.CENTER_RIGHT);
 
         // Nút thu gọn / mở rộng danh sách đoạn chat (Sidebar Toggle)
-        Button btnToggleSidebar = new Button();
-        btnToggleSidebar.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_SIDEBAR_TOGGLE, 0.75));
-        btnToggleSidebar.getStyleClass().add("btn-icon-subtle");
+        btnToggleSidebar.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SIDEBAR_TOGGLE, 18, JavaFXTheme.IconTone.DEFAULT));
+        btnToggleSidebar.getStyleClass().addAll("btn-icon-subtle", "btn-icon-active");
         btnToggleSidebar.setPrefSize(34, 34);
         btnToggleSidebar.setMinSize(34, 34);
         btnToggleSidebar.setMaxSize(34, 34);
-        Tooltip.install(btnToggleSidebar, new Tooltip("Ẩn / Hiện danh sách đoạn chat (Ctrl+B)"));
+        btnToggleSidebar.setAccessibleText("Ẩn hoặc hiện danh sách đoạn chat");
+        Tooltip.install(btnToggleSidebar, new Tooltip("Ẩn / Hiện danh sách đoạn chat (Ctrl+\\)"));
         btnToggleSidebar.setOnAction(e -> {
             if (onToggleSidebar != null) {
                 onToggleSidebar.run();
@@ -391,23 +479,23 @@ public class ChatConversationView extends BorderPane {
     // =========================================================================
     private void buildSearchBar() {
         searchBar.setAlignment(Pos.CENTER_LEFT);
-        searchBar.setPadding(new Insets(8, 20, 8, 20));
-        searchBar.setStyle("-fx-background-color: #181A1F; -fx-border-color: transparent transparent #2A2D35 transparent; -fx-border-width: 0 0 1px 0;");
+        searchBar.setPadding(new Insets(8, 16, 8, 16));
+        searchBar.setStyle("-fx-background-color: -bg-subtle; -fx-border-color: transparent transparent -border-subtle transparent; -fx-border-width: 0 0 1px 0;");
         searchBar.setVisible(false);
         searchBar.setManaged(false);
 
-        Label lblIcon = new Label("🔍");
-        lblIcon.setStyle("-fx-font-size: 13px; -fx-text-fill: -text-muted;");
+        javafx.scene.Node lblIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 16, JavaFXTheme.IconTone.DEFAULT);
 
         txtSearchBox.setPromptText("Tìm tin nhắn trong cuộc trò chuyện này...");
         txtSearchBox.setStyle(
             "-fx-background-color: -bg-input; " +
             "-fx-border-color: -border-subtle; " +
-            "-fx-border-radius: 6px; " +
-            "-fx-background-radius: 6px; " +
+            "-fx-border-radius: 8px; " +
+            "-fx-background-radius: 8px; " +
             "-fx-text-fill: -text-normal; " +
             "-fx-font-size: 13px; " +
-            "-fx-padding: 4px 8px;"
+            "-fx-pref-height: 32px; " +
+            "-fx-padding: 4px 10px;"
         );
         HBox.setHgrow(txtSearchBox, Priority.ALWAYS);
 
@@ -421,14 +509,17 @@ public class ChatConversationView extends BorderPane {
 
         lblSearchCount.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-padding: 0 4px;");
 
+        btnPrevMatch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_UP, 16, JavaFXTheme.IconTone.DEFAULT));
         btnPrevMatch.getStyleClass().add("btn-icon-subtle");
         Tooltip.install(btnPrevMatch, new Tooltip("Kết quả trước đó (Shift+Enter)"));
         btnPrevMatch.setOnAction(e -> navigatePrevMatch());
 
+        btnNextMatch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_DOWN, 16, JavaFXTheme.IconTone.DEFAULT));
         btnNextMatch.getStyleClass().add("btn-icon-subtle");
         Tooltip.install(btnNextMatch, new Tooltip("Kết quả tiếp theo (Enter)"));
         btnNextMatch.setOnAction(e -> navigateNextMatch());
 
+        btnCloseSearch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 15, JavaFXTheme.IconTone.DEFAULT));
         btnCloseSearch.getStyleClass().add("btn-icon-subtle");
         Tooltip.install(btnCloseSearch, new Tooltip("Đóng tìm kiếm (Esc)"));
         btnCloseSearch.setOnAction(e -> closeSearchBar());
@@ -448,6 +539,7 @@ public class ChatConversationView extends BorderPane {
     public void openSearchBar() {
         searchBar.setVisible(true);
         searchBar.setManaged(true);
+        btnSearch.getStyleClass().add("btn-icon-active");
         txtSearchBox.requestFocus();
         txtSearchBox.selectAll();
         performSearch(txtSearchBox.getText());
@@ -456,9 +548,12 @@ public class ChatConversationView extends BorderPane {
     public void closeSearchBar() {
         searchBar.setVisible(false);
         searchBar.setManaged(false);
+        btnSearch.getStyleClass().remove("btn-icon-active");
         searchMatchIndices.clear();
         currentSearchPointer = -1;
+        activeSearchKeyword = "";
         lblSearchCount.setText("0/0");
+        messageListView.refresh();
     }
 
     private void performSearch(String keyword) {
@@ -466,19 +561,24 @@ public class ChatConversationView extends BorderPane {
         currentSearchPointer = -1;
 
         if (keyword == null || keyword.trim().isEmpty()) {
+            activeSearchKeyword = "";
             lblSearchCount.setText("0/0");
+            messageListView.refresh();
             return;
         }
 
         String query = keyword.trim().toLowerCase();
+        activeSearchKeyword = query;
         for (int i = 0; i < messagesList.size(); i++) {
             MessageItem item = messagesList.get(i);
-            if (item.getContent().toLowerCase().contains(query) ||
+            String searchable = RichMessageCodec.toSearchableText(item.getContent()).toLowerCase();
+            if (searchable.contains(query) ||
                 item.getSenderName().toLowerCase().contains(query)) {
                 searchMatchIndices.add(i);
             }
         }
 
+        messageListView.refresh();
         if (!searchMatchIndices.isEmpty()) {
             currentSearchPointer = 0;
             updateMatchDisplayAndNavigate();
@@ -532,20 +632,12 @@ public class ChatConversationView extends BorderPane {
         e2eeBannerContainer.setStyle("-fx-background-color: transparent;");
 
         e2eePill.setAlignment(Pos.CENTER);
-        e2eePill.setPadding(new Insets(3, 14, 3, 14));
-        e2eePill.setStyle(
-            "-fx-background-color: #1A1C23; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 12px; " +
-            "-fx-background-radius: 12px; " +
-            "-fx-border-width: 1px;"
-        );
+        e2eePill.getStyleClass().add("e2ee-pill");
 
-        Label lblLockIcon = new Label("🔒");
-        lblLockIcon.setStyle("-fx-font-size: 11px;");
+        javafx.scene.Node lblLockIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 13, JavaFXTheme.IconTone.MUTED);
 
         Label lblBanner = new Label("Tin nhắn nhóm được mã hóa AES-GCM 256-bit phía máy chủ");
-        lblBanner.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #8E929B;");
+        lblBanner.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
         e2eePill.getChildren().addAll(lblLockIcon, lblBanner);
         e2eeBannerContainer.getChildren().setAll(e2eePill);
 
@@ -555,29 +647,20 @@ public class ChatConversationView extends BorderPane {
         loadOlderContainer.setMaxWidth(Double.MAX_VALUE);
         loadOlderContainer.setPadding(new Insets(4, 0, 4, 0));
 
-        btnLoadOlder.setStyle(
-            "-fx-background-color: #1A1C23; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 10px; " +
-            "-fx-background-radius: 10px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-padding: 3px 14px; " +
-            "-fx-font-size: 11px; " +
-            "-fx-text-fill: #A0C0FF; " +
-            "-fx-cursor: hand;"
-        );
+        btnLoadOlder.getStyleClass().add("btn-secondary");
+        btnLoadOlder.setStyle("-fx-font-size: 11.5px; -fx-padding: 4px 14px; -fx-background-radius: 12px; -fx-border-radius: 12px;");
         btnLoadOlder.setVisible(false);
         btnLoadOlder.setManaged(false);
         btnLoadOlder.setOnAction(e -> loadOlderMessages());
         loadOlderContainer.getChildren().add(btnLoadOlder);
 
-        // Cấu hình VirtualFlow ListView: Tràn viền tự nhiên, không đóng hộp
-        messageListView.getStyleClass().add("transparent-scroll");
+        // Cấu hình VirtualFlow ListView: Tràn viền tự nhiên, không thanh cuộn ngang, chừa khoảng thở phải 16px
+        messageListView.getStyleClass().addAll("transparent-scroll", "message-list-view");
         messageListView.setStyle(
             "-fx-background-color: transparent; " +
             "-fx-control-inner-background: transparent; " +
             "-fx-background-insets: 0; " +
-            "-fx-padding: 4px 16px 8px 16px;"
+            "-fx-padding: 8px 16px 8px 16px;"
         );
         messageListView.setCellFactory(lv -> new MessageListCell());
         VBox.setVgrow(messageListView, Priority.ALWAYS);
@@ -610,14 +693,7 @@ public class ChatConversationView extends BorderPane {
         floatingActionBar.setAlignment(Pos.CENTER);
         floatingActionBar.setSpacing(10);
         floatingActionBar.setPadding(new Insets(4, 14, 4, 14));
-        floatingActionBar.setStyle(
-            "-fx-background-color: #1E2128; " +
-            "-fx-border-color: #363A45; " +
-            "-fx-border-radius: 18px; " +
-            "-fx-background-radius: 18px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.45), 12, 0, 0, 4);"
-        );
+        floatingActionBar.getStyleClass().add("floating-action-bar");
 
         // Khóa chiều cao chuẩn 36px gọn gàng, tự động tính bề ngang tránh tràn/cắt chữ
         floatingActionBar.setMinHeight(36);
@@ -633,23 +709,18 @@ public class ChatConversationView extends BorderPane {
         lblSelectedCount.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         lblSelectedCount.setMinWidth(Region.USE_COMPUTED_SIZE);
 
-        btnDeleteSelected.setText("🗑 Xóa (0)");
+        btnDeleteSelected.setText("Xóa (0)");
+        btnDeleteSelected.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_TRASH, 14, JavaFXTheme.IconTone.DANGER));
+        btnDeleteSelected.setGraphicTextGap(5);
         btnDeleteSelected.setMinWidth(Region.USE_COMPUTED_SIZE);
         btnDeleteSelected.setOnAction(e -> handleDeleteSelectedMessages());
         JavaFXTheme.applyTactileButton(btnDeleteSelected);
 
-        btnCancelMulti.setText("✕ Hủy");
-        btnCancelMulti.setStyle(
-            "-fx-background-color: #262933; " +
-            "-fx-border-color: #363A45; " +
-            "-fx-border-radius: 12px; " +
-            "-fx-background-radius: 12px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-text-fill: #D0D2DC; " +
-            "-fx-font-size: 11.5px; " +
-            "-fx-padding: 3 10; " +
-            "-fx-cursor: hand;"
-        );
+        btnCancelMulti.setText("Hủy");
+        btnCancelMulti.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
+        btnCancelMulti.setGraphicTextGap(4);
+        btnCancelMulti.getStyleClass().add("btn-secondary");
+        btnCancelMulti.setStyle("-fx-font-size: 11.5px; -fx-padding: 4 12; -fx-background-radius: 12px; -fx-border-radius: 12px;");
         btnCancelMulti.setMinWidth(Region.USE_COMPUTED_SIZE);
         btnCancelMulti.setOnAction(e -> setMultiSelectMode(false));
         JavaFXTheme.applyTactileButton(btnCancelMulti);
@@ -659,7 +730,9 @@ public class ChatConversationView extends BorderPane {
         multiSelectMode.addListener((obs, oldVal, isMulti) -> {
             floatingActionBar.setVisible(isMulti);
             floatingActionBar.setManaged(isMulti);
+            btnToggleMulti.getStyleClass().remove("btn-icon-active");
             if (isMulti) {
+                btnToggleMulti.getStyleClass().add("btn-icon-active");
                 updateSelectedMessagesCount();
                 floatingActionBar.setOpacity(0);
                 floatingActionBar.setTranslateY(10);
@@ -701,28 +774,28 @@ public class ChatConversationView extends BorderPane {
     private void updateSelectedMessagesCount() {
         long count = messagesList.stream().filter(MessageItem::isSelected).count();
         lblSelectedCount.setText("Đã chọn: " + count);
-        btnDeleteSelected.setText("🗑 Xóa (" + count + ")");
+        btnDeleteSelected.setText("Xóa (" + count + ")");
         btnDeleteSelected.setDisable(count == 0);
         if (count == 0) {
             btnDeleteSelected.setStyle(
-                "-fx-background-color: #24262E; " +
-                "-fx-border-color: #363A45; " +
+                "-fx-background-color: -bg-subtle; " +
+                "-fx-border-color: -border-subtle; " +
                 "-fx-border-radius: 14px; " +
                 "-fx-background-radius: 14px; " +
                 "-fx-border-width: 1px; " +
-                "-fx-text-fill: #6E7280; " +
+                "-fx-text-fill: -text-muted; " +
                 "-fx-font-size: 12px; " +
                 "-fx-padding: 4 12; " +
                 "-fx-cursor: default;"
             );
         } else {
             btnDeleteSelected.setStyle(
-                "-fx-background-color: #2D1A1E; " +
-                "-fx-border-color: #FA777C; " +
+                "-fx-background-color: -bg-subtle; " +
+                "-fx-border-color: -status-danger; " +
                 "-fx-border-radius: 14px; " +
                 "-fx-background-radius: 14px; " +
                 "-fx-border-width: 1px; " +
-                "-fx-text-fill: #FA777C; " +
+                "-fx-text-fill: -status-danger; " +
                 "-fx-font-size: 12px; " +
                 "-fx-font-weight: bold; " +
                 "-fx-padding: 4 12; " +
@@ -775,7 +848,7 @@ public class ChatConversationView extends BorderPane {
     // 5. THANH SOẠN THẢO & TRỢ LÝ AI (Integrated Capsule Bar chuẩn Telegram/Zalo)
     // =========================================================================
     private void buildBottomInputBar() {
-        bottomBar.setPadding(new Insets(4, 20, 14, 20));
+        bottomBar.setPadding(new Insets(8, 16, 14, 16));
         bottomBar.getStyleClass().add("chat-bottom-bar");
 
         // Thanh Trợ lý AI tích hợp (LLM_SUGGEST): Chọn phong cách -> Gợi ý -> Áp dụng vào ô chat
@@ -790,15 +863,10 @@ public class ChatConversationView extends BorderPane {
         );
 
         aiResultRow.setAlignment(Pos.CENTER_LEFT);
-        aiResultRow.setPadding(new Insets(4, 10, 4, 10));
-        aiResultRow.setStyle(
-            "-fx-background-color: #1A1C26; " +
-            "-fx-border-color: #3B2E66; " +
-            "-fx-border-radius: 10px; " +
-            "-fx-background-radius: 10px;"
-        );
+        aiResultRow.setPadding(new Insets(6, 12, 6, 12));
+        aiResultRow.getStyleClass().add("drawer-section-box");
         lblAiResult.setWrapText(true);
-        lblAiResult.setStyle("-fx-font-size: 12px; -fx-text-fill: #E2E4EC;");
+        lblAiResult.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-normal;");
         HBox.setHgrow(lblAiResult, Priority.ALWAYS);
 
         btnApplyAi.getStyleClass().add("btn-primary");
@@ -811,7 +879,8 @@ public class ChatConversationView extends BorderPane {
         btnApplyAi.setVisible(false);
         btnApplyAi.setManaged(false);
 
-        Button btnCloseAi = new Button("✕");
+        Button btnCloseAi = new Button();
+        btnCloseAi.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.DEFAULT));
         btnCloseAi.getStyleClass().add("btn-icon-subtle");
         btnCloseAi.setOnAction(e -> {
             isAiChipsManuallyOpened = false;
@@ -827,121 +896,321 @@ public class ChatConversationView extends BorderPane {
         aiAssistantBox.setVisible(false);
         aiAssistantBox.setManaged(false);
 
-        // Khung Capsule nhập tin nhắn (Chuẩn Telegram / Discord, tích hợp Trợ lý AI Mục 11.h)
-        inputCapsule.setAlignment(Pos.CENTER_LEFT);
-        inputCapsule.setSpacing(8);
-        inputCapsule.setPadding(new Insets(4, 8, 4, 12));
-        inputCapsule.setStyle(
-            "-fx-background-color: -bg-input; " +
-            "-fx-border-color: -border-subtle; " +
-            "-fx-border-radius: 20px; " +
-            "-fx-background-radius: 20px; " +
-            "-fx-border-width: 1px;"
-        );
+        // Khung soạn thảo WYSIWYG thuần JavaFX (Bold/Italic/Code) + Ảnh + Emoji + AI + Gửi
+        buildReplyComposeBar();
+        buildImagePreviewBar();
 
-        // Nút Trợ lý AI (✨): Kích hoạt Smart Reply Chips (Mục 11.h)
-        btnAiToggle.setText("✨");
-        btnAiToggle.setStyle("-fx-background-color: transparent; -fx-text-fill: #A78BFA; -fx-font-size: 15px; -fx-cursor: hand; -fx-padding: 0 2 0 2;");
-        Tooltip.install(btnAiToggle, new Tooltip("Trợ lý AI — Gợi ý tin nhắn (Mục 11.h)"));
-        btnAiToggle.setOnAction(e -> toggleAiSmartReplies());
-        JavaFXTheme.applyIconButton(btnAiToggle);
+        txtMessageInput.setPromptText("Nhắn tin...");
+        txtMessageInput.setOnSubmit(this::handleSendMessage);
+        txtMessageInput.setOnPasteInterceptor(this::tryPasteImageFromClipboard);
+        txtMessageInput.setOnStyleStateChanged(this::syncWysiwygToolbarButtons);
+        txtMessageInput.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ESCAPE && pendingReply != null) {
+                clearPendingReply();
+                e.consume();
+            }
+        });
 
-        // Ô soạn thảo mở rộng trong suốt
-        txtMessageInput.setPromptText("Nhập tin nhắn vào hội thoại... (Gõ /ai để kích hoạt Trợ lý AI)");
-        txtMessageInput.setStyle(
-            "-fx-background-color: transparent; " +
-            "-fx-border-color: transparent; " +
-            "-fx-text-fill: -text-normal; " +
-            "-fx-prompt-text-fill: -text-muted; " +
-            "-fx-font-size: 13px; " +
-            "-fx-padding: 6px 4px;"
-        );
-        HBox.setHgrow(txtMessageInput, Priority.ALWAYS);
-        txtMessageInput.setOnAction(e -> handleSendMessage());
-
-        // Nút Gửi (➤): Nằm gọn bên phải trong thanh Capsule, chỉ sáng xanh khi có nội dung
-        btnSend.setPrefSize(32, 32);
-        btnSend.setMinSize(32, 32);
-        btnSend.setMaxSize(32, 32);
-        btnSend.setOnAction(e -> handleSendMessage());
-        updateSendButtonState("");
-
-        // Lắng nghe thay đổi text: Tự động đổi màu viền, bật smart replies khi gõ /ai, cập nhật nút gửi
         txtMessageInput.textProperty().addListener((obs, oldV, newV) -> {
             updateSendButtonState(newV);
-
             boolean isAiCommand = newV != null && (newV.trim().startsWith("/ai") || newV.trim().startsWith("@ai"));
             if (isAiCommand) {
                 aiAssistantBox.setVisible(true);
                 aiAssistantBox.setManaged(true);
-                inputCapsule.setStyle(
-                    "-fx-background-color: -bg-input; " +
-                    "-fx-border-color: #8B5CF6; " +
-                    "-fx-border-radius: 20px; " +
-                    "-fx-background-radius: 20px; " +
-                    "-fx-border-width: 1px;"
-                );
-            } else {
-                if (!isAiChipsManuallyOpened) {
-                    aiAssistantBox.setVisible(false);
-                    aiAssistantBox.setManaged(false);
+            } else if (!isAiChipsManuallyOpened) {
+                aiAssistantBox.setVisible(false);
+                aiAssistantBox.setManaged(false);
+            }
+        });
+
+        btnBold.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_BOLD, 15, JavaFXTheme.IconTone.DEFAULT));
+        btnBold.getStyleClass().add("wysiwyg-tool-btn");
+        btnBold.setFocusTraversable(false);
+        btnBold.setAccessibleText("In đậm");
+        Tooltip.install(btnBold, new Tooltip("In đậm (Ctrl+B)"));
+        btnBold.setOnAction(e -> txtMessageInput.toggleBold());
+
+        btnItalic.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_ITALIC, 15, JavaFXTheme.IconTone.DEFAULT));
+        btnItalic.getStyleClass().add("wysiwyg-tool-btn");
+        btnItalic.setFocusTraversable(false);
+        btnItalic.setAccessibleText("In nghiêng");
+        Tooltip.install(btnItalic, new Tooltip("In nghiêng (Ctrl+I)"));
+        btnItalic.setOnAction(e -> txtMessageInput.toggleItalic());
+
+        btnCode.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CODE, 15, JavaFXTheme.IconTone.DEFAULT));
+        btnCode.getStyleClass().add("wysiwyg-tool-btn");
+        btnCode.setFocusTraversable(false);
+        btnCode.setAccessibleText("Định dạng mã nguồn");
+        Tooltip.install(btnCode, new Tooltip("Mã nguồn (Ctrl+E)"));
+        btnCode.setOnAction(e -> txtMessageInput.toggleCode());
+
+        Region toolSep = new Region();
+        toolSep.setPrefSize(1, 18);
+        toolSep.setMinSize(1, 18);
+        toolSep.setMaxSize(1, 18);
+        toolSep.setStyle("-fx-background-color: -border-strong;");
+
+        btnAttachImage.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_IMAGE, 15, JavaFXTheme.IconTone.DEFAULT));
+        btnAttachImage.setGraphicTextGap(6);
+        btnAttachImage.getStyleClass().add("btn-secondary");
+        btnAttachImage.setStyle("-fx-font-size: 12px; -fx-padding: 5 10;");
+        Tooltip.install(btnAttachImage, new Tooltip("Chèn ảnh từ máy hoặc dán Ctrl+V"));
+        btnAttachImage.setOnAction(e -> handleChooseImageFile());
+        JavaFXTheme.applyTactileButton(btnAttachImage);
+
+        btnEmoji.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_EMOJI, 15, JavaFXTheme.IconTone.DEFAULT));
+        btnEmoji.setGraphicTextGap(6);
+        btnEmoji.getStyleClass().add("btn-secondary");
+        btnEmoji.setStyle("-fx-font-size: 12px; -fx-padding: 5 10;");
+        Tooltip.install(btnEmoji, new Tooltip("Chèn Emoji"));
+        btnEmoji.setOnAction(e -> toggleEmojiPicker());
+        JavaFXTheme.applyTactileButton(btnEmoji);
+
+        btnAiToggle.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SPARKLES, 15, JavaFXTheme.IconTone.ACCENT));
+        btnAiToggle.setGraphicTextGap(6);
+        btnAiToggle.setStyle("-fx-background-color: -accent-soft; -fx-text-fill: -accent-primary; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 8px; -fx-padding: 5 10; -fx-cursor: hand;");
+        Tooltip.install(btnAiToggle, new Tooltip("Trợ lý AI — Gợi ý tin nhắn"));
+        btnAiToggle.setOnAction(e -> toggleAiSmartReplies());
+        JavaFXTheme.applyTactileButton(btnAiToggle);
+
+        btnSend.getStyleClass().setAll("btn-composer-send");
+        btnSend.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEND, 14, JavaFXTheme.IconTone.ON_ACCENT));
+        btnSend.setGraphicTextGap(6);
+        btnSend.setOnAction(e -> handleSendMessage());
+        updateSendButtonState("");
+
+        Region actionSpacer = new Region();
+        HBox.setHgrow(actionSpacer, Priority.ALWAYS);
+        HBox composerActions = new HBox(6, btnBold, btnItalic, btnCode, toolSep, btnAttachImage, btnEmoji, btnAiToggle, actionSpacer, btnSend);
+        composerActions.setAlignment(Pos.CENTER_LEFT);
+
+        composerDock.getStyleClass().add("composer-dock");
+        composerDock.getChildren().addAll(txtMessageInput, composerActions);
+
+        // Hỗ trợ kéo thả tệp ảnh vào khung chat
+        setOnDragOver(e -> {
+            Dragboard db = e.getDragboard();
+            if (db.hasFiles() && db.getFiles().stream().anyMatch(this::isImageFile)) {
+                e.acceptTransferModes(TransferMode.COPY);
+            }
+            e.consume();
+        });
+        setOnDragDropped(e -> {
+            Dragboard db = e.getDragboard();
+            boolean success = false;
+            if (db.hasFiles()) {
+                for (File f : db.getFiles()) {
+                    if (isImageFile(f)) {
+                        attachImageFileAsync(f.toPath());
+                        success = true;
+                        break;
+                    }
                 }
-                boolean focused = txtMessageInput.isFocused();
-                inputCapsule.setStyle(
-                    "-fx-background-color: -bg-input; " +
-                    "-fx-border-color: " + (focused ? "-accent-primary" : "-border-subtle") + "; " +
-                    "-fx-border-radius: 20px; " +
-                    "-fx-background-radius: 20px; " +
-                    "-fx-border-width: 1px;"
-                );
             }
+            e.setDropCompleted(success);
+            e.consume();
         });
 
-        txtMessageInput.focusedProperty().addListener((obs, ov, focused) -> {
-            String text = txtMessageInput.getText();
-            boolean isAi = text != null && (text.trim().startsWith("/ai") || text.trim().startsWith("@ai"));
-            if (!isAi) {
-                inputCapsule.setStyle(
-                    "-fx-background-color: -bg-input; " +
-                    "-fx-border-color: " + (focused ? "-accent-primary" : "-border-subtle") + "; " +
-                    "-fx-border-radius: 20px; " +
-                    "-fx-background-radius: 20px; " +
-                    "-fx-border-width: 1px;"
-                );
-            }
-        });
+        bottomBar.getChildren().addAll(aiAssistantBox, replyComposeBar, imagePreviewBar, composerDock);
+    }
 
-        inputCapsule.getChildren().addAll(btnAiToggle, txtMessageInput, btnSend);
-        bottomBar.getChildren().addAll(aiAssistantBox, inputCapsule);
+    private void syncWysiwygToolbarButtons() {
+        toggleWysiwygActive(btnBold, txtMessageInput.isBoldActive());
+        toggleWysiwygActive(btnItalic, txtMessageInput.isItalicActive());
+        toggleWysiwygActive(btnCode, txtMessageInput.isCodeActive());
+    }
+
+    private void toggleWysiwygActive(Button btn, boolean active) {
+        btn.getStyleClass().remove("wysiwyg-tool-btn-active");
+        if (active) {
+            btn.getStyleClass().add("wysiwyg-tool-btn-active");
+        }
+    }
+
+    private void buildReplyComposeBar() {
+        replyComposeBar.getStyleClass().add("reply-compose-bar");
+        replyComposeBar.setAlignment(Pos.CENTER_LEFT);
+        replyComposeBar.setVisible(false);
+        replyComposeBar.setManaged(false);
+
+        VBox textCol = new VBox(2);
+        HBox.setHgrow(textCol, Priority.ALWAYS);
+        lblReplyAuthor.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+        lblReplyPreview.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
+        textCol.getChildren().addAll(lblReplyAuthor, lblReplyPreview);
+
+        Button btnCancelReply = new Button();
+        btnCancelReply.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
+        btnCancelReply.getStyleClass().add("btn-icon-subtle");
+        btnCancelReply.setOnAction(e -> clearPendingReply());
+        replyComposeBar.getChildren().addAll(textCol, btnCancelReply);
+    }
+
+    private void buildImagePreviewBar() {
+        imagePreviewBar.getStyleClass().add("image-preview-bar");
+        imagePreviewBar.setAlignment(Pos.CENTER_LEFT);
+        imagePreviewBar.setVisible(false);
+        imagePreviewBar.setManaged(false);
+
+        imgPendingThumb.setFitWidth(42);
+        imgPendingThumb.setFitHeight(42);
+        imgPendingThumb.setPreserveRatio(true);
+
+        VBox metaCol = new VBox(2);
+        HBox.setHgrow(metaCol, Priority.ALWAYS);
+        lblPendingImgName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblPendingImgMeta.setStyle("-fx-font-size: 11px; -fx-text-fill: -status-online;");
+        metaCol.getChildren().addAll(lblPendingImgName, lblPendingImgMeta);
+
+        Button btnRemoveImg = new Button();
+        btnRemoveImg.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
+        btnRemoveImg.getStyleClass().add("btn-icon-subtle");
+        btnRemoveImg.setOnAction(e -> clearPendingImage());
+        imagePreviewBar.getChildren().addAll(imgPendingThumb, metaCol, btnRemoveImg);
+    }
+
+    private void startReplyTo(MessageItem item) {
+        if (item == null) return;
+        String preview = RichMessageCodec.toPreviewText(item.getContent());
+        String authorDisplay = item.isOutgoing() ? "chính bạn" : item.getSenderName();
+        pendingReply = new ReplyRef(item.getId(), item.getSenderName(), preview);
+        lblReplyAuthor.setText("Đang trả lời " + authorDisplay);
+        lblReplyPreview.setText(preview);
+        replyComposeBar.setVisible(true);
+        replyComposeBar.setManaged(true);
+        txtMessageInput.requestFocus();
+    }
+
+    private void clearPendingReply() {
+        pendingReply = null;
+        replyComposeBar.setVisible(false);
+        replyComposeBar.setManaged(false);
+    }
+
+    private void clearPendingImage() {
+        pendingImage = null;
+        imgPendingThumb.setImage(null);
+        imagePreviewBar.setVisible(false);
+        imagePreviewBar.setManaged(false);
+        updateSendButtonState(txtMessageInput.getText());
+    }
+
+    private void toggleEmojiPicker() {
+        if (emojiPicker == null) {
+            emojiPicker = new EmojiPickerPopover(emoji -> {
+                txtMessageInput.insertText(emoji);
+                txtMessageInput.requestFocus();
+            });
+        }
+        if (emojiPicker.isShowing()) {
+            emojiPicker.hide();
+        } else {
+            emojiPicker.show(btnEmoji);
+        }
+    }
+
+    private void handleChooseImageFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Chọn hình ảnh để gửi");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Hình ảnh (PNG, JPG, GIF, BMP)", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"));
+        File selected = chooser.showOpenDialog(ownerStage);
+        if (selected != null) {
+            attachImageFileAsync(selected.toPath());
+        }
+    }
+
+    private boolean isImageFile(File f) {
+        if (f == null || !f.isFile()) return false;
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".gif") || n.endsWith(".bmp");
+    }
+
+    private boolean tryPasteImageFromClipboard() {
+        Clipboard cb = Clipboard.getSystemClipboard();
+        if (cb.hasFiles()) {
+            for (File f : cb.getFiles()) {
+                if (isImageFile(f)) {
+                    attachImageFileAsync(f.toPath());
+                    return true;
+                }
+            }
+        }
+        if (cb.hasImage()) {
+            Image fxImg = cb.getImage();
+            if (fxImg != null) {
+                java.awt.image.BufferedImage buffered = toBufferedImage(fxImg);
+                if (buffered != null) {
+                    CompletableFuture.supplyAsync(() -> {
+                        try {
+                            return ImageAttachmentCodec.compressBufferedImage(buffered, "clipboard.jpg");
+                        } catch (Exception ex) {
+                            throw new RuntimeException(ex);
+                        }
+                    }).whenComplete((payload, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            JavaFXTheme.showInfoAlert(ownerStage, "Không thể dán ảnh", null, ex.getMessage());
+                        } else {
+                            setPendingImage(payload);
+                        }
+                    }));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static java.awt.image.BufferedImage toBufferedImage(Image fxImg) {
+        int w = (int) fxImg.getWidth();
+        int h = (int) fxImg.getHeight();
+        if (w <= 0 || h <= 0) return null;
+        java.awt.image.BufferedImage bimg = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        javafx.scene.image.PixelReader pr = fxImg.getPixelReader();
+        if (pr == null) return null;
+        int[] buf = new int[w * h];
+        pr.getPixels(0, 0, w, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), buf, 0, w);
+        bimg.setRGB(0, 0, w, h, buf, 0, w);
+        return bimg;
+    }
+
+    private void attachImageFileAsync(Path path) {
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return ImageAttachmentCodec.compressFile(path);
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            }
+        }).whenComplete((payload, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(ownerStage, "Không thể đính kèm ảnh", null, cause.getMessage());
+                return;
+            }
+            setPendingImage(payload);
+        }));
+    }
+
+    private void setPendingImage(ImagePayload payload) {
+        this.pendingImage = payload;
+        byte[] bytes = ImageAttachmentCodec.decodeBytes(payload);
+        imgPendingThumb.setImage(new Image(new ByteArrayInputStream(bytes)));
+        lblPendingImgName.setText(payload.fileName());
+        int kb = Math.max(1, (payload.byteSize() + 1023) / 1024);
+        lblPendingImgMeta.setText("Đã nén tự động · " + kb + " KB (" + payload.width() + "×" + payload.height() + ")");
+        imagePreviewBar.setVisible(true);
+        imagePreviewBar.setManaged(true);
+        updateSendButtonState(txtMessageInput.getText());
     }
 
     private void updateSendButtonState(String text) {
-        boolean hasText = text != null && !text.trim().isEmpty();
-        btnSend.setDisable(!hasText);
-        if (hasText) {
-            btnSend.setStyle(
-                "-fx-background-color: #4E6BF2; " +
-                "-fx-text-fill: #FFFFFF; " +
-                "-fx-font-size: 13px; " +
-                "-fx-background-radius: 16px; " +
-                "-fx-cursor: hand; " +
-                "-fx-effect: dropshadow(three-pass-box, rgba(78, 107, 242, 0.45), 8, 0, 0, 2);"
-            );
-        } else {
-            btnSend.setStyle(
-                "-fx-background-color: transparent; " +
-                "-fx-text-fill: #4B4F58; " +
-                "-fx-font-size: 13px; " +
-                "-fx-background-radius: 16px; " +
-                "-fx-cursor: default;"
-            );
-        }
+        boolean hasContent = (text != null && !text.trim().isEmpty()) || pendingImage != null;
+        btnSend.setDisable(!hasContent);
     }
 
     public void setInputMessage(String text) {
         txtMessageInput.setText(text);
         txtMessageInput.requestFocus();
-        txtMessageInput.positionCaret(text != null ? text.length() : 0);
     }
 
     public void toggleAiSmartReplies() {
@@ -949,25 +1218,17 @@ public class ChatConversationView extends BorderPane {
         aiAssistantBox.setVisible(isAiChipsManuallyOpened);
         aiAssistantBox.setManaged(isAiChipsManuallyOpened);
         if (isAiChipsManuallyOpened) {
-            btnAiToggle.setStyle("-fx-background-color: #2D2248; -fx-border-color: #8B5CF6; -fx-border-radius: 15px; -fx-background-radius: 15px; -fx-border-width: 1px; -fx-font-size: 13px; -fx-text-fill: #D8B4FE; -fx-padding: 3 5; -fx-cursor: hand;");
+            btnAiToggle.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SPARKLES, 15, JavaFXTheme.IconTone.ON_ACCENT));
+            btnAiToggle.setStyle("-fx-background-color: -accent-primary; -fx-text-fill: -accent-text; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 8px; -fx-padding: 5 10; -fx-cursor: hand;");
         } else {
-            btnAiToggle.setStyle("-fx-background-color: transparent; -fx-font-size: 13px; -fx-text-fill: #A78BFA; -fx-padding: 4 6; -fx-cursor: hand;");
+            btnAiToggle.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SPARKLES, 15, JavaFXTheme.IconTone.ACCENT));
+            btnAiToggle.setStyle("-fx-background-color: -accent-soft; -fx-text-fill: -accent-primary; -fx-font-size: 12px; -fx-font-weight: bold; -fx-background-radius: 8px; -fx-padding: 5 10; -fx-cursor: hand;");
         }
     }
 
     private Button createSmartChip(String styleName) {
-        Button chip = new Button("✨ " + styleName);
+        Button chip = new Button("✦ " + styleName);
         chip.getStyleClass().add("smart-reply-chip");
-        chip.setStyle(
-            "-fx-background-color: #1F222A; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 14px; " +
-            "-fx-background-radius: 14px; " +
-            "-fx-text-fill: #A0A5B0; " +
-            "-fx-font-size: 12px; " +
-            "-fx-padding: 3px 10px; " +
-            "-fx-cursor: hand;"
-        );
         chip.setOnAction(e -> requestAiSuggestion(styleName, null));
         JavaFXTheme.applyTactileButton(chip);
         return chip;
@@ -1020,8 +1281,16 @@ public class ChatConversationView extends BorderPane {
     }
 
     private void handleSendMessage() {
-        String msg = txtMessageInput.getText().trim();
-        if (msg.isEmpty() || currentKey == null) return;
+        String text = txtMessageInput.getText() != null ? txtMessageInput.getText().trim() : "";
+        if ((text.isEmpty() && pendingImage == null) || currentKey == null) return;
+
+        String msg;
+        try {
+            msg = RichMessageCodec.encode(new RichMessage(text, pendingReply, pendingImage));
+        } catch (IllegalArgumentException ex) {
+            JavaFXTheme.showInfoAlert(ownerStage, "Không thể gửi tin nhắn", null, ex.getMessage());
+            return;
+        }
 
         String now = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
         String selfName = currentUser.fullName() != null && !currentUser.fullName().isBlank()
@@ -1037,6 +1306,8 @@ public class ChatConversationView extends BorderPane {
         );
         addMessageInternal(pendingMsg);
         txtMessageInput.clear();
+        clearPendingReply();
+        clearPendingImage();
         Platform.runLater(() -> messageListView.scrollTo(messagesList.size() - 1));
 
         ConversationKey sentKey = currentKey;
@@ -1081,7 +1352,7 @@ public class ChatConversationView extends BorderPane {
         boolean confirmed = JavaFXTheme.showConfirmDialog(
             ownerStage,
             "Báo cáo vi phạm",
-            "Gửi báo cáo vi phạm tới Ban quản trị (Mục 10)",
+            "Gửi báo cáo vi phạm tới Ban quản trị",
             "Bạn có chắc chắn muốn gửi báo cáo vi phạm đối với cuộc trò chuyện này không?"
         );
         if (confirmed) {
@@ -1097,6 +1368,20 @@ public class ChatConversationView extends BorderPane {
     // =========================================================================
     // 6. NẠP DỮ LIỆU HỘI THOẠI TỪ SOCKET SERVER
     // =========================================================================
+    public void setPreviewHeader(String title, String subtitle, String initials, boolean online) {
+        lblChatTitle.setText(title);
+        lblChatSubtitle.setText(subtitle);
+        lblHeaderAvatarText.setText(initials);
+        txtMessageInput.setPromptText("Nhắn tin cho " + title + "...");
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(title);
+        headerAvatarCircle.setFill(Color.web(tone.bgHex()));
+        lblHeaderAvatarText.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+        headerStatusDot.setVisible(online);
+        headerStatusDot.setManaged(online);
+        e2eeBannerContainer.setVisible(false);
+        e2eeBannerContainer.setManaged(false);
+    }
+
     public void loadDirectConversation(UserDTO partner, Long jumpToMsgId) {
         if (partner == null) return;
         this.currentKey = ConversationKey.direct(partner.id());
@@ -1111,13 +1396,16 @@ public class ChatConversationView extends BorderPane {
 
         String displayName = partner.fullName() != null && !partner.fullName().isBlank()
                 ? partner.fullName() : "@" + partner.username();
-        lblChatTitle.setText("💬 " + displayName);
+        lblChatTitle.setText(displayName);
+        txtMessageInput.setPromptText("Nhắn tin cho " + displayName + "...");
         lblChatSubtitle.setText(partner.online() ? "Đang trực tuyến"
                 : (partner.lastSeenAtIso() != null
                         ? "Hoạt động lần cuối: " + UserUiModel.formatTimeShort(partner.lastSeenAtIso())
                         : "Ngoại tuyến"));
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(displayName);
         lblHeaderAvatarText.setText(UserUiModel.initials(displayName));
-        headerAvatarCircle.setFill(Color.web(UserUiModel.avatarColor(displayName)));
+        lblHeaderAvatarText.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+        headerAvatarCircle.setFill(Color.web(tone.bgHex()));
         headerStatusDot.setVisible(partner.online());
         headerStatusDot.setManaged(partner.online());
 
@@ -1190,11 +1478,14 @@ public class ChatConversationView extends BorderPane {
             return;
         }
         this.currentGroup = group;
-        lblChatTitle.setText((group.encrypted() ? "🔒 " : "👥 ") + group.groupName());
+        lblChatTitle.setText(group.groupName());
+        txtMessageInput.setPromptText("Nhắn tin tới " + group.groupName() + "...");
         lblChatSubtitle.setText(group.memberCount() + " thành viên"
                 + (group.encrypted() ? " • Mã hóa AES-GCM" : ""));
-        lblHeaderAvatarText.setText(group.encrypted() ? "🔒" : "👥");
-        headerAvatarCircle.setFill(Color.web(UserUiModel.avatarColor(group.groupName())));
+        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(group.groupName());
+        lblHeaderAvatarText.setText(UserUiModel.initials(group.groupName()));
+        headerAvatarCircle.setFill(Color.web(tone.bgHex()));
+        lblHeaderAvatarText.setStyle("-fx-text-fill: " + tone.fgHex() + "; -fx-font-weight: 700;");
         headerStatusDot.setVisible(false);
         headerStatusDot.setManaged(false);
         e2eeBannerContainer.setVisible(group.encrypted());
@@ -1366,6 +1657,19 @@ public class ChatConversationView extends BorderPane {
     private void addMessageInternal(MessageItem item) {
         item.selectedProperty().addListener((o, ov, nv) -> updateSelectedMessagesCount());
         messagesList.add(item);
+        notifySharedMediaChanged();
+    }
+
+    private void notifySharedMediaChanged() {
+        if (onSharedMediaChanged == null) return;
+        List<SharedMediaItem> media = new ArrayList<>();
+        for (int i = messagesList.size() - 1; i >= 0; i--) {
+            MessageItem m = messagesList.get(i);
+            if (m.getRich().hasImage()) {
+                media.add(new SharedMediaItem(m.getId(), m.getSenderName(), m.getTimestamp(), m.getRich().image()));
+            }
+        }
+        onSharedMediaChanged.accept(media);
     }
 
     // =========================================================================
@@ -1402,7 +1706,8 @@ public class ChatConversationView extends BorderPane {
         private final VBox bubble = new VBox(2);
         private final Label lblSenderName = new Label();
         private final Label lblAiTag = new Label("[AI BOT]");
-        private final Label lblContent = new Label();
+        private final TextFlow contentFlow = new TextFlow();
+        private final Button btnHoverReply = new Button("↩ Trả lời");
         private final HBox timeRow = new HBox(4);
         private final Label lblTime = new Label();
         private final HBox statusContainer = new HBox(2);
@@ -1414,7 +1719,10 @@ public class ChatConversationView extends BorderPane {
 
         public MessageListCell() {
             setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-            setStyle("-fx-background-color: transparent; -fx-padding: 3px 6px;");
+            setStyle("-fx-background-color: transparent; -fx-padding: 4px 6px;");
+            prefWidthProperty().bind(messageListView.widthProperty().subtract(34));
+            maxWidthProperty().bind(messageListView.widthProperty().subtract(34));
+            setMinWidth(0);
 
             chkSelect.visibleProperty().bind(multiSelectMode);
             chkSelect.managedProperty().bind(multiSelectMode);
@@ -1425,8 +1733,8 @@ public class ChatConversationView extends BorderPane {
             avatarPane.setMaxSize(32, 32);
             avatarPane.setAlignment(Pos.CENTER);
 
-            avatarCircle.setFill(Color.web("#252830"));
-            lblAvatarText.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+            avatarCircle.setFill(Color.web("#E3E7F7"));
+            lblAvatarText.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #344485;");
             lblAvatarText.setAlignment(Pos.CENTER);
             lblAvatarText.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
             StackPane.setAlignment(avatarCircle, Pos.CENTER);
@@ -1442,18 +1750,40 @@ public class ChatConversationView extends BorderPane {
                 "-fx-padding: 1px 5px;"
             );
 
-            lblContent.setWrapText(true);
-            lblContent.setMaxWidth(520);
+            contentFlow.maxWidthProperty().bind(javafx.beans.binding.Bindings.min(
+                    460.0, javafx.beans.binding.Bindings.max(200.0, messageListView.widthProperty().multiply(0.56))));
+            bubble.maxWidthProperty().bind(javafx.beans.binding.Bindings.min(
+                    500.0, javafx.beans.binding.Bindings.max(220.0, messageListView.widthProperty().multiply(0.62))));
+            btnHoverReply.getStyleClass().add("hover-reply-btn");
+            btnHoverReply.setVisible(false);
+            btnHoverReply.setManaged(false);
+            btnHoverReply.setOnAction(e -> {
+                if (getItem() != null) {
+                    startReplyTo(getItem());
+                }
+            });
+            hoverProperty().addListener((obs, ov, isHover) -> {
+                boolean show = isHover && getItem() != null && !isEmpty();
+                btnHoverReply.setVisible(show);
+                btnHoverReply.setManaged(show);
+            });
 
             // Context Menu thao tác nhanh trên tin nhắn
             ContextMenu contextMenu = new ContextMenu();
             JavaFXTheme.applyContextMenuTheme(contextMenu);
+            MenuItem mReply = new MenuItem("↩ Trả lời tin nhắn");
+            mReply.setOnAction(e -> {
+                if (getItem() != null) {
+                    startReplyTo(getItem());
+                }
+            });
+
             MenuItem mCopy = new MenuItem("📋 Sao chép nội dung");
             mCopy.setOnAction(e -> {
                 if (getItem() != null) {
                     Clipboard clipboard = Clipboard.getSystemClipboard();
                     ClipboardContent cc = new ClipboardContent();
-                    cc.putString(getItem().getContent());
+                    cc.putString(RichMessageCodec.toPreviewText(getItem().getContent()));
                     clipboard.setContent(cc);
                 }
             });
@@ -1500,7 +1830,7 @@ public class ChatConversationView extends BorderPane {
                 mDeleteThis.setVisible(isDm);
             });
 
-            contextMenu.getItems().addAll(mCopy, mAskAi, new SeparatorMenuItem(), mSelectMode, mDeleteThis);
+            contextMenu.getItems().addAll(mReply, mCopy, mAskAi, new SeparatorMenuItem(), mSelectMode, mDeleteThis);
             setContextMenu(contextMenu);
         }
 
@@ -1537,167 +1867,167 @@ public class ChatConversationView extends BorderPane {
             item.selectedProperty().addListener(selectedListener);
             chkSelect.setOnAction(e -> item.setSelected(chkSelect.isSelected()));
 
-            lblContent.setText(item.getContent());
+            RichMessage rich = item.getRich();
+            String displayText = rich.text() != null ? rich.text() : "";
             lblTime.setText(item.getTimestamp());
 
             bubble.getChildren().clear();
             timeRow.getChildren().clear();
             rootBox.getChildren().clear();
 
-            bubble.setMaxWidth(520);
             bubble.setFillWidth(false);
             rootBox.setMaxWidth(Double.MAX_VALUE);
 
-            boolean isShort = item.getContent() != null && item.getContent().length() <= 28 && !item.getContent().contains("\n");
+            boolean isJumbo = !rich.hasReply() && !rich.hasImage() && !item.isAi()
+                    && RichTextFormatter.isJumboEmoji(displayText);
 
-            if (item.isOutgoing()) {
-                // 1. TIN NHẮN GỬI ĐI (Outgoing) — Căn phải, màu sapphire #4E6BF2
+            if (isJumbo) {
+                Label lblJumbo = new Label(displayText.trim());
+                lblJumbo.setStyle("-fx-font-size: 28px; -fx-font-family: \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Segoe UI\"; -fx-text-fill: -text-normal; -fx-padding: 0 2;");
+                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: -text-muted;");
+                timeRow.setAlignment(Pos.BOTTOM_RIGHT);
+                timeRow.setSpacing(4);
+                bubble.getStyleClass().removeAll("jumbo-emoji-pill", "message-match-bubble");
+                bubble.getStyleClass().add("jumbo-emoji-pill");
+                bubble.setStyle("");
+                bubble.setAlignment(item.isOutgoing() ? Pos.BOTTOM_RIGHT : Pos.BOTTOM_LEFT);
+                if (item.isOutgoing()) {
+                    rootBox.setAlignment(Pos.CENTER_RIGHT);
+                    Label jumboTick = new Label(switch (item.getDeliveryStatus()) {
+                        case SENDING -> "◌";
+                        case SENT -> "✓";
+                        case DELIVERED, SEEN -> "✓✓";
+                    });
+                    jumboTick.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+                    timeRow.getChildren().addAll(lblTime, jumboTick);
+                    bubble.getChildren().addAll(lblJumbo, timeRow);
+                    rootBox.getChildren().addAll(chkSelect, btnHoverReply, bubble);
+                } else {
+                    rootBox.setAlignment(Pos.CENTER_LEFT);
+                    UserUiModel.AvatarTone tone = UserUiModel.avatarTone(item.getSenderName());
+                    avatarCircle.setFill(Color.web(tone.bgHex()));
+                    lblAvatarText.setText(getUserInitials(item.getSenderName()));
+                    lblAvatarText.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+                    timeRow.getChildren().add(lblTime);
+                    bubble.getChildren().addAll(lblJumbo, timeRow);
+                    rootBox.getChildren().addAll(chkSelect, avatarPane, bubble, btnHoverReply);
+                }
+            } else if (item.isOutgoing()) {
+                bubble.getStyleClass().remove("jumbo-emoji-pill");
                 rootBox.setAlignment(Pos.CENTER_RIGHT);
+                VBox outCol = new VBox(4);
+                outCol.setAlignment(Pos.BOTTOM_RIGHT);
+                if (rich.hasReply()) {
+                    outCol.getChildren().add(buildReplyQuoteNode(rich.reply()));
+                }
 
                 bubble.setAlignment(Pos.BOTTOM_RIGHT);
                 bubble.setStyle(
-                    "-fx-background-color: -accent-primary; " +
-                    "-fx-background-radius: 14px 14px 3px 14px; " +
-                    "-fx-padding: 6px 10px 5px 12px;"
+                    "-fx-background-color: -bubble-out; " +
+                    "-fx-background-radius: 16px 16px 4px 16px; " +
+                    "-fx-padding: 8px 12px 6px 12px;"
                 );
+
+                if (rich.hasImage()) {
+                    bubble.getChildren().add(buildInlineImageNode(item, rich.image()));
+                }
+                if (!displayText.isEmpty()) {
+                    populateMarkdownFlow(contentFlow, displayText, true);
+                    bubble.getChildren().add(contentFlow);
+                }
 
                 timeRow.setAlignment(Pos.BOTTOM_RIGHT);
                 timeRow.setSpacing(4);
-                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: rgba(255, 255, 255, 0.70);");
-                
+                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: rgba(255, 255, 255, 0.78);");
                 buildMessengerStatusBox(item);
                 timeRow.getChildren().addAll(lblTime, statusContainer);
-
-                // Lắng nghe thay đổi trạng thái giao nhận và người xem kiểu Messenger
                 deliveryListener = (o, ov, nv) -> buildMessengerStatusBox(item);
                 item.deliveryStatusProperty().addListener(deliveryListener);
                 readerListener = c -> buildMessengerStatusBox(item);
                 item.getReaders().addListener(readerListener);
 
-                if (isShort) {
-                    lblContent.setStyle("-fx-text-fill: #FFFFFF; -fx-font-size: 13px;");
-                    HBox singleRow = new HBox(8);
-                    singleRow.setAlignment(Pos.BOTTOM_RIGHT);
-                    singleRow.getChildren().addAll(lblContent, timeRow);
-                    bubble.getChildren().add(singleRow);
-                } else {
-                    lblContent.setStyle(
-                        "-fx-text-fill: #FFFFFF; " +
-                        "-fx-font-size: 13px; " +
-                        "-fx-line-spacing: 2px;"
-                    );
-                    bubble.getChildren().addAll(lblContent, timeRow);
-                }
-                rootBox.getChildren().addAll(chkSelect, bubble);
+                bubble.getChildren().add(timeRow);
+                outCol.getChildren().add(bubble);
+                rootBox.getChildren().addAll(chkSelect, btnHoverReply, outCol);
 
             } else if (item.isAi()) {
-                // 2. TIN NHẮN TRỢ LÝ AI (AI Bot) — Tím than trầm #231F32, viền trái 3px solid #8B5CF6
                 rootBox.setAlignment(Pos.CENTER_LEFT);
-
-                avatarCircle.setFill(Color.web("#382760"));
+                avatarCircle.setFill(Color.web("#EDE9FE"));
                 avatarCircle.setStroke(Color.web("#8B5CF6"));
                 avatarCircle.setStrokeWidth(1.2);
                 lblAvatarText.setText("🤖");
 
                 bubble.setAlignment(Pos.TOP_LEFT);
                 bubble.setStyle(
-                    "-fx-background-color: #231F32; " +
-                    "-fx-border-color: transparent transparent transparent #8B5CF6; " +
-                    "-fx-border-width: 0 0 0 3px; " +
-                    "-fx-border-radius: 12px; " +
-                    "-fx-background-radius: 12px 12px 12px 3px; " +
-                    "-fx-padding: 7px 12px 5px 12px;"
+                    "-fx-background-color: -bg-subtle; " +
+                    "-fx-border-color: -border-subtle -border-subtle -border-subtle #8B5CF6; " +
+                    "-fx-border-width: 1px 1px 1px 3px; " +
+                    "-fx-border-radius: 14px; " +
+                    "-fx-background-radius: 14px 14px 14px 4px; " +
+                    "-fx-padding: 8px 12px 6px 12px;"
                 );
 
                 HBox aiHeader = new HBox(6);
                 aiHeader.setAlignment(Pos.CENTER_LEFT);
                 lblSenderName.setText("Trợ lý AI");
-                lblSenderName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #D8B4FE;");
+                lblSenderName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #6D28D9;");
                 aiHeader.getChildren().addAll(lblSenderName, lblAiTag);
 
+                populateMarkdownFlow(contentFlow, displayText, false);
                 timeRow.setAlignment(Pos.BOTTOM_RIGHT);
-                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: #A78BFA;");
+                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: -text-muted;");
                 timeRow.getChildren().add(lblTime);
-
-                if (isShort) {
-                    lblContent.setStyle("-fx-text-fill: #EDEDED; -fx-font-size: 13px;");
-                    HBox singleRow = new HBox(8);
-                    singleRow.setAlignment(Pos.BOTTOM_LEFT);
-                    singleRow.getChildren().addAll(lblContent, timeRow);
-                    bubble.getChildren().addAll(aiHeader, singleRow);
-                } else {
-                    lblContent.setStyle(
-                        "-fx-text-fill: #EDEDED; " +
-                        "-fx-font-size: 13px; " +
-                        "-fx-line-spacing: 2px;"
-                    );
-                    bubble.getChildren().addAll(aiHeader, lblContent, timeRow);
-                }
-                rootBox.getChildren().addAll(chkSelect, avatarPane, bubble);
+                bubble.getChildren().addAll(aiHeader, contentFlow, timeRow);
+                rootBox.getChildren().addAll(chkSelect, avatarPane, bubble, btnHoverReply);
 
             } else {
-                // 3. TIN NHẮN NHẬN ĐƯỢC (Received) — Nền tối #1E2128, viền mảnh #2A2D35, tên người gửi theo màu avatar
                 rootBox.setAlignment(Pos.CENTER_LEFT);
-
-                String color = getUserAvatarColor(item.getSenderName());
-                avatarCircle.setFill(Color.web(color));
+                UserUiModel.AvatarTone tone = UserUiModel.avatarTone(item.getSenderName());
+                avatarCircle.setFill(Color.web(tone.bgHex()));
                 avatarCircle.setStroke(null);
                 lblAvatarText.setText(getUserInitials(item.getSenderName()));
+                lblAvatarText.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
 
-                // Mini-Profile Popover khi click Avatar hoặc Tên người gửi
                 avatarPane.setStyle("-fx-cursor: hand;");
-                avatarPane.setOnMouseClicked(e -> {
-                    JavaFXTheme.showMiniProfilePopover(
-                        avatarPane,
-                        item.getSenderName(),
+                avatarPane.setOnMouseClicked(e -> JavaFXTheme.showMiniProfilePopover(
+                        avatarPane, item.getSenderName(),
                         "@" + item.getSenderName().toLowerCase().replaceAll("\\s+", "_"),
-                        true,
-                        color,
-                        getUserInitials(item.getSenderName())
-                    );
-                });
+                        true, tone.bgHex(), getUserInitials(item.getSenderName())));
+
+                VBox inCol = new VBox(4);
+                inCol.setAlignment(Pos.TOP_LEFT);
+                if (rich.hasReply()) {
+                    inCol.getChildren().add(buildReplyQuoteNode(rich.reply()));
+                }
 
                 bubble.setAlignment(Pos.TOP_LEFT);
                 bubble.setStyle(
-                    "-fx-background-color: -bg-card; " +
-                    "-fx-border-color: -border-subtle; " +
-                    "-fx-border-radius: 14px; " +
-                    "-fx-background-radius: 14px 14px 14px 3px; " +
-                    "-fx-padding: 6px 12px 5px 12px;"
+                    "-fx-background-color: -bubble-in; " +
+                    "-fx-border-color: -bubble-in-border; " +
+                    "-fx-border-radius: 16px; " +
+                    "-fx-background-radius: 16px 16px 16px 4px; " +
+                    "-fx-padding: 8px 12px 6px 12px;"
                 );
 
                 lblSenderName.setText(item.getSenderName());
-                lblSenderName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + color + "; -fx-padding: 0 0 2px 0; -fx-cursor: hand;");
-                lblSenderName.setOnMouseClicked(e -> {
-                    JavaFXTheme.showMiniProfilePopover(
-                        lblSenderName,
-                        item.getSenderName(),
-                        "@" + item.getSenderName().toLowerCase().replaceAll("\\s+", "_"),
-                        true,
-                        color,
-                        getUserInitials(item.getSenderName())
-                    );
-                });
+                lblSenderName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -accent-primary; -fx-padding: 0 0 2px 0; -fx-cursor: hand;");
+                bubble.getChildren().add(lblSenderName);
+
+                if (rich.hasImage()) {
+                    bubble.getChildren().add(buildInlineImageNode(item, rich.image()));
+                }
+                if (!displayText.isEmpty()) {
+                    populateMarkdownFlow(contentFlow, displayText, false);
+                    bubble.getChildren().add(contentFlow);
+                }
 
                 timeRow.setAlignment(Pos.BOTTOM_RIGHT);
-                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: #8E929B;");
+                lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: -text-muted;");
                 timeRow.getChildren().add(lblTime);
+                bubble.getChildren().add(timeRow);
 
-                if (isShort) {
-                    lblContent.setStyle("-fx-text-fill: #EDEDED; -fx-font-size: 13px;");
-                    HBox singleRow = new HBox(8);
-                    singleRow.setAlignment(Pos.BOTTOM_LEFT);
-                    singleRow.getChildren().addAll(lblContent, timeRow);
-                    bubble.getChildren().addAll(lblSenderName, singleRow);
-                } else {
-                    lblContent.setStyle(
-                        "-fx-text-fill: #EDEDED; " +
-                        "-fx-font-size: 13px; " +
-                        "-fx-line-spacing: 2px;"
-                    );
-                    bubble.getChildren().addAll(lblSenderName, lblContent, timeRow);
-                }
-                rootBox.getChildren().addAll(chkSelect, avatarPane, bubble);
+                inCol.getChildren().add(bubble);
+                rootBox.getChildren().addAll(chkSelect, avatarPane, inCol, btnHoverReply);
             }
 
             // Gán hiệu ứng chớp màu nền vàng hổ phách khi tìm kiếm (Task U9)
@@ -1707,6 +2037,82 @@ public class ChatConversationView extends BorderPane {
 
             setText(null);
             setGraphic(rootBox);
+        }
+
+        private javafx.scene.Node buildReplyQuoteNode(ReplyRef reply) {
+            HBox quote = new HBox(6);
+            quote.getStyleClass().add("reply-quote-pill");
+            quote.setAlignment(Pos.CENTER_LEFT);
+            Label lblArrow = new Label("↩ " + reply.senderName() + ":");
+            lblArrow.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+            lblArrow.setMinWidth(Region.USE_PREF_SIZE);
+            String cleanPreview = RichMessageCodec.toPreviewText(reply.preview());
+            Label lblPrev = new Label(cleanPreview);
+            lblPrev.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
+            lblPrev.maxWidthProperty().bind(javafx.beans.binding.Bindings.min(
+                    340.0, javafx.beans.binding.Bindings.max(120.0, messageListView.widthProperty().multiply(0.42))));
+            quote.getChildren().addAll(lblArrow, lblPrev);
+            quote.setOnMouseClicked(e -> highlightAndScrollToMessage(reply.messageId()));
+            Tooltip.install(quote, new Tooltip("Nhấn để nhảy tới tin nhắn gốc"));
+            return quote;
+        }
+
+        private javafx.scene.Node buildInlineImageNode(MessageItem item, ImagePayload imgPayload) {
+            Image fxImg = imageCache.computeIfAbsent(item.getId(), k ->
+                    new Image(new ByteArrayInputStream(ImageAttachmentCodec.decodeBytes(imgPayload))));
+            ImageView iv = new ImageView(fxImg);
+            iv.setPreserveRatio(true);
+            iv.setSmooth(true);
+            double fitW = Math.min(260, Math.max(140, imgPayload.width()));
+            iv.setFitWidth(fitW);
+            StackPane wrap = new StackPane(iv);
+            wrap.setStyle("-fx-background-radius: 10px; -fx-cursor: hand; -fx-padding: 0 0 2 0;");
+            wrap.setOnMouseClicked(e -> new ImageLightboxDialog(ownerStage, imgPayload, item.getSenderName(), item.getTimestamp()).show());
+            Tooltip.install(wrap, new Tooltip("Nhấn để phóng to hoặc lưu ảnh"));
+            return wrap;
+        }
+
+        private void populateMarkdownFlow(TextFlow flow, String text, boolean outgoing) {
+            flow.getChildren().clear();
+            String baseColor = outgoing ? "#F7F9FF" : (JavaFXTheme.isDarkMode() ? "#ECEFF5" : "#192230");
+            String codeColor = outgoing ? "#DBEAFE" : (JavaFXTheme.isDarkMode() ? "#93C5FD" : "#3653C4");
+            String matchColor = outgoing ? "#FDE047" : "#D97706";
+            String kw = activeSearchKeyword != null ? activeSearchKeyword.trim().toLowerCase(Locale.ROOT) : "";
+            double fs = JavaFXTheme.getCurrentFontSize() > 0 ? JavaFXTheme.getCurrentFontSize() : 13.5;
+
+            for (TextSpan span : RichTextFormatter.parseInlineMarkdown(text)) {
+                String seg = span.text();
+                if (!kw.isEmpty() && seg.toLowerCase(Locale.ROOT).contains(kw)) {
+                    String lower = seg.toLowerCase(Locale.ROOT);
+                    int pos = 0;
+                    while (pos < seg.length()) {
+                        int hit = lower.indexOf(kw, pos);
+                        if (hit < 0) {
+                            flow.getChildren().add(makeStyledTextNode(seg.substring(pos), span.type(), baseColor, codeColor, fs, false));
+                            break;
+                        }
+                        if (hit > pos) {
+                            flow.getChildren().add(makeStyledTextNode(seg.substring(pos, hit), span.type(), baseColor, codeColor, fs, false));
+                        }
+                        flow.getChildren().add(makeStyledTextNode(seg.substring(hit, hit + kw.length()), span.type(), matchColor, matchColor, fs, true));
+                        pos = hit + kw.length();
+                    }
+                } else {
+                    flow.getChildren().add(makeStyledTextNode(seg, span.type(), baseColor, codeColor, fs, false));
+                }
+            }
+        }
+
+        private Text makeStyledTextNode(String content, RichTextFormatter.SpanType type, String baseColor, String codeColor, double fs, boolean highlighted) {
+            Text t = new Text(content);
+            String extraWeight = highlighted ? " -fx-font-weight: bold; -fx-underline: true;" : "";
+            switch (type) {
+                case BOLD -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-weight: bold; -fx-font-size: " + fs + "px;" + extraWeight);
+                case ITALIC -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-style: italic; -fx-font-size: " + fs + "px;" + extraWeight);
+                case CODE -> t.setStyle("-fx-fill: " + codeColor + "; -fx-font-family: 'Consolas', monospace; -fx-font-size: " + (fs - 1.0) + "px;" + extraWeight);
+                default -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-size: " + fs + "px;" + extraWeight);
+            }
+            return t;
         }
 
         private void buildMessengerStatusBox(MessageItem item) {
@@ -1785,25 +2191,21 @@ public class ChatConversationView extends BorderPane {
         }
 
         private void applyHighlightIntensity(double intensity) {
-            double alpha = intensity * 0.35;
-            if (alpha > 0.005) {
-                setStyle(
-                    "-fx-background-color: rgba(240, 178, 50, " + String.format(Locale.US, "%.3f", alpha) + "); " +
-                    "-fx-background-radius: 8px; " +
-                    "-fx-padding: 3px 6px;"
-                );
-            } else {
-                setStyle("-fx-background-color: transparent; -fx-padding: 3px 6px;");
+            setStyle("-fx-background-color: transparent; -fx-padding: 4px 6px;");
+            bubble.getStyleClass().remove("message-match-bubble");
+            if (intensity > 0.15) {
+                bubble.getStyleClass().add("message-match-bubble");
             }
         }
 
         @Override
         public void updateSelected(boolean selected) {
             super.updateSelected(selected);
-            if (getItem() != null && getItem().getHighlightIntensity() > 0.005) {
+            setStyle("-fx-background-color: transparent; -fx-padding: 4px 6px;");
+            if (getItem() != null) {
                 applyHighlightIntensity(getItem().getHighlightIntensity());
             } else {
-                setStyle("-fx-background-color: transparent; -fx-padding: 3px 6px;");
+                bubble.getStyleClass().remove("message-match-bubble");
             }
         }
     }
