@@ -28,8 +28,8 @@ Ngoại lệ:
 
 | Task | Spec | Đầu ra chính | Phụ thuộc |
 | :--- | :--- | :--- | :--- |
-| **H3** | `h3-admin-user-service.md` | `AdminUserDAO`, `AdminUserService`, `AdminUserHandlers`, `AdminHandlers.registerAll`, `AccountSessionRevoker`, test | `00-context.md` |
-| **H4** | `h4-admin-stats-service.md` | `AdminStatsDAO`, `AdminStatsService`, handler thống kê (đăng ký thêm vào `AdminHandlers.registerAll`), test | H3 xong |
+| **H3** | `h3-admin-user-service.md` | `AdminUserDAO`, `AdminUserService`, `AdminUserHandlers`, `AdminHandlers.registerAll` (H4 đổi tên thành `AdminRequestHandler`), `AccountSessionRevoker`, test | `00-context.md` |
+| **H4** | `h4-admin-stats-service.md` | `AdminStatsDAO`, `AdminStatsService`, `AdminStatsHandlers`, đổi tên `AdminHandlers` → `AdminRequestHandler` (cổng vào Admin), test | H3 xong |
 | **H5** | `h5-admin-socket-client.md` | `AdminSocketClient`, `AdminLoginDialog`, `AdminLauncher` | `protocol.md`, H3/H4 đã có hợp đồng |
 | **H6** | `h6-admin-screens-wiring.md` | Nối 9 màn Admin từ `AdminDemoData` sang socket | H3, H4, H5 chạy được |
 
@@ -44,3 +44,16 @@ Thứ tự đã chốt: H3 → H4 → H5 → H6.
 - **Chạy một lớp test:** `mvn -q test -Dtest=<TênLớp>`.
 - **Subagent:** chỉ dùng khi cần, ưu tiên `Explore` (rẻ, chỉ đọc) để tìm trong mã; tránh `general-purpose` cho việc nhỏ.
 - **Kết thúc mỗi session:** ghi quyết định mới hoặc điểm còn dang dở vào spec của task đó; tick checkbox trong `docs/plan.md` khi xong cả task.
+
+## 5. Trạng thái skill (`/skills`)
+
+Mô tả của mọi skill đang bật được nạp vào mọi session (khoảng 4.300 token với cấu hình mặc định). Chỉnh một lần trước khi mở session H3 (phím Space để bật/tắt); thay đổi thường có hiệu lực rõ ràng ở session mới.
+
+| Giai đoạn | Trạng thái |
+| :--- | :--- |
+| **Mặc định (H3–H6)** | **Tắt** các skill claude.ai sync: `artifact-emulator`, `built-in-browser`, `chrome-browser`, `computer-use`, `deep-research`, `docs`, `google-workspace`, `import-memory`, `morning`, `pptx`, `skill-creator`, `xlsx`. **Tắt** các skill user: `banner-design`, `brand`, `design`, `design-system`, `slides`, `ui-styling` (dành cho web/Tailwind, không dùng cho JavaFX). **Tắt** `docx`, `pdf`. |
+| **H3, H4** (server, DAO, Service, test) | Không cần skill nào. |
+| **H5, H6** (nối UI Admin) | Giữ tắt. Chỉ bật `ui-ux-pro-max` khi sửa bố cục/giao diện, và đối chiếu gợi ý với JavaFX 21 và ứng dụng desktop. |
+| **Báo cáo cuối (C3)** | Bật `docx`, `pdf` khi viết `BaoCao.pdf` và báo cáo tự đánh giá; xong thì tắt lại. |
+
+- `/code-review` (bước 4) không nằm trong menu `/skills`; không cần bật hay tắt.

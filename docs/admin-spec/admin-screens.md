@@ -138,7 +138,7 @@
 ### 6.1 Ảnh hưởng tới triển khai
 
 - Các quy tắc trạng thái tại mục 2 đã được Hải đồng ý, thay thế các câu hỏi trước đây về chính sách thống kê.
-- Truy vấn FOF minh họa trong schema hiện chỉ loại chủ thể DELETED, chưa loại nút trung gian/đích DELETED. Bước Plan phải ghi nhận chênh lệch này; khi triển khai backend cần review và đồng bộ tài liệu/truy vấn dùng chung. Lượt này chưa sửa schema hoặc SQL.
+- Truy vấn FOF minh họa trong schema hiện chỉ loại chủ thể DELETED, chưa loại nút trung gian/đích DELETED. Chênh lệch này đã được đóng khi viết spec H4: `docs/database/schema.md` §4.5 đã thay bằng truy vấn loại `DELETED` ở mọi nút (xem `docs/admin-spec/specs/h4-admin-stats-service.md` §5.6).
 - Nghiệm thu bổ sung: xóa mềm một user mẫu làm giảm số bạn hiện tại phù hợp ở A3/A8 nhưng không làm mất đăng ký/lượt hoạt động cũ tại A7/A9/A10/A11; khóa user không làm mất quan hệ bạn bè.
 
 ### 6.2 Lựa chọn năm đã chốt

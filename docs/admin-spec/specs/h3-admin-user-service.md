@@ -3,6 +3,7 @@
 > **Trạng thái:** Spec đã duyệt với Hải ngày 30/11/2026; Minh đã đồng ý phần vùng chung (§8) ngày 01/12/2026. Mục 8.1–8.4 đã làm xong.
 > **Ngữ cảnh chung:** [00-context.md](00-context.md). Spec này chỉ ghi phần riêng của H3; nếu mâu thuẫn với `schema.md` hoặc `protocol.md` thì tài liệu gốc thắng và phải sửa lại spec.
 > **Nhánh:** `feat/admin-db`.
+> **Ghi chú 04/12/2026:** trong H4, `AdminHandlers` được đổi tên thành `AdminRequestHandler` (theo `plan.md`, Minh đồng ý). Spec này giữ tên cũ như lúc triển khai H3; tên hiện hành xem [h4-admin-stats-service.md](h4-admin-stats-service.md) quyết định 16.
 
 ## 1. Quyết định đã chốt trong buổi viết spec
 

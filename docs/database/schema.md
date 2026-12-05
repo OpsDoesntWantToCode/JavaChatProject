@@ -397,30 +397,34 @@ Ngoài 17 chỉ mục tường minh, 13 khóa chính và 3 ràng buộc `UNIQUE`
 - **Gửi tin:** Server sinh IV 12 byte ngẫu nhiên (Base64 16 ký tự), mã hóa nội dung bằng `AES/GCM/NoPadding` với DEK của nhóm, chèn vào `group_messages`.
 
 ### 4.5 Các câu Truy vấn Thống kê Phức tạp cho Admin
-- **Bạn của bạn (Friend-of-Friends — Yêu cầu 7):** Đếm số bạn bậc 2, loại trừ chính mình và bạn trực tiếp:
+- **Bạn của bạn (Friend-of-Friends — Yêu cầu 7):** Đếm số bạn bậc 2, loại trừ chính mình, bạn trực tiếp và mọi tài khoản `DELETED` ở **mọi nút** của đồ thị (không chỉ chủ thể). Số bạn trực tiếp phải bằng độ dài danh sách bạn bè của cùng user:
   ```sql
-  WITH direct_friends AS (
-      SELECT user_id_1 AS u_id, user_id_2 AS friend_id FROM friendships
-      UNION
-      SELECT user_id_2 AS u_id, user_id_1 AS friend_id FROM friendships
+  WITH alive AS (SELECT id FROM users WHERE status <> 'DELETED'),
+  edges AS (
+      SELECT f.user_id_1 AS a, f.user_id_2 AS b FROM friendships f
+      JOIN alive x ON x.id = f.user_id_1 JOIN alive y ON y.id = f.user_id_2
+      UNION ALL
+      SELECT f.user_id_2, f.user_id_1 FROM friendships f
+      JOIN alive x ON x.id = f.user_id_1 JOIN alive y ON y.id = f.user_id_2
   ),
-  fof_raw AS (
-      SELECT df1.u_id AS user_id, df2.friend_id AS fof_id
-      FROM direct_friends df1
-      JOIN direct_friends df2 ON df1.friend_id = df2.u_id
-      WHERE df2.friend_id != df1.u_id
-        AND df2.friend_id NOT IN (SELECT friend_id FROM direct_friends WHERE u_id = df1.u_id)
+  direct AS (SELECT a, COUNT(*) AS cnt FROM edges GROUP BY a),
+  fof AS (
+      SELECT e1.a, COUNT(DISTINCT e2.b) AS cnt
+      FROM edges e1 JOIN edges e2 ON e2.a = e1.b
+      WHERE e2.b <> e1.a
+        AND NOT EXISTS (SELECT 1 FROM edges e3 WHERE e3.a = e1.a AND e3.b = e2.b)
+      GROUP BY e1.a
   )
   SELECT u.id, u.username, u.full_name, u.created_at,
-         COUNT(DISTINCT df.friend_id) AS direct_friends_count,
-         COUNT(DISTINCT fof.fof_id) AS friends_of_friends_count
+         COALESCE(d.cnt, 0) AS direct_friends_count,
+         COALESCE(f.cnt, 0) AS friends_of_friends_count
   FROM users u
-  LEFT JOIN direct_friends df ON u.id = df.u_id
-  LEFT JOIN fof_raw fof ON u.id = fof.user_id
-  WHERE u.status != 'DELETED'
-  GROUP BY u.id, u.username, u.full_name, u.created_at
-  ORDER BY u.created_at DESC;
+  LEFT JOIN direct d ON d.a = u.id
+  LEFT JOIN fof f ON f.a = u.id
+  WHERE u.status <> 'DELETED'
+  ORDER BY lower(u.full_name), u.id;
   ```
+  `UNION ALL` không sinh trùng vì khóa chính `(user_id_1, user_id_2)` và `CHECK (user_id_1 < user_id_2)`. Triển khai thực tế: `docs/admin-spec/specs/h4-admin-stats-service.md` §5.6.
 - **Người dùng hoạt động trong khoảng thời gian (Yêu cầu 8):** Đếm lượt mở app, số người đã chat, số nhóm đã chat:
   ```sql
   SELECT u.id, u.username, u.full_name,
@@ -444,6 +448,7 @@ Ngoài 17 chỉ mục tường minh, 13 khóa chính và 3 ràng buộc `UNIQUE`
   ORDER BY u.id ASC;
   ```
 - **Biểu đồ 12 tháng theo năm (Yêu cầu 9):**
+  *Ghi chú:* bản dưới là minh họa theo múi giờ phiên DB. Server thực tế đếm theo tháng **giờ Việt Nam** (`created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'`) với khoảng năm do Java truyền vào, rồi tự lấp đủ 12 tháng (tháng thiếu = 0); xem `h4-admin-stats-service.md` §5.8.
   ```sql
   WITH months AS (
       SELECT generate_series(
