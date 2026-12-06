@@ -57,25 +57,28 @@ public class CustomTitleBar extends HBox {
         this.stage = stage;
         this.onLockAction = onLockAction;
 
-        setPrefHeight(32);
-        setMinHeight(32);
-        setMaxHeight(32);
+        setPrefHeight(34);
+        setMinHeight(34);
+        setMaxHeight(34);
         setAlignment(Pos.CENTER_LEFT);
         setStyle(
-            "-fx-background-color: -bg-outer; " +
+            "-fx-background-color: -bg-nav-rail; " +
             "-fx-border-color: transparent transparent -border-subtle transparent; " +
             "-fx-border-width: 0 0 1px 0; " +
-            "-fx-padding: 0 0 0 12px;"
+            "-fx-padding: 0 0 0 14px;"
         );
 
-        // 1. Icon & Tiêu đề ứng dụng bên trái
+        // 1. Icon vuông bo góc 6px & Tiêu đề ứng dụng bên trái chuẩn Figma
         HBox titleBox = new HBox(8);
         titleBox.setAlignment(Pos.CENTER_LEFT);
 
         StackPane iconBadge = new StackPane();
-        Circle c = new Circle(10, Color.web("#3653C4"));
+        iconBadge.setPrefSize(20, 20);
+        iconBadge.setMinSize(20, 20);
+        iconBadge.setMaxSize(20, 20);
+        iconBadge.setStyle("-fx-background-color: -accent-primary; -fx-background-radius: 6px;");
         Node svgIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 11, JavaFXTheme.IconTone.ON_ACCENT);
-        iconBadge.getChildren().addAll(c, svgIcon);
+        iconBadge.getChildren().add(svgIcon);
 
         lblTitle.setText(titleText);
         lblTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: -text-secondary;");

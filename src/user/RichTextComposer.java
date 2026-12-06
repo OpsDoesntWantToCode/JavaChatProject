@@ -44,11 +44,27 @@ public final class RichTextComposer extends StackPane {
     private final ReadOnlyStringWrapper markdownProperty = new ReadOnlyStringWrapper(this, "text", "");
 
     private final ScrollPane scrollPane = new ScrollPane();
-    private final StackPane editorLayer = new StackPane();
-    private final Label lblPrompt = new Label();
+    private final javafx.scene.layout.Pane codeBgLayer = new javafx.scene.layout.Pane();
     private final Path selectionPath = new Path();
     private final TextFlow textFlow = new TextFlow();
     private final Path caretPath = new Path();
+    private final StackPane editorLayer = new StackPane() {
+        @Override
+        protected void layoutChildren() {
+            super.layoutChildren();
+            double tx = textFlow.getLayoutX();
+            double ty = textFlow.getLayoutY();
+            codeBgLayer.setLayoutX(tx);
+            codeBgLayer.setLayoutY(ty);
+            selectionPath.setLayoutX(tx);
+            selectionPath.setLayoutY(ty);
+            caretPath.setLayoutX(tx);
+            caretPath.setLayoutY(ty);
+            updateCodeBackgrounds();
+            updateCaretAndSelection();
+        }
+    };
+    private final Label lblPrompt = new Label();
     private final Timeline caretBlink;
 
     private Runnable onSubmit;
@@ -56,9 +72,11 @@ public final class RichTextComposer extends StackPane {
     private Runnable onStyleStateChanged;
     private boolean caretBlinkVisible = true;
     private boolean hasTrailingGhost = false;
+    private String imeComposedText = "";
 
     public RichTextComposer() {
         setFocusTraversable(true);
+        setPickOnBounds(true);
         setCursor(Cursor.TEXT);
         setAlignment(Pos.TOP_LEFT);
         setMinHeight(MIN_EDITOR_HEIGHT);
@@ -71,28 +89,35 @@ public final class RichTextComposer extends StackPane {
         lblPrompt.setStyle("-fx-font-size: 13.5px; -fx-text-fill: -text-muted; -fx-padding: 2px 4px;");
         StackPane.setAlignment(lblPrompt, Pos.TOP_LEFT);
 
+        codeBgLayer.setMouseTransparent(true);
+        codeBgLayer.setManaged(false);
+
         selectionPath.setMouseTransparent(true);
+        selectionPath.setManaged(false);
         selectionPath.setStroke(null);
         selectionPath.setFill(Color.web("#3653C4", 0.24));
 
         textFlow.setPadding(new Insets(2, 4, 2, 4));
         textFlow.setLineSpacing(3.0);
+        textFlow.setMaxWidth(Double.MAX_VALUE);
         textFlow.setMouseTransparent(true);
 
         caretPath.setMouseTransparent(true);
+        caretPath.setManaged(false);
         caretPath.setStrokeWidth(1.6);
         caretPath.setStroke(Color.web("#192230"));
         caretPath.setVisible(false);
 
+        editorLayer.setPickOnBounds(true);
+        editorLayer.setStyle("-fx-background-color: transparent;");
         editorLayer.setAlignment(Pos.TOP_LEFT);
         editorLayer.setPadding(new Insets(2, 0, 2, 0));
-        editorLayer.getChildren().addAll(lblPrompt, selectionPath, textFlow, caretPath);
-        StackPane.setAlignment(selectionPath, Pos.TOP_LEFT);
+        editorLayer.getChildren().addAll(lblPrompt, codeBgLayer, selectionPath, textFlow, caretPath);
         StackPane.setAlignment(textFlow, Pos.TOP_LEFT);
-        StackPane.setAlignment(caretPath, Pos.TOP_LEFT);
 
         scrollPane.setContent(editorLayer);
         scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scrollPane.getStyleClass().addAll("transparent-scroll", "wysiwyg-composer-scroll");
@@ -134,17 +159,20 @@ public final class RichTextComposer extends StackPane {
     }
 
     public void setText(String markdown) {
+        imeComposedText = "";
         doc.setFromMarkdown(markdown);
         renderDocument();
     }
 
     public void clear() {
+        imeComposedText = "";
         doc.clear();
         renderDocument();
     }
 
     public void insertText(String text) {
         if (text == null || text.isEmpty()) return;
+        imeComposedText = "";
         doc.insertText(text);
         renderDocument();
     }
@@ -200,7 +228,10 @@ public final class RichTextComposer extends StackPane {
     }
 
     private void setupMouseHandlers() {
-        editorLayer.setOnMousePressed(e -> {
+        javafx.event.EventHandler<javafx.scene.input.MouseEvent> pressHandler = e -> {
+            if (e.getTarget() instanceof javafx.scene.Node n && isInsideScrollBar(n)) {
+                return;
+            }
             requestFocus();
             if (e.getButton() != MouseButton.PRIMARY) return;
             Point2D p = textFlow.sceneToLocal(e.getSceneX(), e.getSceneY());
@@ -214,21 +245,40 @@ public final class RichTextComposer extends StackPane {
             updateCaretAndSelection();
             notifyStyleState();
             e.consume();
-        });
+        };
 
-        editorLayer.setOnMouseDragged(e -> {
+        addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED, pressHandler);
+        editorLayer.setOnMousePressed(pressHandler);
+
+        javafx.event.EventHandler<javafx.scene.input.MouseEvent> dragHandler = e -> {
             if (!e.isPrimaryButtonDown()) return;
+            if (e.getTarget() instanceof javafx.scene.Node n && isInsideScrollBar(n)) {
+                return;
+            }
             Point2D p = textFlow.sceneToLocal(e.getSceneX(), e.getSceneY());
             int idx = clampIndexToText(textFlow.hitTest(p));
             doc.moveCaret(idx, true);
             updateCaretAndSelection();
             notifyStyleState();
             e.consume();
-        });
+        };
+        addEventHandler(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, dragHandler);
+        editorLayer.setOnMouseDragged(dragHandler);
+    }
+
+    private boolean isInsideScrollBar(javafx.scene.Node node) {
+        javafx.scene.Node cur = node;
+        while (cur != null && cur != this) {
+            if (cur instanceof javafx.scene.control.ScrollBar) {
+                return true;
+            }
+            cur = cur.getParent();
+        }
+        return false;
     }
 
     private void setupKeyHandlers() {
-        setOnKeyPressed(e -> {
+        addEventHandler(KeyEvent.KEY_PRESSED, e -> {
             boolean shortcut = e.isShortcutDown();
             KeyCode code = e.getCode();
 
@@ -356,12 +406,13 @@ public final class RichTextComposer extends StackPane {
             }
         });
 
-        setOnKeyTyped(e -> {
-            if (e.isControlDown() || e.isMetaDown()) return;
+        addEventHandler(KeyEvent.KEY_TYPED, e -> {
+            if ((e.isControlDown() && !e.isAltDown()) || e.isMetaDown()) return;
             String ch = e.getCharacter();
             if (ch == null || ch.isEmpty()) return;
             char first = ch.charAt(0);
             if (first < 0x20 || first == 0x7F) return;
+            imeComposedText = "";
             doc.insertText(ch);
             renderDocument();
             e.consume();
@@ -398,28 +449,53 @@ public final class RichTextComposer extends StackPane {
         setOnInputMethodTextChanged(e -> {
             String committed = e.getCommitted();
             if (committed != null && !committed.isEmpty()) {
+                imeComposedText = "";
                 doc.insertText(committed);
-                renderDocument();
             }
+            StringBuilder composed = new StringBuilder();
+            if (e.getComposed() != null) {
+                for (javafx.scene.input.InputMethodTextRun run : e.getComposed()) {
+                    if (run.getText() != null) {
+                        composed.append(run.getText());
+                    }
+                }
+            }
+            imeComposedText = composed.toString();
+            renderDocument();
         });
     }
 
     private void renderDocument() {
         textFlow.getChildren().clear();
         double baseFs = JavaFXTheme.getCurrentFontSize() > 0 ? JavaFXTheme.getCurrentFontSize() : 14.0;
+        boolean dark = JavaFXTheme.isDarkMode();
+        Color normalFill = Color.web(dark ? "#ECEFF5" : "#192230");
+        Color codeFill = Color.web(dark ? "#93C5FD" : "#3653C4");
+
+        int caretPos = doc.getCaret();
+        int cursor = 0;
+        boolean imeInserted = imeComposedText.isEmpty();
 
         for (StyledRun run : doc.getRuns()) {
-            Text t = new Text(run.text());
-            if (run.isCode()) {
-                t.setStyle("-fx-fill: -accent-primary; -fx-font-family: 'Consolas', monospace; -fx-font-size: " + (baseFs - 1.0) + "px;");
+            String runText = run.text();
+            int runEnd = cursor + runText.length();
+            if (!imeInserted && caretPos >= cursor && caretPos <= runEnd) {
+                int split = caretPos - cursor;
+                if (split > 0) {
+                    textFlow.getChildren().add(createStyledRunText(runText.substring(0, split), run, baseFs, normalFill, codeFill));
+                }
+                textFlow.getChildren().add(createImeComposedNode(imeComposedText, baseFs, normalFill));
+                if (split < runText.length()) {
+                    textFlow.getChildren().add(createStyledRunText(runText.substring(split), run, baseFs, normalFill, codeFill));
+                }
+                imeInserted = true;
             } else {
-                StringBuilder sb = new StringBuilder("-fx-fill: -text-normal")
-                        .append("; -fx-font-size: ").append(baseFs).append("px;");
-                if (run.isBold()) sb.append(" -fx-font-weight: bold;");
-                if (run.isItalic()) sb.append(" -fx-font-style: italic;");
-                t.setStyle(sb.toString());
+                textFlow.getChildren().add(createStyledRunText(runText, run, baseFs, normalFill, codeFill));
             }
-            textFlow.getChildren().add(t);
+            cursor = runEnd;
+        }
+        if (!imeInserted) {
+            textFlow.getChildren().add(createImeComposedNode(imeComposedText, baseFs, normalFill));
         }
 
         String plain = doc.getPlainText();
@@ -431,18 +507,71 @@ public final class RichTextComposer extends StackPane {
             textFlow.getChildren().add(ghost);
         }
 
-        lblPrompt.setVisible(doc.isEmpty());
-        lblPrompt.setManaged(doc.isEmpty());
+        boolean emptyVisible = doc.isEmpty() && imeComposedText.isEmpty();
+        lblPrompt.setVisible(emptyVisible);
+        lblPrompt.setManaged(emptyVisible);
         markdownProperty.set(doc.toMarkdown());
 
         caretBlinkVisible = true;
         notifyStyleState();
+        updateAutoHeight();
         Platform.runLater(() -> {
             editorLayer.applyCss();
             editorLayer.layout();
             updateAutoHeight();
+            updateCodeBackgrounds();
             updateCaretAndSelection();
         });
+    }
+
+    private Text createStyledRunText(String text, StyledRun run, double baseFs, Color normalFill, Color codeFill) {
+        Text t = new Text(text);
+        if (run.isCode()) {
+            t.setFill(codeFill);
+            t.setStyle("-fx-font-family: 'Consolas', monospace; -fx-font-size: " + (baseFs - 1.0) + "px;");
+        } else {
+            t.setFill(normalFill);
+            StringBuilder sb = new StringBuilder("-fx-font-size: ").append(baseFs).append("px;");
+            if (run.isBold()) sb.append(" -fx-font-weight: bold;");
+            if (run.isItalic()) sb.append(" -fx-font-style: italic;");
+            t.setStyle(sb.toString());
+        }
+        return t;
+    }
+
+    private Text createImeComposedNode(String text, double baseFs, Color normalFill) {
+        Text t = new Text(text);
+        t.setFill(normalFill);
+        t.setUnderline(true);
+        t.setStyle("-fx-font-size: " + baseFs + "px;");
+        return t;
+    }
+
+    private void updateCodeBackgrounds() {
+        codeBgLayer.getChildren().clear();
+        if (doc.isEmpty()) return;
+        boolean dark = JavaFXTheme.isDarkMode();
+        Color fill = dark ? Color.web("#6B84EC", 0.20) : Color.web("#DCE4FA");
+        int offset = 0;
+        for (StyledRun run : doc.getRuns()) {
+            int len = run.text().length();
+            if (run.isCode() && len > 0) {
+                PathElement[] shape = textFlow.rangeShape(offset, offset + len);
+                if (shape != null && shape.length > 0) {
+                    Path tmp = new Path(shape);
+                    Bounds b = tmp.getLayoutBounds();
+                    if (b.getWidth() > 0 && b.getHeight() > 0) {
+                        javafx.scene.shape.Rectangle pill = new javafx.scene.shape.Rectangle(
+                                b.getMinX() - 2, b.getMinY() + 1, b.getWidth() + 4, Math.max(16, b.getHeight() - 1));
+                        pill.setArcWidth(6);
+                        pill.setArcHeight(6);
+                        pill.setFill(fill);
+                        codeBgLayer.getChildren().add(pill);
+                    }
+                }
+            }
+            offset += len;
+        }
     }
 
     private void updateAutoHeight() {
@@ -468,11 +597,11 @@ public final class RichTextComposer extends StackPane {
 
         caretPath.getElements().clear();
         if (isFocused() && caretBlinkVisible) {
-            int caretIdx = Math.min(doc.getCaret(), doc.length());
+            int caretIdx = Math.min(doc.getCaret() + imeComposedText.length(), doc.length() + imeComposedText.length());
             PathElement[] caretEls = textFlow.caretShape(caretIdx, true);
-            if (caretEls.length == 0 && doc.isEmpty()) {
-                caretPath.getElements().add(new javafx.scene.shape.MoveTo(6, 4));
-                caretPath.getElements().add(new javafx.scene.shape.LineTo(6, 22));
+            if (caretEls.length == 0) {
+                caretPath.getElements().add(new javafx.scene.shape.MoveTo(4, 3));
+                caretPath.getElements().add(new javafx.scene.shape.LineTo(4, 21));
             } else {
                 caretPath.getElements().addAll(caretEls);
             }

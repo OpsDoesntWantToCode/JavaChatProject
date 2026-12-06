@@ -78,7 +78,7 @@ public class SpamReportDialog {
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.MUTED));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -99,26 +99,35 @@ public class SpamReportDialog {
         // 2. Thẻ hiển thị đối tượng bị báo cáo
         HBox targetBox = new HBox(12);
         targetBox.setAlignment(Pos.CENTER_LEFT);
-        targetBox.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 10px 14px;");
+        targetBox.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-padding: 12px 14px;");
 
-        Circle avt = new Circle(16);
+        Circle avt = new Circle(18);
         avt.setStyle("-fx-fill: -status-danger;");
-        StackPane avtIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 16, JavaFXTheme.IconTone.ON_ACCENT);
+        StackPane avtIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 17, JavaFXTheme.IconTone.ON_ACCENT);
         StackPane avtBox = new StackPane(avt, avtIcon);
 
         VBox targetMeta = new VBox(2);
         Label lblTName = new Label("Đối tượng: " + targetName);
-        lblTName.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-        Label lblTUser = new Label(targetUsername);
-        lblTUser.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
+        lblTName.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        String cleanHandle = targetUsername != null ? targetUsername.trim() : "";
+        String displayHandle = cleanHandle.isEmpty() ? "" : (cleanHandle.startsWith("@") ? cleanHandle : "@" + cleanHandle);
+        String subMetaText = displayHandle.isEmpty()
+                ? "Lịch sử đối soát lưu vào spam_reports"
+                : displayHandle + " · Lịch sử đối soát lưu vào spam_reports";
+        Label lblTUser = new Label(subMetaText);
+        lblTUser.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
         targetMeta.getChildren().addAll(lblTName, lblTUser);
 
         targetBox.getChildren().addAll(avtBox, targetMeta);
 
         // 3. Phân loại lý do vi phạm
         VBox reasonsBox = new VBox(10);
-        Label lblReasonTitle = new Label("LÝ DO BÁO CÁO VI PHẠM *");
+        Label lblReasonTitle = new Label("LÝ DO BÁO CÁO VI PHẠM");
         lblReasonTitle.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        Label lblReasonStar = new Label("*");
+        lblReasonStar.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -status-danger;");
+        HBox reasonHeader = new HBox(3, lblReasonTitle, lblReasonStar);
+        reasonHeader.setAlignment(Pos.CENTER_LEFT);
 
         ToggleGroup reasonGroup = new ToggleGroup();
         RadioButton rb1 = new RadioButton("Gửi tin nhắn Spam / Quảng cáo rác phiền toái");
@@ -132,7 +141,7 @@ public class SpamReportDialog {
         rb4.setToggleGroup(reasonGroup);
         rb1.setSelected(true);
 
-        reasonsBox.getChildren().addAll(lblReasonTitle, rb1, rb2, rb3, rb4);
+        reasonsBox.getChildren().addAll(reasonHeader, rb1, rb2, rb3, rb4);
 
         // 4. Vùng nhập chi tiết
         VBox detailBox = new VBox(6);
@@ -154,6 +163,7 @@ public class SpamReportDialog {
 
         Button btnCancel = new Button("Hủy bỏ");
         btnCancel.getStyleClass().add("btn-secondary");
+        btnCancel.setStyle("-fx-pref-height: 40px; -fx-padding: 0 18px;");
         btnCancel.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyTactileButton(btnCancel);
 
@@ -161,6 +171,7 @@ public class SpamReportDialog {
         btnSubmit.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 15, JavaFXTheme.IconTone.ON_ACCENT));
         btnSubmit.setGraphicTextGap(6);
         btnSubmit.getStyleClass().add("btn-danger-solid");
+        btnSubmit.setStyle("-fx-pref-height: 40px; -fx-padding: 0 18px;");
         JavaFXTheme.applyTactileButton(btnSubmit);
         btnSubmit.setOnAction(e -> {
             RadioButton selected = (RadioButton) reasonGroup.getSelectedToggle();
@@ -196,7 +207,8 @@ public class SpamReportDialog {
         root.getChildren().addAll(headerRow, targetBox, reasonsBox, detailBox, buttonBar);
         root.setPrefWidth(480);
 
-        Scene scene = new Scene(root, 480, 500);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -211,7 +223,10 @@ public class SpamReportDialog {
 
         dialog.setScene(scene);
         dialog.setResizable(false);
-        dialog.setOnShown(e -> JavaFXTheme.applyModalEntrance(root));
+        dialog.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialog, parentStage);
+            JavaFXTheme.applyModalEntrance(root);
+        });
         return dialog;
     }
 }

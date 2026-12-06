@@ -84,7 +84,7 @@ public class MemberAddDialog {
         HBox headerRow = new HBox(8);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblHeader = new Label("Thêm bạn bè vào nhóm");
+        Label lblHeader = new Label("Thêm thành viên vào nhóm");
         lblHeader.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USER_PLUS, 18, JavaFXTheme.IconTone.ACCENT));
         lblHeader.setGraphicTextGap(8);
         lblHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
@@ -93,7 +93,7 @@ public class MemberAddDialog {
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.MUTED));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -113,35 +113,33 @@ public class MemberAddDialog {
 
         // 2. Ô nhập Username
         VBox inputGroup = new VBox(8);
-        Label lblPrompt = new Label("NHẬP USERNAME THÀNH VIÊN *");
-        lblPrompt.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        HBox lblPrompt = JavaFXTheme.createFieldLabel("Nhập username thành viên", true);
 
         TextField txtInput = new TextField();
-        txtInput.setPromptText("Ví dụ: lan.nguyen hoặc @lan.nguyen...");
+        txtInput.setPromptText("Ví dụ: @lananh_design hoặc lan.nguyen...");
         txtInput.getStyleClass().add("text-field");
+        txtInput.setStyle("-fx-pref-height: 42px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 14px;");
 
-        Label lblHint = new Label("Thành viên được thêm có thể đọc lịch sử tin nhắn mới và tham gia chat nhóm.");
+        Label lblHint = new Label("Nhấn Enter để thêm ngay · Hệ thống tự kiểm tra tài khoản tồn tại.");
         lblHint.setWrapText(true);
         lblHint.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-line-spacing: 2px;");
 
         inputGroup.getChildren().addAll(lblPrompt, txtInput, lblHint);
 
         // 3. Nút hành động
-        HBox buttonRow = new HBox(12);
+        HBox buttonRow = new HBox(10);
         buttonRow.setAlignment(Pos.CENTER_RIGHT);
-        buttonRow.setPadding(new Insets(8, 0, 0, 0));
+        buttonRow.setPadding(new Insets(6, 0, 0, 0));
 
-        Button btnCancel = new Button("Hủy bỏ");
+        Button btnCancel = new Button("Hủy");
         btnCancel.getStyleClass().add("btn-secondary");
-        btnCancel.setStyle("-fx-font-size: 13px; -fx-padding: 8px 18px;");
+        btnCancel.setStyle("-fx-font-size: 13px; -fx-pref-height: 40px; -fx-padding: 0 18px;");
         btnCancel.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyTactileButton(btnCancel);
 
         Button btnAdd = new Button("Thêm vào nhóm");
-        btnAdd.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USER_PLUS, 16, JavaFXTheme.IconTone.ON_ACCENT));
-        btnAdd.setGraphicTextGap(6);
         btnAdd.getStyleClass().add("btn-primary");
-        btnAdd.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 8px 18px;");
+        btnAdd.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnAdd);
         btnAdd.setOnAction(e -> {
             String val = txtInput.getText().trim();
@@ -172,7 +170,6 @@ public class MemberAddDialog {
             }
             JavaFXTheme.closeModalWithAnimation(dialog, root);
         });
-        JavaFXTheme.applyTactileButton(btnAdd);
 
         txtInput.setOnAction(e -> btnAdd.fire());
 
@@ -180,7 +177,8 @@ public class MemberAddDialog {
 
         root.getChildren().addAll(headerRow, inputGroup, buttonRow);
 
-        Scene scene = new Scene(root);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -195,6 +193,7 @@ public class MemberAddDialog {
 
         dialog.setScene(scene);
         dialog.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialog, parentStage);
             JavaFXTheme.applyModalEntrance(root);
             txtInput.requestFocus();
         });

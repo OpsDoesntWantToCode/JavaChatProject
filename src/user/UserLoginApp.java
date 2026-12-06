@@ -62,10 +62,10 @@ public class UserLoginApp extends Application {
         masterRoot.getStyleClass().add("ambient-canvas");
         masterRoot.setAlignment(Pos.CENTER);
 
-        // Form Container luôn căn giữa tuyệt đối
+        // Form Container luôn căn giữa tuyệt đối (padding do từng view quản lý đồng nhất)
         formContainer = new StackPane();
         formContainer.setAlignment(Pos.CENTER);
-        formContainer.setPadding(new Insets(24));
+        formContainer.setPadding(Insets.EMPTY);
 
         // Đặt LoginView vào formContainer ban đầu
         formContainer.getChildren().add(loginView.getView());

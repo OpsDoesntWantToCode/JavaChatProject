@@ -21,6 +21,7 @@ import shared.ClientConfig;
 import shared.dto.DirectConversationSummaryDTO;
 import shared.dto.DirectMessageDTO;
 import shared.dto.FriendRequestDTO;
+import shared.dto.GlobalSearchHitDTO;
 import shared.dto.GroupDTO;
 import shared.dto.GroupMemberDTO;
 import shared.dto.UserDTO;
@@ -38,11 +39,13 @@ import user.UserUiModel.ConversationSummary;
  */
 public final class UiVisualSnapshotRunner {
     private static final Path OUT_DIR = Path.of(
-            "C:\\Users\\ASUS\\.gemini\\antigravity\\brain\\006bd102-7a70-4012-8140-25f32d572f75\\scratch\\screenshots");
+            System.getProperty("snapshot.out.dir", "target/ui-snapshots"));
 
     public static void main(String[] args) throws Exception {
         System.setProperty("prism.lcdtext", "true");
         Files.createDirectories(OUT_DIR);
+        int originalTheme = JavaFXTheme.getCurrentThemeIndex();
+        double originalFont = JavaFXTheme.getCurrentFontSize();
 
         CountDownLatch started = new CountDownLatch(1);
         Platform.startup(started::countDown);
@@ -63,11 +66,14 @@ public final class UiVisualSnapshotRunner {
         Platform.runLater(() -> {
             try {
                 // 1. Auth Views (Light, Inline Error, Dark)
+                JavaFXTheme.applyThemeToScene(null, 0, 14.0);
                 capture(new UserLoginView(api, () -> {}, () -> {}, u -> {}).getView(), 840, 560, 0, "01_login_light.png");
                 UserLoginView loginErr = new UserLoginView(api, () -> {}, () -> {}, u -> {});
                 loginErr.showInlineErrorForPreview("Tên đăng nhập hoặc mật khẩu không chính xác.");
                 capture(loginErr.getView(), 840, 560, 0, "01_login_error_light.png");
+                JavaFXTheme.applyThemeToScene(null, 1, 14.0);
                 capture(new UserLoginView(api, () -> {}, () -> {}, u -> {}).getView(), 840, 560, 1, "01_login_dark.png");
+                JavaFXTheme.applyThemeToScene(null, 0, 14.0);
                 capture(new UserRegisterView(api, () -> {}).getView(), 780, 720, 0, "02_register_light.png");
                 capture(new UserForgotPasswordView(api, () -> {}).getView(), 540, 520, 0, "03_forgot_light.png");
 
@@ -79,6 +85,7 @@ public final class UiVisualSnapshotRunner {
                 captureFullWorkspace(api, socketClient, me, hai, lan, khoa, 1, "05_chat_dark.png");
 
                 // 4. Friends Management View with mock online friends & pending requests (embedded single-nav mode)
+                JavaFXTheme.applyThemeToScene(null, 0, 14.0);
                 FriendsManagementView friends = new FriendsManagementView(null, api, u -> {}, u -> {}, () -> {});
                 friends.setEmbeddedTabsVisible(false);
                 friends.setPreviewData(
@@ -91,14 +98,19 @@ public final class UiVisualSnapshotRunner {
                 captureGroupDrawer(me, hai, lan, khoa);
 
                 // 6. Settings Dialog (Tab 2: Appearance Light & Dark)
+                JavaFXTheme.applyThemeToScene(null, 0, 14.0);
                 UserSettingsDialog settingsLight = new UserSettingsDialog(null, api, me, u -> {});
                 settingsLight.selectTabForPreview(2);
+                settingsLight.syncThemeSelectionForPreview(0);
                 captureScene(settingsLight.getScene(), 0, "08_settings_appearance_light.png");
+                JavaFXTheme.applyThemeToScene(null, 1, 14.0);
                 UserSettingsDialog settingsDark = new UserSettingsDialog(null, api, me, u -> {});
                 settingsDark.selectTabForPreview(2);
+                settingsDark.syncThemeSelectionForPreview(1);
                 captureScene(settingsDark.getScene(), 1, "08_settings_appearance_dark.png");
+                JavaFXTheme.applyThemeToScene(null, 0, 14.0);
 
-                // 7. Global Search, Group Create, Member Add, Spam Report Modals (Light)
+                // 7. Global Search, Group Create, Member Add, Spam Report, Lightbox Modals (Light)
                 List<ConversationSummary> summaries = List.of(
                         ConversationSummary.fromDirect(new DirectConversationSummaryDTO(
                                 hai,
@@ -109,7 +121,16 @@ public final class UiVisualSnapshotRunner {
                                 new GroupDTO(10L, "Nhóm Đồ Án Java 21", me.id(), me.username(), true, 4, "2026-12-01T08:00:00Z"),
                                 "Đã cập nhật schema PostgreSQL", "2026-12-04T13:20:00Z", 2)
                 );
-                GlobalSearchDialog searchDlg = new GlobalSearchDialog(new Stage(), "database", summaries, api, (k, m) -> {});
+                GlobalSearchDialog searchDlg = new GlobalSearchDialog(new Stage(), "", summaries, api, (k, m) -> {});
+                searchDlg.renderPreviewResults(
+                        "database",
+                        List.of(summaries.get(1)),
+                        List.of(
+                                new GlobalSearchHitDTO("DIRECT", hai.id(), hai.fullName(), 101L, hai.fullName(),
+                                        "Đã kiểm thử script database.sql và hoàn tất migration PostgreSQL 16.", "2026-12-04T14:01:00Z"),
+                                new GlobalSearchHitDTO("GROUP", 10L, "Nhóm Đồ Án Java 21", 205L, lan.fullName(),
+                                        "Mình đẩy tài liệu schema database mới lên rồi nha.", "2026-12-04T13:20:00Z")
+                        ));
                 captureScene(searchDlg.getPreviewRoot().getScene(), 0, "09_global_search_light.png");
 
                 GroupCreateDialog createDlg = new GroupCreateDialog(new Stage(), List.of(hai, lan, khoa), hai, api, r -> {});
@@ -121,10 +142,27 @@ public final class UiVisualSnapshotRunner {
                 SpamReportDialog spamDlg = new SpamReportDialog(new Stage(), hai.id(), hai.fullName(), "@" + hai.username(), api, r -> {});
                 captureScene(spamDlg.createDialogStage().getScene(), 0, "12_spam_report_light.png");
 
+                byte[] lightboxJpg = createSampleJpeg(new java.awt.Color(54, 83, 196), new java.awt.Color(235, 240, 248));
+                ImagePayload lightboxPayload = new ImagePayload("image/jpeg", 1280, 720, lightboxJpg.length,
+                        "ui-soft-mist-preview.jpg", Base64.getEncoder().encodeToString(lightboxJpg));
+                ImageLightboxDialog lightboxDlg = new ImageLightboxDialog(null, lightboxPayload, hai.fullName(), "15:46");
+                captureScene(lightboxDlg.getStage().getScene(), 0, "13_lightbox_light.png");
+
+                captureFullWorkspace(api, socketClient, me, hai, lan, khoa, 0, 900, 640, "14_minsize_light.png");
+
+                // 8. Multi-color Emoji Picker (Dark) + Live Composer Typing Verification
+                JavaFXTheme.applyThemeToScene(null, 1, 14.0);
+                EmojiPickerPopover emojiPicker = new EmojiPickerPopover(em -> {});
+                BorderPane emojiShell = wrapInIslandShell(emojiPicker.getPreviewRoot());
+                capture(emojiShell, 392, 310, 1, "15_emoji_picker_dark.png");
+
+                verifyLiveComposerTyping(api, me);
+
                 System.out.println("SNAPSHOTS_OK: " + OUT_DIR);
             } catch (Exception ex) {
                 ex.printStackTrace();
             } finally {
+                JavaFXTheme.applyThemeToScene(null, originalTheme, originalFont);
                 socketClient.close();
                 done.countDown();
             }
@@ -142,6 +180,21 @@ public final class UiVisualSnapshotRunner {
             UserDTO khoa,
             int themeIdx,
             String fileName) throws Exception {
+        captureFullWorkspace(api, socketClient, me, hai, lan, khoa, themeIdx, 1340, 780, fileName);
+    }
+
+    private static void captureFullWorkspace(
+            UserServiceClient api,
+            UserSocketClient socketClient,
+            UserDTO me,
+            UserDTO hai,
+            UserDTO lan,
+            UserDTO khoa,
+            int themeIdx,
+            int width,
+            int height,
+            String fileName) throws Exception {
+        JavaFXTheme.applyThemeToScene(null, themeIdx, 14.0);
         byte[] sampleJpg = createSampleJpeg(new java.awt.Color(59, 91, 219), new java.awt.Color(236, 229, 218));
         byte[] sampleJpg2 = createSampleJpeg(new java.awt.Color(16, 185, 129), new java.awt.Color(220, 244, 236));
         byte[] sampleJpg3 = createSampleJpeg(new java.awt.Color(245, 158, 11), new java.awt.Color(254, 243, 199));
@@ -190,7 +243,43 @@ public final class UiVisualSnapshotRunner {
         if (composer != null) {
             composer.setText("Chốt **giao diện** `Sương Mây` *nhẹ mắt* nhé!");
         }
-        capture(workspace, 1340, 780, themeIdx, fileName);
+        capture(workspace, width, height, themeIdx, fileName);
+    }
+
+    private static void verifyLiveComposerTyping(UserServiceClient api, UserDTO me) {
+        ChatConversationView chat = new ChatConversationView(null, api, me, () -> {}, () -> {}, () -> {});
+        Scene scene = new Scene(chat, 800, 600);
+        java.net.URL css = UiVisualSnapshotRunner.class.getResource("theme.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        JavaFXTheme.applyThemeToScene(scene, 1, 14.0);
+        RichTextComposer composer = findComposer(chat);
+        if (composer == null) {
+            throw new AssertionError("Không tìm thấy RichTextComposer trong ChatConversationView");
+        }
+        composer.clear();
+        for (char c : "Xin chàoo".toCharArray()) {
+            composer.fireEvent(new javafx.scene.input.KeyEvent(
+                    javafx.scene.input.KeyEvent.KEY_TYPED, String.valueOf(c), "",
+                    javafx.scene.input.KeyCode.UNDEFINED, false, false, false, false));
+        }
+        composer.fireEvent(new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                javafx.scene.input.KeyCode.BACK_SPACE, false, false, false, false));
+        composer.fireEvent(new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                javafx.scene.input.KeyCode.B, false, true, false, false));
+        for (char c : " bạn".toCharArray()) {
+            composer.fireEvent(new javafx.scene.input.KeyEvent(
+                    javafx.scene.input.KeyEvent.KEY_TYPED, String.valueOf(c), "",
+                    javafx.scene.input.KeyCode.UNDEFINED, false, false, false, false));
+        }
+        String actual = composer.getText();
+        if (!"Xin chào** bạn**".equals(actual)) {
+            throw new AssertionError("RichTextComposer typing check failed! Expected 'Xin chào** bạn**' but got: " + actual);
+        }
+        System.out.println("COMPOSER_TYPING_OK: " + actual);
     }
 
     private static RichTextComposer findComposer(javafx.scene.Node node) {
@@ -262,7 +351,13 @@ public final class UiVisualSnapshotRunner {
     private static void captureScene(Scene scene, int themeIdx, String fileName) throws Exception {
         JavaFXTheme.applyThemeToScene(scene, themeIdx, 14.0);
         Parent root = scene.getRoot();
-        root.autosize();
+        root.applyCss();
+        if (scene.getWidth() > 0 && scene.getHeight() > 0) {
+            root.resizeRelocate(0, 0, scene.getWidth(), scene.getHeight());
+        } else {
+            root.autosize();
+        }
+        root.layout();
         root.applyCss();
         root.layout();
 

@@ -78,10 +78,10 @@ public class EmptyChatWelcomeView extends StackPane {
     }
 
     private void initSlides() {
-        // Slide 1: Chào mừng nhẹ nhàng, tối giản (không đoạn kỹ thuật dài)
+        // Slide 1: Chào mừng chuẩn E01 Figma
         slides.add(new CarouselSlide(
             "Chào mừng đến với Java Chat System!",
-            "",
+            "Trò chuyện trực tiếp, tạo nhóm mã hóa AES-GCM 256-bit và sử dụng Trợ lý AI ngay trên ứng dụng desktop JavaFX 21.",
             "Nhắn tin nhanh, bảo mật và kết nối tức thì",
             createWelcomeBubbleIllustration()
         ));
@@ -106,7 +106,7 @@ public class EmptyChatWelcomeView extends StackPane {
     private void buildUI() {
         // Cấu hình khối nội dung slide
         slideContentBox.setAlignment(Pos.CENTER);
-        slideContentBox.setMaxWidth(560);
+        slideContentBox.setMaxWidth(480);
         slideContentBox.setPadding(new Insets(24));
 
         lblTitle.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-text-alignment: center;");
@@ -142,7 +142,7 @@ public class EmptyChatWelcomeView extends StackPane {
         btnStartAction.getStyleClass().add("btn-primary");
         btnStartAction.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 16, JavaFXTheme.IconTone.ON_ACCENT));
         btnStartAction.setGraphicTextGap(8);
-        btnStartAction.setStyle("-fx-font-size: 13.5px; -fx-padding: 10px 24px; -fx-background-radius: 20px;");
+        btnStartAction.setStyle("-fx-font-size: 13.5px; -fx-padding: 10px 24px; -fx-background-radius: 20px; -fx-border-radius: 20px;");
         btnStartAction.setOnAction(e -> {
             if (onStartChat != null) {
                 onStartChat.run();
@@ -159,25 +159,26 @@ public class EmptyChatWelcomeView extends StackPane {
             btnStartAction
         );
 
-        // Các nút điều hướng < và > dùng SVG 1:1 + token semantic
+        // Các nút điều hướng < và > dùng SVG 1:1 + nền nổi chuẩn E01 Figma
         btnPrev.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 16, JavaFXTheme.IconTone.DEFAULT));
         btnPrev.getStyleClass().add("btn-secondary");
-        btnPrev.setStyle("-fx-background-radius: 20px; -fx-border-radius: 20px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-padding: 0;");
+        btnPrev.setStyle("-fx-background-color: -bg-elevated; -fx-background-radius: 999px; -fx-border-radius: 999px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-min-width: 40px; -fx-min-height: 40px; -fx-padding: 0;");
         btnPrev.setOnAction(e -> navigatePrev());
         JavaFXTheme.applyIconButton(btnPrev);
 
         btnNext.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_RIGHT, 16, JavaFXTheme.IconTone.DEFAULT));
         btnNext.getStyleClass().add("btn-secondary");
-        btnNext.setStyle("-fx-background-radius: 20px; -fx-border-radius: 20px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-padding: 0;");
+        btnNext.setStyle("-fx-background-color: -bg-elevated; -fx-background-radius: 999px; -fx-border-radius: 999px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-min-width: 40px; -fx-min-height: 40px; -fx-padding: 0;");
         btnNext.setOnAction(e -> navigateNext());
         JavaFXTheme.applyIconButton(btnNext);
 
-        getChildren().addAll(slideContentBox, btnPrev, btnNext);
-        StackPane.setAlignment(slideContentBox, Pos.CENTER);
-        StackPane.setAlignment(btnPrev, Pos.CENTER_LEFT);
-        StackPane.setMargin(btnPrev, new Insets(0, 0, 0, 32));
-        StackPane.setAlignment(btnNext, Pos.CENTER_RIGHT);
-        StackPane.setMargin(btnNext, new Insets(0, 32, 0, 0));
+        HBox carouselRow = new HBox(16, btnPrev, slideContentBox, btnNext);
+        carouselRow.setAlignment(Pos.CENTER);
+        carouselRow.setPadding(new Insets(16, 24, 16, 24));
+        HBox.setHgrow(slideContentBox, Priority.ALWAYS);
+
+        getChildren().add(carouselRow);
+        StackPane.setAlignment(carouselRow, Pos.CENTER);
     }
 
     public void navigateNext() {
@@ -245,46 +246,66 @@ public class EmptyChatWelcomeView extends StackPane {
     // =========================================================================
     private Node createWelcomeBubbleIllustration() {
         StackPane box = new StackPane();
-        box.setPrefSize(148, 148);
+        box.setPrefSize(156, 148);
 
-        Circle outer = new Circle(60);
-        outer.setStyle("-fx-fill: -accent-soft; -fx-stroke: -border-subtle; -fx-stroke-width: 1.5;");
+        Circle backdrop = new Circle(60);
+        backdrop.setStyle("-fx-fill: -accent-soft;");
 
-        Circle inner = new Circle(44);
-        inner.setStyle("-fx-fill: -bg-card; -fx-stroke: -border-subtle; -fx-stroke-width: 1;");
+        // Bong bóng nền sáng phía sau với 3 chấm xanh + chấm online xanh lá chuẩn E01
+        StackPane backGroup = new StackPane();
+        backGroup.setPrefSize(80, 48);
+        backGroup.setMaxSize(80, 48);
 
-        // Bong bóng chat phía sau (màu dịu nhẹ lệch góc trên phải)
-        Rectangle backBubble = new Rectangle(48, 34);
-        backBubble.setArcWidth(14);
-        backBubble.setArcHeight(14);
-        backBubble.setStyle("-fx-fill: -accent-soft; -fx-stroke: -accent-primary; -fx-stroke-width: 1.4;");
-        backBubble.setTranslateX(14);
-        backBubble.setTranslateY(-10);
+        Rectangle backBubble = new Rectangle(76, 44);
+        backBubble.setArcWidth(16);
+        backBubble.setArcHeight(16);
+        backBubble.setStyle("-fx-fill: -bg-elevated; -fx-stroke: -border-subtle; -fx-stroke-width: 1;");
 
-        // Bong bóng chat chính phía trước với 3 chấm trò chuyện thân thiện
-        Rectangle frontBubble = new Rectangle(54, 38);
-        frontBubble.setArcWidth(16);
-        frontBubble.setArcHeight(16);
-        frontBubble.setStyle("-fx-fill: -accent-primary;");
-
-        Circle tail = new Circle(5);
-        tail.setStyle("-fx-fill: -accent-primary;");
-        tail.setTranslateX(-21);
-        tail.setTranslateY(15);
-
-        HBox dots = new HBox(5);
-        dots.setAlignment(Pos.CENTER);
+        HBox backDots = new HBox(7);
+        backDots.setAlignment(Pos.CENTER);
         for (int i = 0; i < 3; i++) {
-            Circle dot = new Circle(3.2, Color.web("#F9FAFC"));
-            dot.setOpacity(0.94);
-            dots.getChildren().add(dot);
+            Circle dot = new Circle(3.2);
+            dot.setStyle("-fx-fill: -accent-primary;");
+            backDots.getChildren().add(dot);
         }
 
-        StackPane frontGroup = new StackPane(tail, frontBubble, dots);
-        frontGroup.setTranslateX(-8);
-        frontGroup.setTranslateY(6);
+        Circle onlineDot = new Circle(4.5);
+        onlineDot.setStyle("-fx-fill: -status-online; -fx-stroke: -bg-canvas; -fx-stroke-width: 1.5;");
+        StackPane.setAlignment(onlineDot, Pos.TOP_RIGHT);
+        StackPane.setMargin(onlineDot, new Insets(-2, -2, 0, 0));
 
-        box.getChildren().addAll(outer, inner, backBubble, frontGroup);
+        backGroup.getChildren().addAll(backBubble, backDots, onlineDot);
+        backGroup.setTranslateX(18);
+        backGroup.setTranslateY(-14);
+
+        // Bong bóng chính màu chàm phía trước với 2 thanh tin nhắn tối giản
+        StackPane frontGroup = new StackPane();
+        frontGroup.setPrefSize(84, 50);
+        frontGroup.setMaxSize(84, 50);
+
+        Rectangle frontBubble = new Rectangle(84, 48);
+        frontBubble.setArcWidth(18);
+        frontBubble.setArcHeight(18);
+        frontBubble.setStyle("-fx-fill: -accent-primary; -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.25), 14, 0, 0, 5);");
+
+        VBox lines = new VBox(6);
+        lines.setAlignment(Pos.CENTER_LEFT);
+        lines.setPadding(new Insets(0, 14, 0, 14));
+        Rectangle l1 = new Rectangle(46, 4.5);
+        l1.setArcWidth(4);
+        l1.setArcHeight(4);
+        l1.setFill(Color.web("#FFFFFF", 0.90));
+        Rectangle l2 = new Rectangle(30, 4.5);
+        l2.setArcWidth(4);
+        l2.setArcHeight(4);
+        l2.setFill(Color.web("#FFFFFF", 0.55));
+        lines.getChildren().addAll(l1, l2);
+
+        frontGroup.getChildren().addAll(frontBubble, lines);
+        frontGroup.setTranslateX(-14);
+        frontGroup.setTranslateY(14);
+
+        box.getChildren().addAll(backdrop, backGroup, frontGroup);
         return box;
     }
 
@@ -302,7 +323,7 @@ public class EmptyChatWelcomeView extends StackPane {
 
     private StackPane createAvatarCircle(String initials, double radius) {
         StackPane sp = new StackPane();
-        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(initials);
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(initials);
         Circle c = new Circle(radius, Color.web(tone.bgHex()));
         c.setStyle("-fx-stroke: -bg-canvas; -fx-stroke-width: 2.5;");
 

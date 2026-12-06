@@ -39,6 +39,7 @@ import user.UserUiModel.ConversationSummary;
  */
 public class GlobalSearchDialog {
 
+    private final Stage ownerStage;
     private final Stage dialogStage;
     private final List<ConversationSummary> conversations;
     private final UserServiceClient api;
@@ -50,6 +51,10 @@ public class GlobalSearchDialog {
     private final ScrollPane scrollPane = new ScrollPane(resultsContainer);
     private final Label lblResultSummary = new Label("Nhập từ khóa để bắt đầu tìm kiếm trên toàn hệ thống...");
     private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(300));
+    private final java.util.List<Node> navigableCards = new java.util.ArrayList<>();
+    private final java.util.List<Runnable> navigableActions = new java.util.ArrayList<>();
+    private int selectedNavIndex = -1;
+    private VBox modalCardRoot;
 
     // Filter Chips
     private String currentFilter = "all"; // all, messages, chats
@@ -63,11 +68,14 @@ public class GlobalSearchDialog {
             List<ConversationSummary> conversations,
             UserServiceClient api,
             BiConsumer<ConversationKey, Long> onNavigate) {
+        this.ownerStage = ownerStage;
         this.conversations = conversations != null ? conversations : List.of();
         this.api = Objects.requireNonNull(api, "api");
         this.onNavigate = onNavigate;
         this.dialogStage = new Stage();
-        this.dialogStage.initOwner(ownerStage);
+        if (ownerStage != null) {
+            this.dialogStage.initOwner(ownerStage);
+        }
         this.dialogStage.initModality(Modality.WINDOW_MODAL);
         this.dialogStage.initStyle(StageStyle.TRANSPARENT);
         this.dialogStage.setTitle("Tìm kiếm lịch sử chat");
@@ -81,6 +89,7 @@ public class GlobalSearchDialog {
 
     private void buildUI(String initialQuery) {
         VBox root = new VBox(14);
+        this.modalCardRoot = root;
         root.setPadding(new Insets(20, 24, 20, 24));
         root.getStyleClass().add("lightbox-card");
         root.setPrefWidth(680);
@@ -117,26 +126,32 @@ public class GlobalSearchDialog {
             dialogStage.setY(e.getScreenY() + dragDelta[1]);
         });
 
-        // 2. Search Input Row
-        HBox inputRow = new HBox(8);
+        // 2. Search Input Row (khung đơn liền mạch chuẩn modal_search Figma — không viền đôi)
+        HBox inputRow = new HBox(10);
         inputRow.setAlignment(Pos.CENTER_LEFT);
-        inputRow.setStyle(
-            "-fx-background-color: -bg-input; " +
-            "-fx-border-color: -border-subtle; " +
-            "-fx-border-radius: 8px; " +
-            "-fx-background-radius: 8px; " +
-            "-fx-padding: 6 12;"
-        );
+        inputRow.setPrefHeight(42);
+        inputRow.setMinHeight(42);
+        inputRow.setPadding(new Insets(0, 10, 0, 14));
+        inputRow.getStyleClass().add("search-bar-container");
 
-        StackPane lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 15, JavaFXTheme.IconTone.MUTED);
+        StackPane lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 16, JavaFXTheme.IconTone.ACCENT);
 
         txtSearchInput.setPromptText("Nhập từ khóa tìm kiếm (ví dụ: database, báo cáo, họp nhóm)...");
-        txtSearchInput.setStyle("-fx-background-color: transparent; -fx-text-fill: -text-normal; -fx-font-size: 14px; -fx-prompt-text-fill: -text-muted;");
+        txtSearchInput.getStyleClass().add("search-inner-input");
+        txtSearchInput.setStyle("-fx-font-size: 14px;");
         HBox.setHgrow(txtSearchInput, Priority.ALWAYS);
 
+        txtSearchInput.focusedProperty().addListener((obs, ov, focused) -> {
+            inputRow.getStyleClass().remove("search-bar-container-focused");
+            if (focused) {
+                inputRow.getStyleClass().add("search-bar-container-focused");
+            }
+        });
+
         btnClear.setText("");
-        btnClear.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 12, JavaFXTheme.IconTone.MUTED));
+        btnClear.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 11, JavaFXTheme.IconTone.DEFAULT));
         btnClear.getStyleClass().add("dialog-close-btn");
+        btnClear.setStyle("-fx-background-radius: 999px; -fx-pref-width: 24px; -fx-pref-height: 24px; -fx-min-width: 24px; -fx-min-height: 24px;");
         JavaFXTheme.applyCloseButton(btnClear);
         btnClear.setVisible(false);
         btnClear.setOnAction(e -> {
@@ -182,35 +197,62 @@ public class GlobalSearchDialog {
         footerBox.setPadding(new Insets(8, 0, 0, 0));
         footerBox.setStyle("-fx-border-color: -border-subtle transparent transparent transparent; -fx-border-width: 1 0 0 0;");
 
-        Label lblHint = new Label("Nhấp vào kết quả để di chuyển trực tiếp đến đoạn chat • Nhấn Esc để đóng");
+        Label lblHint = new Label("↑/↓ chọn · Enter di chuyển đến đoạn chat · Esc đóng");
         lblHint.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
         footerBox.getChildren().add(lblHint);
 
         root.getChildren().addAll(headerBox, inputRow, filterSection, scrollPane, footerBox);
 
-        Scene scene = new Scene(root);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.getStylesheets().add(getClass().getResource("theme.css").toExternalForm());
         JavaFXTheme.applySavedTheme(scene);
-        scene.setOnKeyPressed(e -> {
+        scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
                 JavaFXTheme.closeModalWithAnimation(dialogStage, root);
+                e.consume();
+            } else if (e.getCode() == KeyCode.DOWN && !navigableCards.isEmpty()) {
+                selectNavResult((selectedNavIndex + 1) % navigableCards.size());
+                e.consume();
+            } else if (e.getCode() == KeyCode.UP && !navigableCards.isEmpty()) {
+                selectNavResult(selectedNavIndex <= 0 ? navigableCards.size() - 1 : selectedNavIndex - 1);
+                e.consume();
+            } else if (e.getCode() == KeyCode.ENTER && !navigableActions.isEmpty()) {
+                int target = selectedNavIndex >= 0 && selectedNavIndex < navigableActions.size() ? selectedNavIndex : 0;
+                navigableActions.get(target).run();
+                e.consume();
             }
         });
 
         dialogStage.setScene(scene);
 
         if (initialQuery != null && !initialQuery.trim().isEmpty()) {
-            txtSearchInput.setText(initialQuery.trim());
-            Platform.runLater(() -> txtSearchInput.positionCaret(initialQuery.length()));
+            String q = initialQuery.trim();
+            txtSearchInput.setText(q);
+            btnClear.setVisible(true);
+            executeSearch(q);
+            Platform.runLater(() -> txtSearchInput.positionCaret(q.length()));
         } else {
             // Hiển thị gợi ý ban đầu
             showDefaultSuggestions();
         }
     }
 
+    private void selectNavResult(int idx) {
+        String cardBase = "-fx-background-color: -bg-elevated; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
+        String cardActive = "-fx-background-color: -bg-card; -fx-border-color: -accent-primary; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
+        if (selectedNavIndex >= 0 && selectedNavIndex < navigableCards.size()) {
+            navigableCards.get(selectedNavIndex).setStyle(cardBase);
+        }
+        selectedNavIndex = idx;
+        if (selectedNavIndex >= 0 && selectedNavIndex < navigableCards.size()) {
+            navigableCards.get(selectedNavIndex).setStyle(cardActive);
+        }
+    }
+
     private void setupFilterChip(Button chip, String filterKey) {
-        chip.getStyleClass().add("smart-reply-chip");
+        chip.getStyleClass().add("filter-chip");
         chip.setMinWidth(Region.USE_PREF_SIZE);
         chip.setOnAction(e -> {
             this.currentFilter = filterKey;
@@ -221,16 +263,23 @@ public class GlobalSearchDialog {
     }
 
     private void updateFilterStyles() {
-        String activeStyle = "-fx-background-color: -accent-primary; -fx-text-fill: -accent-text; -fx-font-weight: bold; -fx-background-radius: 12px; -fx-padding: 4 12;";
-        String inactiveStyle = "-fx-background-color: -bg-subtle; -fx-text-fill: -text-muted; -fx-background-radius: 12px; -fx-padding: 4 12; -fx-border-color: -border-subtle; -fx-border-radius: 12px;";
+        applyChipActive(chipAll, "all".equals(currentFilter));
+        applyChipActive(chipMessages, "messages".equals(currentFilter));
+        applyChipActive(chipChats, "chats".equals(currentFilter));
+    }
 
-        chipAll.setStyle("all".equals(currentFilter) ? activeStyle : inactiveStyle);
-        chipMessages.setStyle("messages".equals(currentFilter) ? activeStyle : inactiveStyle);
-        chipChats.setStyle("chats".equals(currentFilter) ? activeStyle : inactiveStyle);
+    private void applyChipActive(Button chip, boolean active) {
+        chip.getStyleClass().remove("filter-chip-active");
+        if (active) {
+            chip.getStyleClass().add("filter-chip-active");
+        }
     }
 
     private void showDefaultSuggestions() {
         resultsContainer.getChildren().clear();
+        chipAll.setText("Tất cả");
+        chipMessages.setText("Tin nhắn");
+        chipChats.setText("Hội thoại");
         lblResultSummary.setText("Gợi ý từ khóa phổ biến trong dự án");
 
         VBox suggestBox = new VBox(10);
@@ -292,11 +341,25 @@ public class GlobalSearchDialog {
         }));
     }
 
+    void renderPreviewResults(String query, List<ConversationSummary> chatMatches, List<GlobalSearchHitDTO> messageMatches) {
+        txtSearchInput.setText(query);
+        btnClear.setVisible(query != null && !query.isBlank());
+        renderSearchResults(query, chatMatches, messageMatches);
+    }
+
     private void renderSearchResults(
             String query,
             List<ConversationSummary> chatMatches,
             List<GlobalSearchHitDTO> messageMatches) {
         resultsContainer.getChildren().clear();
+        navigableCards.clear();
+        navigableActions.clear();
+        selectedNavIndex = -1;
+
+        int allCount = chatMatches.size() + messageMatches.size();
+        chipAll.setText("Tất cả (" + allCount + ")");
+        chipMessages.setText("Tin nhắn (" + messageMatches.size() + ")");
+        chipChats.setText("Hội thoại (" + chatMatches.size() + ")");
 
         int totalFound = 0;
         if (!"messages".equals(currentFilter)) {
@@ -338,7 +401,7 @@ public class GlobalSearchDialog {
         // 2. Hiển thị Tin nhắn Toàn cục
         if (!"chats".equals(currentFilter) && !messageMatches.isEmpty()) {
             Label lblSectionMsgs = new Label("TIN NHẮN TOÀN CỤC (" + messageMatches.size() + ")");
-            lblSectionMsgs.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #F0B232; -fx-padding: 10 4 2 4;");
+            lblSectionMsgs.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -status-warning; -fx-padding: 10 4 2 4;");
             resultsContainer.getChildren().add(lblSectionMsgs);
 
             for (GlobalSearchHitDTO match : messageMatches) {
@@ -351,18 +414,22 @@ public class GlobalSearchDialog {
         HBox card = new HBox(12);
         card.setAlignment(Pos.CENTER_LEFT);
         card.setPadding(new Insets(10, 14, 10, 14));
-        String cardBase = "-fx-background-color: -bg-subtle; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
-        String cardHover = "-fx-background-color: -bg-hover; -fx-border-color: -accent-primary; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
+        String cardBase = "-fx-background-color: -bg-elevated; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
+        String cardHover = "-fx-background-color: -bg-card; -fx-border-color: -accent-primary; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
         card.setStyle(cardBase);
 
-        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(conv.title());
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(conv.title());
         Circle avt = new Circle(16, Color.web(tone.bgHex()));
         Label lblI = new Label(conv.initials());
         lblI.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         StackPane avtBox = new StackPane(avt, lblI);
 
         VBox info = new VBox(2);
-        Label lblName = new Label((conv.encrypted() ? "🔒 " : "") + conv.title());
+        Label lblName = new Label(conv.title());
+        if (conv.encrypted()) {
+            lblName.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 13, JavaFXTheme.IconTone.ACCENT));
+            lblName.setGraphicTextGap(5);
+        }
         lblName.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
         Label lblSub = new Label(conv.snippet());
@@ -371,19 +438,27 @@ public class GlobalSearchDialog {
         HBox.setHgrow(info, Priority.ALWAYS);
 
         Label lblBadge = new Label(conv.key().group() ? "Nhóm chat" : "Trò chuyện 1-1");
-        lblBadge.setStyle("-fx-font-size: 10.5px; -fx-text-fill: -text-muted; -fx-background-color: -bg-card; -fx-padding: 2 8; -fx-background-radius: 6px; -fx-border-color: -border-subtle; -fx-border-radius: 6px;");
+        lblBadge.setStyle("-fx-font-size: 10.5px; -fx-text-fill: -text-secondary; -fx-background-color: -bg-subtle; -fx-padding: 3 9; -fx-background-radius: 6px;");
 
         card.getChildren().addAll(avtBox, info, lblBadge);
 
-        card.setOnMouseEntered(e -> card.setStyle(cardHover));
-        card.setOnMouseExited(e -> card.setStyle(cardBase));
-
-        card.setOnMouseClicked(e -> {
+        Runnable navAction = () -> {
             dialogStage.close();
             if (onNavigate != null) {
                 onNavigate.accept(conv.key(), null);
             }
+        };
+        int navIdx = navigableCards.size();
+        navigableCards.add(card);
+        navigableActions.add(navAction);
+
+        card.setOnMouseEntered(e -> selectNavResult(navIdx));
+        card.setOnMouseExited(e -> {
+            if (selectedNavIndex != navIdx) {
+                card.setStyle(cardBase);
+            }
         });
+        card.setOnMouseClicked(e -> navAction.run());
 
         return card;
     }
@@ -391,28 +466,29 @@ public class GlobalSearchDialog {
     private Node createMessageResultCard(GlobalSearchHitDTO match, String query) {
         VBox card = new VBox(6);
         card.setPadding(new Insets(10, 14, 10, 14));
-        String cardBase = "-fx-background-color: -bg-subtle; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
-        String cardHover = "-fx-background-color: -bg-hover; -fx-border-color: -accent-primary; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
+        String cardBase = "-fx-background-color: -bg-elevated; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-cursor: hand;";
         card.setStyle(cardBase);
 
-        HBox topRow = new HBox(8);
+        HBox topRow = new HBox(6);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
         String title = match.targetTitle() != null ? match.targetTitle() : "Hội thoại";
-        Circle dot = new Circle(4, Color.web("#3B5BDB"));
+        Circle dot = new Circle(4);
+        dot.setStyle("-fx-fill: -accent-primary;");
         Label lblChatName = new Label(title);
         lblChatName.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+
+        String timeStr = UserUiModel.formatTimeShort(match.createdAtIso());
+        Label lblTime = new Label(timeStr.isEmpty() ? "" : "· " + timeStr);
+        lblTime.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
 
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
 
-        Label lblTime = new Label(UserUiModel.formatTimeShort(match.createdAtIso()));
-        lblTime.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
-
-        Label lblJumpHint = new Label("Di chuyển đến đoạn chat ➜");
+        Label lblJumpHint = new Label("Di chuyển đến đoạn chat →");
         lblJumpHint.setStyle("-fx-font-size: 11px; -fx-text-fill: -accent-primary; -fx-font-weight: bold;");
 
-        topRow.getChildren().addAll(dot, lblChatName, sp, lblTime, lblJumpHint);
+        topRow.getChildren().addAll(dot, lblChatName, lblTime, sp, lblJumpHint);
 
         HBox contentRow = new HBox(6);
         contentRow.setAlignment(Pos.CENTER_LEFT);
@@ -427,16 +503,24 @@ public class GlobalSearchDialog {
 
         card.getChildren().addAll(topRow, contentRow);
 
-        card.setOnMouseEntered(e -> card.setStyle(cardHover));
-        card.setOnMouseExited(e -> card.setStyle(cardBase));
-
-        card.setOnMouseClicked(e -> {
+        Runnable navAction = () -> {
             dialogStage.close();
             if (onNavigate != null) {
                 boolean isGroup = "GROUP".equalsIgnoreCase(match.chatType());
                 onNavigate.accept(new ConversationKey(isGroup, match.targetId()), match.messageId());
             }
+        };
+        int navIdx = navigableCards.size();
+        navigableCards.add(card);
+        navigableActions.add(navAction);
+
+        card.setOnMouseEntered(e -> selectNavResult(navIdx));
+        card.setOnMouseExited(e -> {
+            if (selectedNavIndex != navIdx) {
+                card.setStyle(cardBase);
+            }
         });
+        card.setOnMouseClicked(e -> navAction.run());
 
         return card;
     }
@@ -482,12 +566,20 @@ public class GlobalSearchDialog {
     }
 
     public void show() {
-        dialogStage.setOnShown(e -> JavaFXTheme.applyModalEntrance(dialogStage.getScene().getRoot()));
+        dialogStage.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialogStage, ownerStage);
+            JavaFXTheme.applyModalEntrance(modalCardRoot != null ? modalCardRoot : dialogStage.getScene().getRoot());
+            txtSearchInput.requestFocus();
+        });
         dialogStage.show();
     }
 
     public void showAndWait() {
-        dialogStage.setOnShown(e -> JavaFXTheme.applyModalEntrance(dialogStage.getScene().getRoot()));
+        dialogStage.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialogStage, ownerStage);
+            JavaFXTheme.applyModalEntrance(modalCardRoot != null ? modalCardRoot : dialogStage.getScene().getRoot());
+            txtSearchInput.requestFocus();
+        });
         dialogStage.showAndWait();
     }
 }

@@ -1,26 +1,33 @@
 package user;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.prefs.Preferences;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
+import javafx.stage.Screen;
 
 /**
  * Bảng chọn Emoji nổi (EmojiPickerPopover) phân nhóm, hỗ trợ tìm kiếm và lưu 14 emoji dùng gần nhất.
@@ -67,7 +74,6 @@ public final class EmojiPickerPopover {
                 new EmojiEntry("🌸", "hoa giay sakura"),
                 new EmojiEntry("✨", "lap lanh sparkle"),
                 new EmojiEntry("🔥", "chay hot fire"),
-                new EmojiEntry("🎉", "phao hoa chuc mung"),
                 new EmojiEntry("❤", "tim do heart"),
                 new EmojiEntry("🌟", "ngoi sao star"),
                 new EmojiEntry("🌈", "cau vong rainbow")
@@ -87,6 +93,7 @@ public final class EmojiPickerPopover {
     }
 
     private final Popup popup = new Popup();
+    private final VBox rootBox = new VBox(8);
     private final FlowPane grid = new FlowPane(4, 4);
     private final TextField txtSearch = new TextField();
     private final HBox tabsBar = new HBox(4);
@@ -97,7 +104,7 @@ public final class EmojiPickerPopover {
         this.onSelect = onSelect;
         popup.setAutoHide(true);
 
-        VBox root = new VBox(8);
+        VBox root = rootBox;
         root.getStyleClass().add("emoji-popover");
         root.setPrefWidth(368);
         root.setMaxWidth(368);
@@ -116,11 +123,36 @@ public final class EmojiPickerPopover {
         lblTitle.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         header.getChildren().add(lblTitle);
 
+        HBox searchRow = new HBox(6);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
+        searchRow.setMinHeight(32);
+        searchRow.setPrefHeight(32);
+        searchRow.setMaxHeight(32);
+        searchRow.setPadding(new Insets(2, 10, 2, 10));
+        searchRow.getStyleClass().add("search-bar-container");
+
+        javafx.scene.Node searchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 14, JavaFXTheme.IconTone.ACCENT);
         txtSearch.setPromptText("Tìm emoji (vd: ca phe, like, tim)...");
-        txtSearch.setPrefHeight(30);
-        txtSearch.setMinHeight(30);
-        txtSearch.setStyle("-fx-font-size: 12px; -fx-padding: 4px 10px;");
-        txtSearch.textProperty().addListener((o, ov, nv) -> renderGrid());
+        txtSearch.getStyleClass().add("search-inner-input");
+        txtSearch.setStyle("-fx-font-size: 12px;");
+        HBox.setHgrow(txtSearch, Priority.ALWAYS);
+        txtSearch.focusedProperty().addListener((o, ov, focused) -> {
+            searchRow.getStyleClass().remove("search-bar-container-focused");
+            if (focused) {
+                searchRow.getStyleClass().add("search-bar-container-focused");
+            }
+        });
+        txtSearch.textProperty().addListener((o, ov, nv) -> {
+            updateTabStyles();
+            renderGrid();
+        });
+        txtSearch.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                hide();
+                e.consume();
+            }
+        });
+        searchRow.getChildren().addAll(searchIcon, txtSearch);
 
         tabsBar.setAlignment(Pos.CENTER_LEFT);
         List<String> tabNames = new ArrayList<>();
@@ -128,6 +160,7 @@ public final class EmojiPickerPopover {
         tabNames.addAll(CATEGORIES.keySet());
         for (String name : tabNames) {
             Button tabBtn = new Button(name);
+            tabBtn.getStyleClass().add("emoji-tab-btn");
             tabBtn.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
             tabBtn.setOnAction(e -> {
                 activeTab = name;
@@ -139,24 +172,59 @@ public final class EmojiPickerPopover {
         }
         updateTabStyles();
 
-        grid.setPrefWrapLength(334);
+        grid.setPrefWrapLength(328);
+        grid.setPadding(new Insets(2));
         ScrollPane scroll = new ScrollPane(grid);
         scroll.setFitToWidth(true);
-        scroll.setPrefHeight(168);
-        scroll.setMaxHeight(168);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefHeight(96);
+        scroll.setMaxHeight(132);
         scroll.getStyleClass().add("transparent-scroll");
-        VBox.setVgrow(scroll, Priority.ALWAYS);
+
+        StackPane gridWrap = new StackPane(scroll);
+        gridWrap.getStyleClass().add("emoji-grid-box");
+        VBox.setVgrow(gridWrap, Priority.ALWAYS);
+
+        root.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                hide();
+                e.consume();
+            }
+        });
 
         renderGrid();
-        root.getChildren().addAll(header, txtSearch, tabsBar, scroll);
+        root.getChildren().addAll(header, searchRow, tabsBar, gridWrap);
         popup.getContent().add(root);
     }
 
     public void show(Node anchor) {
         if (anchor == null || anchor.getScene() == null) return;
+        syncTheme();
         Bounds b = anchor.localToScreen(anchor.getBoundsInLocal());
         if (b == null) return;
-        popup.show(anchor.getScene().getWindow(), Math.max(12, b.getMinX()), Math.max(12, b.getMinY() - 280));
+
+        rootBox.applyCss();
+        rootBox.layout();
+        double popW = 368.0;
+        double popH = rootBox.prefHeight(popW);
+        if (popH <= 0) popH = 216.0;
+
+        List<Screen> screens = Screen.getScreensForRectangle(b.getMinX(), b.getMinY(), Math.max(1, b.getWidth()), Math.max(1, b.getHeight()));
+        Rectangle2D vb = (screens.isEmpty() ? Screen.getPrimary() : screens.get(0)).getVisualBounds();
+
+        double posX = Math.max(vb.getMinX() + 12, Math.min(b.getMinX(), vb.getMaxX() - popW - 12));
+        double posY = b.getMinY() - popH - 8;
+        if (posY < vb.getMinY() + 12) {
+            posY = Math.min(b.getMaxY() + 8, vb.getMaxY() - popH - 12);
+        }
+        popup.show(anchor.getScene().getWindow(), posX, posY);
+    }
+
+    private void syncTheme() {
+        rootBox.getStyleClass().remove("theme-dark");
+        if (JavaFXTheme.isDarkMode()) {
+            rootBox.getStyleClass().add("theme-dark");
+        }
     }
 
     public boolean isShowing() {
@@ -167,30 +235,46 @@ public final class EmojiPickerPopover {
         popup.hide();
     }
 
+    VBox getPreviewRoot() {
+        return rootBox;
+    }
+
     private void updateTabStyles() {
+        boolean searching = txtSearch.getText() != null && !txtSearch.getText().trim().isEmpty();
         for (Node n : tabsBar.getChildren()) {
             if (n instanceof Button b) {
-                boolean active = b.getText().equals(activeTab);
-                b.setStyle(active
-                        ? "-fx-background-color: -accent-soft; -fx-text-fill: -accent-primary; -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-background-radius: 10px; -fx-padding: 3 7; -fx-cursor: hand;"
-                        : "-fx-background-color: transparent; -fx-text-fill: -text-muted; -fx-font-size: 10.5px; -fx-background-radius: 10px; -fx-padding: 3 7; -fx-cursor: hand;");
+                boolean active = !searching && b.getText().equals(activeTab);
+                b.getStyleClass().remove("emoji-tab-btn-active");
+                if (active) {
+                    b.getStyleClass().add("emoji-tab-btn-active");
+                }
             }
         }
     }
 
+    private static String normalizeVietnamese(String input) {
+        if (input == null) return "";
+        String lower = input.trim().toLowerCase(Locale.ROOT).replace('đ', 'd');
+        String nfd = Normalizer.normalize(lower, Normalizer.Form.NFD);
+        return nfd.replaceAll("\\p{M}+", "");
+    }
+
     private void renderGrid() {
         grid.getChildren().clear();
-        String query = txtSearch.getText() != null ? txtSearch.getText().trim().toLowerCase(Locale.ROOT) : "";
+        String rawQuery = txtSearch.getText() != null ? txtSearch.getText().trim() : "";
+        String query = normalizeVietnamese(rawQuery);
 
         List<String> items = new ArrayList<>();
         if (!query.isEmpty()) {
+            Set<String> dedup = new LinkedHashSet<>();
             for (List<EmojiEntry> group : CATEGORIES.values()) {
                 for (EmojiEntry e : group) {
-                    if (e.keywords().contains(query) || e.emoji().contains(query)) {
-                        items.add(e.emoji());
+                    if (normalizeVietnamese(e.keywords()).contains(query) || e.emoji().contains(rawQuery)) {
+                        dedup.add(e.emoji());
                     }
                 }
             }
+            items.addAll(dedup);
         } else if ("Hay dùng".equals(activeTab)) {
             items.addAll(loadRecent());
         } else {
@@ -207,8 +291,18 @@ public final class EmojiPickerPopover {
         }
 
         for (String em : items) {
-            Button b = new Button(em);
+            Button b = new Button();
             b.getStyleClass().add("emoji-cell-btn");
+            if (ColorEmojiFactory.supports(em)) {
+                b.setGraphic(ColorEmojiFactory.create(em, 22));
+                b.setPrefSize(38, 38);
+                b.setMinSize(38, 38);
+                b.setMaxSize(38, 38);
+                b.setStyle("-fx-padding: 0;");
+            } else {
+                b.setText(em);
+            }
+            b.setAccessibleText(em);
             b.setOnAction(e -> {
                 saveRecent(em);
                 if (onSelect != null) {

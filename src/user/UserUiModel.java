@@ -35,6 +35,15 @@ public final class UserUiModel {
             new AvatarTone("#DCEEF2", "#235D6B")
     };
 
+    private static final AvatarTone[] DARK_AVATAR_TONES = {
+            new AvatarTone("#153E32", "#6EE7B7"),
+            new AvatarTone("#4C1D2E", "#FDA4AF"),
+            new AvatarTone("#1E3A5F", "#93C5FD"),
+            new AvatarTone("#423215", "#FCD34D"),
+            new AvatarTone("#2E1F54", "#C4B5FD"),
+            new AvatarTone("#153A45", "#67E8F9")
+    };
+
     private UserUiModel() {
     }
 
@@ -168,6 +177,30 @@ public final class UserUiModel {
         }
     }
 
+    public static String formatDateSeparator(String iso) {
+        return formatDateSeparator(iso, LocalDate.now(VIETNAM_ZONE));
+    }
+
+    static String formatDateSeparator(String iso, LocalDate today) {
+        if (iso == null || iso.isBlank()) {
+            return "";
+        }
+        try {
+            OffsetDateTime odt = OffsetDateTime.parse(iso).atZoneSameInstant(VIETNAM_ZONE).toOffsetDateTime();
+            LocalDate date = odt.toLocalDate();
+            String formatted = DATE_DMY.format(odt);
+            if (date.equals(today)) {
+                return "Hôm nay, " + formatted;
+            }
+            if (date.equals(today.minusDays(1))) {
+                return "Hôm qua, " + formatted;
+            }
+            return formatted;
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
     public static Instant parseInstantOrEpoch(String iso) {
         if (iso == null || iso.isBlank()) {
             return Instant.EPOCH;
@@ -180,11 +213,16 @@ public final class UserUiModel {
     }
 
     public static AvatarTone avatarTone(String nameOrUsername) {
+        return avatarTone(nameOrUsername, false);
+    }
+
+    public static AvatarTone avatarTone(String nameOrUsername, boolean darkMode) {
+        AvatarTone[] palette = darkMode ? DARK_AVATAR_TONES : PASTEL_AVATAR_TONES;
         if (nameOrUsername == null || nameOrUsername.isBlank()) {
-            return PASTEL_AVATAR_TONES[0];
+            return palette[0];
         }
-        int idx = Math.floorMod(nameOrUsername.trim().toLowerCase(Locale.ROOT).hashCode(), PASTEL_AVATAR_TONES.length);
-        return PASTEL_AVATAR_TONES[idx];
+        int idx = Math.floorMod(nameOrUsername.trim().toLowerCase(Locale.ROOT).hashCode(), palette.length);
+        return palette[idx];
     }
 
     public static String avatarColor(String nameOrUsername) {

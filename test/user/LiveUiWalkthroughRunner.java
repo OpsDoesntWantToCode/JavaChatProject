@@ -213,7 +213,7 @@ public final class LiveUiWalkthroughRunner {
         // 3. REGISTER VIEW
         callFx(() -> {
             Label linkReg = findOne(stage.getScene().getRoot(), Label.class,
-                    l -> l.getText() != null && l.getText().equals("Đăng ký"));
+                    l -> l.getText() != null && l.getText().startsWith("Đăng ký"));
             fireMouseClick(linkReg);
             return null;
         });

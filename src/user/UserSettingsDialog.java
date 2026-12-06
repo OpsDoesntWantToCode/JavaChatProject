@@ -92,15 +92,7 @@ public class UserSettingsDialog extends Stage {
         setTitle("Cài đặt tài khoản & Hồ sơ cá nhân");
         setResizable(false);
 
-        rootNode.getStyleClass().add("settings-dialog-card");
-        rootNode.setStyle(
-            "-fx-background-color: -bg-card; " +
-            "-fx-border-color: -border-subtle; " +
-            "-fx-border-radius: 14px; " +
-            "-fx-background-radius: 14px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-effect: dropshadow(three-pass-box, rgba(16, 20, 30, 0.25), 28, 0, 0, 8);"
-        );
+        rootNode.getStyleClass().addAll("settings-dialog-card", "lightbox-card");
         rootNode.setPadding(new Insets(24));
         rootNode.setPrefWidth(640);
 
@@ -123,7 +115,8 @@ public class UserSettingsDialog extends Stage {
 
         rootNode.getChildren().addAll(headerBox, tabSelector, contentStack);
 
-        Scene scene = new Scene(rootNode);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(rootNode);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -137,10 +130,12 @@ public class UserSettingsDialog extends Stage {
 
         setScene(scene);
         JavaFXTheme.applySavedTheme(scene);
-        centerOnScreen();
 
-        // Hiệu ứng phóng nhẹ 0.96x -> 1.0x + Fade-in theo chuẩn Microsoft Fluent 2
-        setOnShown(e -> JavaFXTheme.applyModalEntrance(rootNode));
+        // Hiệu ứng phóng nhẹ 0.96x -> 1.0x + Fade-in + căn giữa theo owner Stage
+        setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(this, owner);
+            JavaFXTheme.applyModalEntrance(rootNode);
+        });
     }
 
     private HBox createHeader() {
@@ -151,13 +146,13 @@ public class UserSettingsDialog extends Stage {
         Label lblTitle = new Label("Cài đặt & Hồ sơ cá nhân");
         lblTitle.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
-        Label lblSub = new Label("Quản lý thông tin tài khoản và thiết lập an toàn bảo mật");
+        Label lblSub = new Label("Quản lý thông tin tài khoản, bảo mật và thiết lập giao diện trực tiếp");
         lblSub.setStyle("-fx-font-size: 12.5px; -fx-text-fill: -text-muted;");
         titleBox.getChildren().addAll(lblTitle, lblSub);
         HBox.setHgrow(titleBox, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(this, rootNode));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -231,11 +226,11 @@ public class UserSettingsDialog extends Stage {
         btnTabAppearance.getStyleClass().remove("settings-tab-btn-active");
 
         btnTabProfile.setGraphic(JavaFXTheme.createVectorIcon(
-                JavaFXTheme.SVG_USER, 15, index == 0 ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.MUTED));
+                JavaFXTheme.SVG_USERS, 15, index == 0 ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.MUTED));
         btnTabSecurity.setGraphic(JavaFXTheme.createVectorIcon(
                 JavaFXTheme.SVG_LOCK, 15, index == 1 ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.MUTED));
         btnTabAppearance.setGraphic(JavaFXTheme.createVectorIcon(
-                JavaFXTheme.SVG_PALETTE, 15, index == 2 ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.MUTED));
+                JavaFXTheme.SVG_SUN, 15, index == 2 ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.MUTED));
 
         VBox activeTabNode;
         if (index == 0) {
@@ -347,8 +342,10 @@ public class UserSettingsDialog extends Stage {
         }
         this.currentUser = u;
         String displayName = u.fullName() != null && !u.fullName().isBlank() ? u.fullName() : u.username();
-        avatarCircle.setFill(Color.web(UserUiModel.avatarColor(displayName)));
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
+        avatarCircle.setFill(Color.web(tone.bgHex()));
         lblAvatarInitials.setText(UserUiModel.initials(displayName));
+        lblAvatarInitials.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         lblHeaderName.setText(displayName);
         lblHeaderTag.setText("@" + u.username() + " • Đang trực tuyến");
 
@@ -559,9 +556,9 @@ public class UserSettingsDialog extends Stage {
         HBox themeCardsBox = new HBox(10);
         themeCardsBox.setAlignment(Pos.CENTER_LEFT);
 
-        // 2 Theme Cards: Sương Mây (Sáng dịu) và Chạng Vạng (Tối dịu)
-        themeCards[0] = createThemeCard(0, "Sương Mây (Sáng dịu)", "Nền xám xanh dịu mắt", "#DDE3EC", "#F4F6F9", "#3B5BDB");
-        themeCards[1] = createThemeCard(1, "Chạng Vạng (Tối dịu)", "Xám trầm êm dịu ban đêm", "#14171D", "#1B1F27", "#6B84EC");
+        // 2 Theme Cards: Sương Mây (Sáng dịu) và Chạng Vạng (Tối dịu) — Swatch Circles chuẩn S05 Figma
+        themeCards[0] = createThemeCard(0, "Sương Mây (Sáng dịu)", "Nền xám xanh dịu mắt, giảm chói", "#DDE3EC", "#F4F6F9", "#3653C4");
+        themeCards[1] = createThemeCard(1, "Chạng Vạng (Tối dịu)", "Xám trầm êm dịu làm việc ban đêm", "#12151B", "#1C2029", "#6B84EC");
         themeCards[2] = null;
 
         for (VBox card : themeCards) {
@@ -574,7 +571,7 @@ public class UserSettingsDialog extends Stage {
 
         secTheme.getChildren().addAll(lblThemeTitle, themeCardsBox);
 
-        // Section 2: Cỡ chữ tin nhắn (Font Size Slider)
+        // Section 2: Cỡ chữ tin nhắn (Font Size Slider chuẩn Control/FontSlider Figma)
         VBox secFontSize = new VBox(8);
         HBox fontHeader = new HBox(8);
         fontHeader.setAlignment(Pos.CENTER_LEFT);
@@ -582,7 +579,7 @@ public class UserSettingsDialog extends Stage {
         lblFontTitle.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
-        lblFontSizeValue.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+        lblFontSizeValue.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
         fontHeader.getChildren().addAll(lblFontTitle, sp, lblFontSizeValue);
 
         HBox sliderRow = new HBox(10);
@@ -602,40 +599,52 @@ public class UserSettingsDialog extends Stage {
 
         // Preview box
         VBox previewBox = new VBox(6);
-        previewBox.setPadding(new Insets(10, 14, 10, 14));
+        previewBox.setPadding(new Insets(12, 14, 12, 14));
         previewBox.getStyleClass().add("drawer-section-box");
         lblChatPreview.setWrapText(true);
-        lblChatPreview.setStyle("-fx-font-size: " + Math.round(JavaFXTheme.getCurrentFontSize()) + "px; -fx-text-fill: -text-normal;");
+        updateFontPreview(Math.round(sliderFontSize.getValue()));
         previewBox.getChildren().add(lblChatPreview);
 
         sliderFontSize.valueProperty().addListener((obs, oldV, newV) -> {
             long px = Math.round(newV.doubleValue());
-            lblFontSizeValue.setText(px + "px");
-            lblChatPreview.setStyle("-fx-font-size: " + px + "px; -fx-text-fill: -text-normal;");
+            updateFontPreview(px);
+            updateSliderTrackFill();
             applyActiveThemeLive();
         });
+        sliderFontSize.skinProperty().addListener((obs, ov, nv) -> {
+            if (nv != null) {
+                updateSliderTrackFill();
+            }
+        });
+        sliderFontSize.layoutBoundsProperty().addListener((obs, ov, nv) -> updateSliderTrackFill());
+        Platform.runLater(this::updateSliderTrackFill);
 
         secFontSize.getChildren().addAll(fontHeader, sliderRow, previewBox);
 
-        // Nút lưu & Status (spacing rõ ràng trên thanh hành động)
+        // Nút lưu & Status (chuẩn S05 Figma)
         HBox actionRow = new HBox(12);
-        actionRow.setAlignment(Pos.CENTER_RIGHT);
+        actionRow.setAlignment(Pos.CENTER_LEFT);
         actionRow.setPadding(new Insets(10, 0, 0, 0));
 
-        lblAppearanceStatus.getStyleClass().add("status-message");
+        lblAppearanceStatus.setText("✓ Thay đổi áp dụng trực tiếp & tự lưu Preferences");
+        lblAppearanceStatus.getStyleClass().setAll("status-message", "status-success");
+        lblAppearanceStatus.setMaxWidth(Double.MAX_VALUE);
+        lblAppearanceStatus.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(lblAppearanceStatus, Priority.ALWAYS);
 
         Button btnCancel = new Button("Đóng");
         btnCancel.getStyleClass().add("btn-secondary");
+        btnCancel.setStyle("-fx-pref-height: 40px; -fx-padding: 0 18px;");
         btnCancel.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(this, rootNode));
         JavaFXTheme.applyTactileButton(btnCancel);
 
-        Button btnSaveAppearance = new Button("Áp dụng giao diện");
+        Button btnSaveAppearance = new Button("Lưu cài đặt");
         btnSaveAppearance.getStyleClass().add("btn-primary");
+        btnSaveAppearance.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px; -fx-font-size: 13.5px;");
         btnSaveAppearance.setOnAction(e -> {
             applyActiveThemeLive();
             String[] names = { "Sương Mây (Sáng dịu)", "Chạng Vạng (Tối dịu)" };
-            lblAppearanceStatus.setText("✓ Đã áp dụng chủ đề " + names[selectedThemeIndex == 1 ? 1 : 0] + "!");
+            lblAppearanceStatus.setText("✓ Đã lưu chủ đề " + names[selectedThemeIndex == 1 ? 1 : 0] + "!");
             lblAppearanceStatus.getStyleClass().setAll("status-message", "status-success");
         });
         JavaFXTheme.applyTactileButton(btnSaveAppearance);
@@ -643,6 +652,27 @@ public class UserSettingsDialog extends Stage {
         actionRow.getChildren().addAll(lblAppearanceStatus, btnCancel, btnSaveAppearance);
 
         tabAppearanceContent.getChildren().addAll(secTheme, secFontSize, actionRow);
+    }
+
+    private void updateFontPreview(long px) {
+        lblFontSizeValue.setText(px + "px");
+        String themeName = (selectedThemeIndex == 1) ? "Chạng Vạng" : "Sương Mây";
+        lblChatPreview.setText("Xem trước: Giao diện " + themeName + " nhẹ mắt, tin nhắn mẫu hiển thị rõ ràng và sắc nét ở cỡ " + px + "px.");
+        lblChatPreview.setStyle("-fx-font-size: " + px + "px; -fx-text-fill: -text-normal;");
+    }
+
+    private void updateSliderTrackFill() {
+        javafx.scene.Node track = sliderFontSize.lookup(".track");
+        if (track == null) return;
+        double min = sliderFontSize.getMin();
+        double max = sliderFontSize.getMax();
+        double pct = max > min ? (sliderFontSize.getValue() - min) / (max - min) : 0.5;
+        int pctInt = (int) Math.round(pct * 100.0);
+        String fillHex = JavaFXTheme.isDarkMode() ? "#6B84EC" : "#3653C4";
+        String restHex = JavaFXTheme.isDarkMode() ? "#2C3342" : "#D1DAE7";
+        track.setStyle(String.format(
+                "-fx-background-color: linear-gradient(to right, %s 0%%, %s %d%%, %s %d%%, %s 100%%); -fx-background-radius: 3px; -fx-pref-height: 5px;",
+                fillHex, fillHex, pctInt, restHex, pctInt, restHex));
     }
 
     private void applyActiveThemeLive() {
@@ -653,61 +683,63 @@ public class UserSettingsDialog extends Stage {
         if (getScene() != null) {
             JavaFXTheme.applyThemeToScene(getScene(), selectedThemeIndex, snappedFont);
         }
+        Platform.runLater(this::updateSliderTrackFill);
+    }
+
+    void syncThemeSelectionForPreview(int themeIndex) {
+        updateThemeSelection(themeIndex);
+        Platform.runLater(this::updateSliderTrackFill);
     }
 
     private VBox createThemeCard(int index, String name, String subtitle, String bgCol, String cardCol, String accentCol) {
-        VBox card = new VBox(6);
-        card.setPadding(new Insets(10));
+        VBox card = new VBox(8);
+        card.setPadding(new Insets(14));
         card.getStyleClass().add("theme-card-item");
 
-        // Preview rectangle
-        HBox miniPreview = new HBox(4);
-        miniPreview.setPrefHeight(36);
-        miniPreview.setAlignment(Pos.CENTER);
-        miniPreview.setPadding(new Insets(4));
-        miniPreview.setStyle("-fx-background-color: " + bgCol + "; -fx-background-radius: 5px;");
+        // Hàng trên: 3 chấm màu Swatch + Pill trạng thái bên phải (chuẩn S05 Figma)
+        HBox topRow = new HBox(6);
+        topRow.setAlignment(Pos.CENTER_LEFT);
 
-        Region bar = new Region();
-        bar.setPrefWidth(6);
-        bar.setPrefHeight(24);
-        bar.setStyle("-fx-background-color: " + accentCol + "; -fx-background-radius: 2px;");
+        Circle sw1 = new Circle(7, Color.web(bgCol));
+        sw1.setStyle("-fx-stroke: -border-subtle; -fx-stroke-width: 1;");
+        Circle sw2 = new Circle(7, Color.web(cardCol));
+        sw2.setStyle("-fx-stroke: -border-subtle; -fx-stroke-width: 1;");
+        Circle sw3 = new Circle(7, Color.web(accentCol));
 
-        VBox bubbles = new VBox(3);
-        bubbles.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(bubbles, Priority.ALWAYS);
+        Region sp = new Region();
+        HBox.setHgrow(sp, Priority.ALWAYS);
 
-        Region b1 = new Region();
-        b1.setPrefHeight(6);
-        b1.setPrefWidth(45);
-        b1.setStyle("-fx-background-color: " + accentCol + "; -fx-background-radius: 3px;");
-
-        Region b2 = new Region();
-        b2.setPrefHeight(6);
-        b2.setPrefWidth(30);
-        b2.setStyle("-fx-background-color: rgba(255, 255, 255, 0.2); -fx-background-radius: 3px;");
-
-        bubbles.getChildren().addAll(b1, b2);
-        miniPreview.getChildren().addAll(bar, bubbles);
-
-        Label lblName = new Label(name);
-        lblName.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-
-        Label lblSub = new Label(subtitle);
-        lblSub.setStyle("-fx-font-size: 10px; -fx-text-fill: -text-muted;");
-
-        Label lblBadge = new Label("Sẵn sàng");
-        lblBadge.setStyle("-fx-font-size: 9.5px; -fx-text-fill: -text-muted; -fx-background-color: rgba(255, 255, 255, 0.08); -fx-padding: 2px 6px; -fx-background-radius: 4px;");
+        Label lblBadge = new Label("Chọn chủ đề");
+        lblBadge.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted; -fx-background-color: -bg-subtle; -fx-padding: 3px 10px; -fx-background-radius: 999px;");
         themeBadges[index] = lblBadge;
 
-        card.getChildren().addAll(miniPreview, lblName, lblSub, lblBadge);
+        topRow.getChildren().addAll(sw1, sw2, sw3, sp, lblBadge);
 
+        VBox textGroup = new VBox(3);
+        Label lblName = new Label(name);
+        lblName.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+
+        Label lblSub = new Label(subtitle);
+        lblSub.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
+        textGroup.getChildren().addAll(lblName, lblSub);
+
+        card.getChildren().addAll(topRow, textGroup);
+
+        card.setFocusTraversable(true);
         card.setOnMouseClicked(e -> updateThemeSelection(index));
+        card.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
+                updateThemeSelection(index);
+                e.consume();
+            }
+        });
         return card;
     }
 
     private void updateThemeSelection(int index) {
         selectedThemeIndex = index;
         applyActiveThemeLive();
+        updateFontPreview(Math.round(sliderFontSize.getValue()));
         for (int i = 0; i < 3; i++) {
             if (themeCards[i] == null) continue;
             themeCards[i].getStyleClass().remove("theme-card-selected");
@@ -715,12 +747,12 @@ public class UserSettingsDialog extends Stage {
                 themeCards[i].getStyleClass().add("theme-card-selected");
                 if (themeBadges[i] != null) {
                     themeBadges[i].setText("✓ Đang áp dụng");
-                    themeBadges[i].setStyle("-fx-font-size: 9.5px; -fx-text-fill: #FFFFFF; -fx-background-color: -accent-primary; -fx-padding: 2px 6px; -fx-background-radius: 4px; -fx-font-weight: bold;");
+                    themeBadges[i].setStyle("-fx-font-size: 11px; -fx-text-fill: #FFFFFF; -fx-background-color: -accent-primary; -fx-padding: 3px 10px; -fx-background-radius: 999px; -fx-font-weight: bold;");
                 }
             } else {
                 if (themeBadges[i] != null) {
                     themeBadges[i].setText("Chọn chủ đề");
-                    themeBadges[i].setStyle("-fx-font-size: 9.5px; -fx-text-fill: -text-muted; -fx-background-color: -bg-card; -fx-padding: 2px 6px; -fx-background-radius: 4px;");
+                    themeBadges[i].setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted; -fx-background-color: -bg-subtle; -fx-padding: 3px 10px; -fx-background-radius: 999px;");
                 }
             }
         }

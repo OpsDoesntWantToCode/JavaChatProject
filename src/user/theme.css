@@ -48,6 +48,13 @@
     -icon-disabled: #94A3B8;
     -border-subtle: #D1DAE7;
     -border-strong: #B4C1D4;
+    -icon-info: #0284C7;
+    -ai-accent: #8B5CF6;
+    -ai-bg: #EDE9FE;
+    -admin-badge-bg: rgba(245, 158, 11, 0.16);
+    -admin-badge-text: #D97706;
+    -danger-soft-bg: rgba(217, 78, 90, 0.10);
+    -danger-solid: #ED4245;
 }
 
 /* Chế độ Tối dịu (Chạng Vạng — Twilight Dark) */
@@ -85,6 +92,13 @@
     -icon-disabled: #525B6D;
     -border-subtle: #2C3342;
     -border-strong: #3E475B;
+    -icon-info: #38BDF8;
+    -ai-accent: #A78BFA;
+    -ai-bg: rgba(139, 92, 246, 0.20);
+    -admin-badge-bg: rgba(245, 158, 11, 0.20);
+    -admin-badge-text: #FBBF24;
+    -danger-soft-bg: rgba(229, 107, 115, 0.16);
+    -danger-solid: #ED4245;
 }
 
 /* Áp dụng khử răng cưa Subpixel LCD ClearType trực tiếp lên các node văn bản */
@@ -148,9 +162,25 @@ Text, .text {
     -fx-text-fill: -text-link;
     -fx-cursor: hand;
     -fx-underline: false;
+    -fx-padding: 2px 4px;
+    -fx-background-color: transparent;
+    -fx-background-radius: 6px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6px;
+    -fx-border-width: 1.5px;
 }
 .link-action:hover {
     -fx-underline: true;
+}
+.link-action:armed, .link-action:pressed {
+    -fx-text-fill: -accent-active;
+}
+.link-action:focused {
+    -fx-border-color: -accent-primary;
+    -fx-underline: true;
+}
+.link-action:visited {
+    -fx-text-fill: -text-link;
 }
 
 .text-muted {
@@ -159,63 +189,137 @@ Text, .text {
 }
 
 /* --------------------------------------------------------------------------
-   INPUT FIELDS (BO GÓC MỀM 9PX THEO THIẾT KẾ HIỆN ĐẠI & EYE TOGGLE)
+   INPUT FIELDS (BO GÓC 8PX CHUẨN LƯỚI 8PT & KHÔNG GIẬT KHI FOCUS)
    -------------------------------------------------------------------------- */
 .text-field, .password-field {
     -fx-background-color: -bg-input;
-    -fx-background-radius: 9px;
+    -fx-background-radius: 8px;
     -fx-border-color: -border-subtle;
-    -fx-border-radius: 9px;
+    -fx-border-radius: 8px;
     -fx-border-width: 1px;
     -fx-text-fill: -text-normal;
-    -fx-prompt-text-fill: #686C75;
-    -fx-font-size: 15px;
+    -fx-prompt-text-fill: -text-muted;
+    -fx-font-size: 14.5px;
     -fx-pref-height: 44px;
     -fx-padding: 8px 14px;
 }
 
+.text-field:hover, .password-field:hover {
+    -fx-border-color: -border-strong;
+}
+
 .text-field:focused, .password-field:focused {
+    -fx-background-color: -bg-elevated;
     -fx-border-color: -accent-primary;
-    -fx-effect: dropshadow(three-pass-box, rgba(78, 107, 242, 0.35), 8, 0, 0, 0);
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.22), 8, 0, 0, 0);
+}
+.theme-dark .text-field:focused, .theme-dark .password-field:focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.28), 8, 0, 0, 0);
+}
+
+.text-field:disabled, .password-field:disabled {
+    -fx-opacity: 0.65;
+}
+
+/* Ô nhập liệu trong suốt nằm bên trong Search Bar Container (tránh viền đôi) */
+.search-inner-input,
+.search-inner-input:hover,
+.search-inner-input:focused {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-border-insets: 0;
+    -fx-effect: none;
+    -fx-text-fill: -text-normal;
+    -fx-prompt-text-fill: -text-muted;
+    -fx-padding: 0;
+    -fx-pref-height: -1;
+}
+
+.search-bar-container {
+    -fx-background-color: -bg-input;
+    -fx-border-color: -border-subtle;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-border-width: 1px;
+}
+.search-bar-container-focused {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.18), 6, 0, 0, 0);
+}
+.theme-dark .search-bar-container-focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.26), 6, 0, 0, 0);
 }
 
 .btn-eye-toggle {
     -fx-background-color: transparent;
+    -fx-background-radius: 6px;
     -fx-text-fill: -text-muted;
     -fx-font-size: 16px;
     -fx-cursor: hand;
     -fx-padding: 4px 8px;
-    -fx-border-width: 0;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6px;
+    -fx-border-width: 1.5px;
 }
 .btn-eye-toggle:hover {
     -fx-text-fill: -text-normal;
+    -fx-background-color: -bg-hover;
+}
+.btn-eye-toggle:armed, .btn-eye-toggle:pressed {
+    -fx-background-color: -border-subtle;
+}
+.btn-eye-toggle:focused {
+    -fx-border-color: -accent-primary;
+}
+.btn-eye-toggle:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
 }
 
 .input-error, .input-error .text-field, .input-error .password-field {
     -fx-border-color: -status-danger;
-    -fx-effect: dropshadow(three-pass-box, rgba(250, 119, 124, 0.35), 8, 0, 0, 0);
+    -fx-effect: dropshadow(three-pass-box, rgba(217, 78, 90, 0.30), 8, 0, 0, 0);
 }
 
 /* --------------------------------------------------------------------------
-   TEXT AREA (MATTE DARK OBSIDIAN, BO GÓC 9PX & KHỬ NỀN TRẮNG MODENA)
+   TEXT AREA (BO GÓC 8PX & KHỬ NỀN TRẮNG MODENA)
    -------------------------------------------------------------------------- */
 .text-area {
     -fx-background-color: -bg-input;
     -fx-control-inner-background: -bg-input;
-    -fx-background-radius: 9px;
+    -fx-background-radius: 8px;
     -fx-border-color: -border-subtle;
-    -fx-border-radius: 9px;
+    -fx-border-radius: 8px;
     -fx-border-width: 1px;
     -fx-text-fill: -text-normal;
-    -fx-prompt-text-fill: #686C75;
+    -fx-prompt-text-fill: -text-muted;
     -fx-font-family: "Segoe UI";
     -fx-font-size: 13.5px;
     -fx-padding: 2px;
 }
 
+.text-area:hover {
+    -fx-border-color: -border-strong;
+}
+
 .text-area:focused {
     -fx-border-color: -accent-primary;
-    -fx-effect: dropshadow(three-pass-box, rgba(78, 107, 242, 0.35), 8, 0, 0, 0);
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.22), 8, 0, 0, 0);
+}
+.theme-dark .text-area:focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.28), 8, 0, 0, 0);
+}
+.text-area:disabled {
+    -fx-opacity: 0.65;
 }
 
 .text-area .scroll-pane {
@@ -232,7 +336,7 @@ Text, .text {
     -fx-background-color: -bg-input;
     -fx-background-radius: 8px;
     -fx-text-fill: -text-normal;
-    -fx-prompt-text-fill: #686C75;
+    -fx-prompt-text-fill: -text-muted;
     -fx-highlight-fill: -accent-primary;
     -fx-highlight-text-fill: #FFFFFF;
     -fx-padding: 8px 12px;
@@ -248,11 +352,14 @@ Text, .text {
    -------------------------------------------------------------------------- */
 .combo-box {
     -fx-background-color: -bg-input;
-    -fx-background-radius: 9px;
+    -fx-background-radius: 8px;
     -fx-border-color: -border-subtle;
-    -fx-border-radius: 9px;
+    -fx-border-radius: 8px;
     -fx-border-width: 1px;
     -fx-pref-height: 44px;
+}
+.combo-box:hover {
+    -fx-border-color: -border-strong;
 }
 .combo-box .list-cell {
     -fx-background-color: transparent;
@@ -261,7 +368,13 @@ Text, .text {
     -fx-padding: 8px 14px;
 }
 .combo-box:focused {
+    -fx-background-color: -bg-elevated;
     -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.combo-box:disabled {
+    -fx-opacity: 0.65;
 }
 .combo-box .arrow-button {
     -fx-background-color: transparent;
@@ -270,21 +383,25 @@ Text, .text {
     -fx-background-color: -text-muted;
 }
 
-/* Dropdown Popup Window (Lơ lửng, đệm 6px, bo góc 8px) */
+/* Dropdown Popup Window (Lơ lửng, đệm 6px, bo góc 8px, bóng Elevation/Popover) */
 .combo-box-popup {
     -fx-background-color: transparent;
 }
 .combo-box-popup > .list-view,
 .combo-box-popup .list-view {
-    -fx-background-color: -bg-input;
-    -fx-control-inner-background: -bg-input;
+    -fx-background-color: -bg-elevated;
+    -fx-control-inner-background: -bg-elevated;
     -fx-background-insets: 0;
     -fx-padding: 6px;
     -fx-border-color: -border-subtle;
     -fx-border-width: 1px;
     -fx-border-radius: 8px;
     -fx-background-radius: 8px;
-    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.55), 18, 0, 0, 8);
+    -fx-effect: dropshadow(three-pass-box, rgba(24, 32, 44, 0.16), 20, 0, 0, 6);
+}
+.theme-dark .combo-box-popup > .list-view,
+.theme-dark .combo-box-popup .list-view {
+    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.48), 20, 0, 0, 6);
 }
 .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell,
 .combo-box-popup .list-cell {
@@ -307,47 +424,74 @@ Text, .text {
 }
 
 /* --------------------------------------------------------------------------
-   DATE PICKER (DARK OBSIDIAN, BO GÓC 9PX)
+   DATE PICKER (BO GÓC 8PX CHUẨN LƯỚI 8PT)
    -------------------------------------------------------------------------- */
 .date-picker {
-    -fx-background-color: transparent;
+    -fx-background-color: -bg-input;
+    -fx-background-radius: 8px;
+    -fx-border-color: -border-subtle;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
     -fx-pref-height: 44px;
 }
+.date-picker:hover {
+    -fx-border-color: -border-strong;
+}
+.date-picker:disabled {
+    -fx-opacity: 0.65;
+}
 .date-picker > .text-field {
-    -fx-background-color: -bg-input;
-    -fx-background-radius: 9px 0 0 9px;
-    -fx-border-color: -border-subtle;
-    -fx-border-radius: 9px 0 0 9px;
-    -fx-border-width: 1px;
+    -fx-background-color: transparent;
+    -fx-background-radius: 8px 0 0 8px;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
     -fx-text-fill: -text-normal;
-    -fx-font-size: 15px;
-    -fx-pref-height: 44px;
+    -fx-prompt-text-fill: -text-muted;
+    -fx-font-size: 14.5px;
+    -fx-pref-height: 42px;
     -fx-padding: 8px 14px;
 }
 .date-picker > .arrow-button {
-    -fx-background-color: -bg-input;
-    -fx-background-radius: 0 9px 9px 0;
-    -fx-border-color: -border-subtle;
-    -fx-border-radius: 0 9px 9px 0;
-    -fx-border-width: 1px;
+    -fx-background-color: transparent;
+    -fx-background-radius: 0 8px 8px 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
     -fx-cursor: hand;
-    -fx-pref-height: 44px;
+    -fx-pref-height: 42px;
+    -fx-padding: 0 12px 0 6px;
 }
 .date-picker > .arrow-button > .arrow {
-    -fx-background-color: -text-muted;
+    -fx-background-color: -icon-default;
+}
+.date-picker:focused {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.22), 8, 0, 0, 0);
+}
+.theme-dark .date-picker:focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.28), 8, 0, 0, 0);
 }
 .date-picker:focused > .text-field,
 .date-picker:focused > .arrow-button {
-    -fx-border-color: -accent-primary;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-insets: 0;
+    -fx-effect: none;
 }
 
 /* DatePicker Popup Calendar */
 .date-picker-popup {
-    -fx-background-color: -bg-card;
+    -fx-background-color: -bg-elevated;
     -fx-border-color: -border-subtle;
     -fx-border-radius: 10px;
     -fx-background-radius: 10px;
-    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.5), 14, 0, 0, 6);
+    -fx-effect: dropshadow(three-pass-box, rgba(24, 32, 44, 0.16), 20, 0, 0, 6);
+}
+.theme-dark .date-picker-popup {
+    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.48), 20, 0, 0, 6);
 }
 .date-picker-popup > .month-year-pane {
     -fx-background-color: -bg-input;
@@ -394,7 +538,8 @@ Text, .text {
 }
 .date-picker-popup .previous-month,
 .date-picker-popup .next-month {
-    -fx-text-fill: #5E6269;
+    -fx-text-fill: -text-muted;
+    -fx-opacity: 0.55;
 }
 
 /* --------------------------------------------------------------------------
@@ -404,32 +549,53 @@ Text, .text {
     -fx-background-color: -accent-primary;
     -fx-background-radius: 8px;
     -fx-text-fill: #FFFFFF;
-    -fx-font-size: 15px;
+    -fx-font-size: 14.5px;
     -fx-font-weight: bold;
     -fx-pref-height: 44px;
     -fx-cursor: hand;
-    -fx-border-width: 0;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
 }
 .btn-primary:hover {
     -fx-background-color: -accent-hover;
 }
-.btn-primary:pressed {
+.btn-primary:armed, .btn-primary:pressed {
     -fx-background-color: -accent-active;
+}
+.btn-primary:focused {
+    -fx-border-color: -accent-soft;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.32), 8, 0, 0, 0);
+}
+.theme-dark .btn-primary:focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.40), 8, 0, 0, 0);
 }
 .btn-primary:disabled {
     -fx-background-color: -accent-active;
-    -fx-opacity: 0.65;
-    -fx-cursor: wait;
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 
-/* Nút dạng compact cho các dòng danh sách / search row */
-.btn-compact {
-    -fx-pref-height: 28px !important;
-    -fx-min-height: 28px !important;
-    -fx-max-height: 28px !important;
-    -fx-font-size: 11.5px !important;
-    -fx-padding: 2px 12px !important;
-    -fx-background-radius: 6px !important;
+/* Nút dạng compact cho các dòng danh sách / search row (hợp lệ JavaFX CSS, không dùng !important) */
+.button.btn-compact {
+    -fx-pref-height: 28px;
+    -fx-min-height: 28px;
+    -fx-max-height: 28px;
+    -fx-font-size: 11.5px;
+    -fx-padding: 2px 12px;
+    -fx-background-radius: 6px;
+    -fx-border-radius: 6px;
+}
+
+/* Nút hành động đồng đều 34px trong danh sách Bạn bè */
+.button.btn-friend-action {
+    -fx-pref-height: 34px;
+    -fx-min-height: 34px;
+    -fx-max-height: 34px;
+    -fx-font-size: 12.5px;
+    -fx-padding: 4px 14px;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
 }
 
 /* --------------------------------------------------------------------------
@@ -479,12 +645,19 @@ Text, .text {
     -fx-max-height: 8px;
     -fx-padding: 0;
 }
+.radio-button:selected {
+    -fx-font-weight: bold;
+}
 .radio-button:selected > .radio > .dot {
     -fx-background-color: -accent-primary;
 }
+.radio-button:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
+}
 
 /* --------------------------------------------------------------------------
-   CHECK BOX (MATTE OBSIDIAN FLAT BOX & SAPPHIRE ACCENT CHECKMARK)
+   CHECK BOX (DUY NHẤT 1 BLOCK CHUẨN, KHÔNG TRÙNG GHI ĐÈ)
    -------------------------------------------------------------------------- */
 .check-box {
     -fx-text-fill: -text-normal;
@@ -493,34 +666,39 @@ Text, .text {
     -fx-cursor: hand;
     -fx-label-padding: 0 0 0 8px;
 }
-.check-box .box {
+.check-box > .box {
     -fx-background-color: -bg-input;
-    -fx-border-color: -border-subtle;
+    -fx-border-color: -border-strong;
     -fx-border-radius: 4px;
     -fx-background-radius: 4px;
     -fx-border-width: 1.5px;
     -fx-padding: 3px;
     -fx-alignment: center;
 }
-.check-box:hover .box {
+.check-box:hover > .box {
     -fx-border-color: -accent-hover;
     -fx-background-color: -bg-hover;
 }
-.check-box:focused .box {
+.check-box:focused > .box {
     -fx-border-color: -accent-primary;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.28), 6, 0, 0, 0);
 }
-.check-box:selected .box {
+.check-box:selected > .box {
     -fx-background-color: -accent-primary;
     -fx-border-color: -accent-primary;
 }
-.check-box .mark {
+.check-box > .box > .mark {
     -fx-background-color: transparent;
     -fx-shape: "M 1 4.5 L 3.5 7 L 8.5 1.5";
     -fx-scale-shape: true;
     -fx-padding: 4px;
 }
-.check-box:selected .mark {
+.check-box:selected > .box > .mark {
     -fx-background-color: #FFFFFF;
+}
+.check-box:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 
 /* --------------------------------------------------------------------------
@@ -539,16 +717,16 @@ Text, .text {
     -fx-max-height: 5px;
 }
 .strength-segment-weak {
-    -fx-background-color: #FA777C;
+    -fx-background-color: -status-danger;
 }
 .strength-segment-medium {
-    -fx-background-color: #F0B232;
+    -fx-background-color: -status-warning;
 }
 .strength-segment-good {
-    -fx-background-color: #4E6BF2;
+    -fx-background-color: -accent-primary;
 }
 .strength-segment-strong {
-    -fx-background-color: #23A55A;
+    -fx-background-color: -status-online;
 }
 
 .strength-label {
@@ -560,8 +738,12 @@ Text, .text {
 /* --------------------------------------------------------------------------
    INDETERMINATE PROGRESS BAR & STATUS MESSAGES
    -------------------------------------------------------------------------- */
+.indeterminate-bar .track {
+    -fx-background-color: -bg-subtle;
+    -fx-background-radius: 6px;
+}
 .indeterminate-bar .bar {
-    -fx-background-color: linear-gradient(to right, -accent-primary, #8B5CF6, -accent-primary);
+    -fx-background-color: -accent-primary;
     -fx-background-radius: 6px;
 }
 
@@ -583,8 +765,6 @@ Text, .text {
    -------------------------------------------------------------------------- */
 .nav-rail {
     -fx-background-color: -bg-nav-rail;
-    -fx-border-color: transparent -border-subtle transparent transparent;
-    -fx-border-width: 0 1px 0 0;
 }
 
 .nav-avatar-btn {
@@ -607,26 +787,30 @@ Text, .text {
     -fx-background-color: -bg-hover;
     -fx-text-fill: -text-normal;
 }
+.nav-item-btn:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 10px;
+}
 .nav-item-btn-active {
     -fx-background-color: -accent-soft;
     -fx-text-fill: -accent-primary;
-    -fx-border-color: transparent transparent transparent -accent-primary;
-    -fx-border-width: 0 0 0 3px;
-    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+}
+.nav-active-pill {
+    -fx-fill: -accent-primary;
 }
 
 .nav-item-btn-danger:hover {
-    -fx-background-color: rgba(237, 66, 69, 0.16);
-    -fx-text-fill: #FA777C;
+    -fx-background-color: -danger-soft-bg;
+    -fx-text-fill: -status-danger;
 }
 .nav-item-btn-danger:hover SVGPath {
-    -fx-fill: #FA777C;
+    -fx-fill: -status-danger;
 }
 
 .sub-sidebar {
     -fx-background-color: -bg-sidebar;
-    -fx-border-color: transparent -border-subtle transparent transparent;
-    -fx-border-width: 0 1px 0 0;
 }
 
 .sidebar-search-field {
@@ -680,17 +864,17 @@ Text, .text {
    MAIN CHAT PANE & MESSAGES
    -------------------------------------------------------------------------- */
 .main-chat-pane {
-    -fx-background-color: -bg-canvas;
+    -fx-background-color: transparent;
 }
 
 .chat-header {
-    -fx-background-color: -bg-card;
+    -fx-background-color: transparent;
     -fx-border-color: transparent transparent -border-subtle transparent;
     -fx-border-width: 0 0 1px 0;
 }
 
 .chat-bottom-bar {
-    -fx-background-color: -bg-card;
+    -fx-background-color: transparent;
     -fx-border-color: -border-subtle transparent transparent transparent;
     -fx-border-width: 1px 0 0 0;
 }
@@ -749,29 +933,32 @@ Text, .text {
 .chat-bubble-received {
     -fx-background-color: -bubble-in;
     -fx-border-color: -bubble-in-border;
-    -fx-border-radius: 14px;
-    -fx-background-radius: 14px 14px 14px 3px;
-    -fx-padding: 7px 12px 6px 12px;
+    -fx-border-width: 1px;
+    -fx-border-radius: 16px 16px 16px 4px;
+    -fx-background-radius: 16px 16px 16px 4px;
+    -fx-padding: 8px 12px 6px 12px;
     -fx-text-fill: -text-normal;
     -fx-font-size: 13.5px;
 }
 
 .chat-bubble-sent {
     -fx-background-color: -bubble-out;
-    -fx-border-radius: 14px;
-    -fx-background-radius: 14px 14px 3px 14px;
-    -fx-padding: 7px 12px 6px 12px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1px;
+    -fx-border-radius: 16px 16px 4px 16px;
+    -fx-background-radius: 16px 16px 4px 16px;
+    -fx-padding: 8px 12px 6px 12px;
     -fx-text-fill: -bubble-out-text;
     -fx-font-size: 13.5px;
 }
 
 .chat-bubble-ai {
     -fx-background-color: -bg-subtle;
-    -fx-border-color: -border-subtle -border-subtle -border-subtle -accent-primary;
-    -fx-border-width: 1px 1px 1px 3px;
-    -fx-border-radius: 12px;
-    -fx-background-radius: 12px 12px 12px 3px;
-    -fx-padding: 8px 14px 6px 14px;
+    -fx-border-color: -ai-accent;
+    -fx-border-width: 1.2px;
+    -fx-border-radius: 14px 14px 14px 4px;
+    -fx-background-radius: 14px 14px 14px 4px;
+    -fx-padding: 8px 12px 6px 12px;
     -fx-text-fill: -text-normal;
     -fx-font-size: 13.5px;
 }
@@ -781,8 +968,6 @@ Text, .text {
    -------------------------------------------------------------------------- */
 .right-drawer {
     -fx-background-color: -bg-sidebar;
-    -fx-border-color: transparent transparent transparent -border-subtle;
-    -fx-border-width: 0 0 0 1px;
 }
 
 .btn-icon-subtle {
@@ -790,13 +975,26 @@ Text, .text {
     -fx-text-fill: -icon-default;
     -fx-font-size: 14px;
     -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
     -fx-cursor: hand;
-    -fx-padding: 6px;
+    -fx-padding: 5px;
     -fx-alignment: center;
 }
 .btn-icon-subtle:hover {
     -fx-background-color: -bg-hover;
     -fx-text-fill: -icon-hover;
+}
+.btn-icon-subtle:armed, .btn-icon-subtle:pressed {
+    -fx-background-color: -border-subtle;
+}
+.btn-icon-subtle:focused {
+    -fx-border-color: -accent-primary;
+}
+.btn-icon-subtle:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
 }
 .btn-icon-active {
     -fx-background-color: -accent-soft;
@@ -818,6 +1016,12 @@ Text, .text {
 }
 .svg-icon-on-accent {
     -fx-fill: -icon-on-accent;
+}
+.svg-icon-ai {
+    -fx-fill: -ai-accent;
+}
+.svg-icon-info {
+    -fx-fill: -icon-info;
 }
 .svg-icon-warning {
     -fx-fill: -status-warning;
@@ -863,45 +1067,72 @@ Text, .text {
     -fx-background-radius: 8px;
     -fx-text-fill: -status-danger;
     -fx-font-size: 13px;
-    -fx-padding: 8px 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 7px 14px;
     -fx-cursor: hand;
 }
 .btn-danger-outline:hover {
-    -fx-background-color: rgba(250, 119, 124, 0.12);
+    -fx-background-color: -danger-soft-bg;
+}
+.btn-danger-outline:armed, .btn-danger-outline:pressed {
+    -fx-background-color: rgba(237, 66, 69, 0.20);
+}
+.btn-danger-outline:focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(217, 78, 90, 0.30), 6, 0, 0, 0);
 }
 
 .btn-danger-solid {
-    -fx-background-color: #FA777C;
+    -fx-background-color: -danger-solid;
     -fx-text-fill: #FFFFFF;
     -fx-font-weight: bold;
     -fx-font-size: 13.5px;
     -fx-background-radius: 8px;
-    -fx-padding: 8px 18px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
+    -fx-padding: 9px 18px;
     -fx-cursor: hand;
-    -fx-border-width: 0;
 }
 .btn-danger-solid:hover {
-    -fx-background-color: #E85B60;
+    -fx-background-color: #D9383B;
 }
-.btn-danger-solid:pressed {
-    -fx-background-color: #D6454A;
+.btn-danger-solid:armed, .btn-danger-solid:pressed {
+    -fx-background-color: #B82E31;
+}
+.btn-danger-solid:focused {
+    -fx-border-color: rgba(237, 66, 69, 0.45);
+    -fx-effect: dropshadow(three-pass-box, rgba(237, 66, 69, 0.35), 8, 0, 0, 0);
+}
+.btn-danger-solid:disabled {
+    -fx-opacity: 0.5;
+    -fx-cursor: default;
 }
 
 .btn-danger {
-    -fx-background-color: #ED4245;
+    -fx-background-color: -danger-solid;
     -fx-text-fill: #FFFFFF;
     -fx-font-weight: bold;
     -fx-font-size: 13.5px;
     -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
     -fx-padding: 8px 18px;
     -fx-cursor: hand;
-    -fx-border-width: 0;
 }
 .btn-danger:hover {
-    -fx-background-color: #FA777C;
+    -fx-background-color: #D9383B;
 }
-.btn-danger:pressed {
-    -fx-background-color: #D6393C;
+.btn-danger:armed, .btn-danger:pressed {
+    -fx-background-color: #B82E31;
+}
+.btn-danger:focused {
+    -fx-border-color: rgba(237, 66, 69, 0.45);
+    -fx-effect: dropshadow(three-pass-box, rgba(237, 66, 69, 0.35), 8, 0, 0, 0);
+}
+.btn-danger:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 .btn-danger SVGPath {
     -fx-fill: #FFFFFF;
@@ -912,11 +1143,24 @@ Text, .text {
     -fx-text-fill: -status-danger;
     -fx-font-size: 12px;
     -fx-background-radius: 6px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 6px;
+    -fx-border-width: 1.5px;
     -fx-cursor: hand;
     -fx-padding: 5px 8px;
 }
 .btn-danger-subtle:hover {
-    -fx-background-color: rgba(250, 119, 124, 0.15);
+    -fx-background-color: -danger-soft-bg;
+}
+.btn-danger-subtle:armed, .btn-danger-subtle:pressed {
+    -fx-background-color: rgba(217, 78, 90, 0.22);
+}
+.btn-danger-subtle:focused {
+    -fx-border-color: -status-danger;
+}
+.btn-danger-subtle:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
 }
 
 /* --------------------------------------------------------------------------
@@ -950,29 +1194,43 @@ Text, .text {
 }
 
 .dialog-close-btn {
-    -fx-background-color: transparent;
-    -fx-text-fill: -text-muted;
+    -fx-background-color: -bg-subtle;
+    -fx-text-fill: -icon-default;
     -fx-font-size: 14px;
     -fx-cursor: hand;
-    -fx-padding: 4px 8px;
-    -fx-background-radius: 6px;
+    -fx-pref-width: 28px;
+    -fx-pref-height: 28px;
+    -fx-min-width: 28px;
+    -fx-min-height: 28px;
+    -fx-padding: 0;
+    -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
 }
 .dialog-close-btn:hover {
-    -fx-background-color: rgba(237, 66, 69, 0.18);
-    -fx-text-fill: #FA777C;
+    -fx-background-color: -danger-soft-bg;
+    -fx-text-fill: -status-danger;
 }
-.dialog-close-btn:pressed {
-    -fx-background-color: rgba(237, 66, 69, 0.32);
-    -fx-text-fill: #ED4245;
+.dialog-close-btn:armed, .dialog-close-btn:pressed {
+    -fx-background-color: rgba(237, 66, 69, 0.25);
+    -fx-text-fill: -danger-solid;
+}
+.dialog-close-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+.dialog-close-btn:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
 }
 .dialog-close-btn SVGPath {
-    -fx-fill: -text-muted;
+    -fx-fill: -icon-default;
 }
 .dialog-close-btn:hover SVGPath {
-    -fx-fill: #FA777C;
+    -fx-fill: -status-danger;
 }
 .dialog-close-btn:pressed SVGPath {
-    -fx-fill: #ED4245;
+    -fx-fill: -danger-solid;
 }
 
 .settings-tab-bar {
@@ -989,6 +1247,9 @@ Text, .text {
     -fx-font-size: 12.5px;
     -fx-font-weight: bold;
     -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
     -fx-padding: 8px 12px;
     -fx-alignment: center;
     -fx-cursor: hand;
@@ -996,6 +1257,16 @@ Text, .text {
 .settings-tab-btn:hover {
     -fx-text-fill: -text-normal;
     -fx-background-color: -bg-hover;
+}
+.settings-tab-btn:armed, .settings-tab-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.settings-tab-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+.settings-tab-btn:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 .settings-tab-btn-active {
     -fx-background-color: -bg-elevated;
@@ -1018,6 +1289,7 @@ Text, .text {
     -fx-border-color: -border-subtle;
     -fx-border-radius: 8px;
     -fx-background-radius: 8px;
+    -fx-border-width: 1px;
     -fx-text-fill: -text-normal;
     -fx-font-size: 13px;
     -fx-font-weight: bold;
@@ -1027,6 +1299,17 @@ Text, .text {
 .btn-secondary:hover {
     -fx-background-color: -bg-hover;
     -fx-border-color: -border-strong;
+}
+.btn-secondary:armed, .btn-secondary:pressed {
+    -fx-background-color: -border-subtle;
+}
+.btn-secondary:focused {
+    -fx-border-color: -accent-primary;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.20), 6, 0, 0, 0);
+}
+.btn-secondary:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 
 .transparent-scroll {
@@ -1127,16 +1410,19 @@ Text, .text {
 }
 
 /* --------------------------------------------------------------------------
-   CONTEXT MENU & POPUP MENUS (OBSIDIAN DARK FLOATING CARD)
+   CONTEXT MENU & POPUP MENUS (FLOATING POPOVER ELEVATION)
    -------------------------------------------------------------------------- */
 .context-menu {
     -fx-background-color: -bg-elevated;
     -fx-border-color: -border-strong;
     -fx-border-width: 1px;
-    -fx-border-radius: 8px;
-    -fx-background-radius: 8px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
     -fx-padding: 6px;
-    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.65), 18, 0, 0, 8);
+    -fx-effect: dropshadow(three-pass-box, rgba(24, 32, 44, 0.16), 20, 0, 0, 6);
+}
+.context-menu.theme-dark {
+    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.50), 20, 0, 0, 6);
 }
 
 .context-menu .menu-item {
@@ -1159,6 +1445,18 @@ Text, .text {
 .context-menu .menu-item:hover .label,
 .context-menu .menu-item:focused .label {
     -fx-text-fill: -text-normal;
+}
+
+.context-menu .menu-item-danger .label,
+.context-menu .menu-item-danger:hover .label,
+.context-menu .menu-item-danger:focused .label {
+    -fx-text-fill: -status-danger;
+    -fx-font-weight: bold;
+}
+
+.context-menu .menu-item-danger:hover,
+.context-menu .menu-item-danger:focused {
+    -fx-background-color: -danger-soft-bg;
 }
 
 .context-menu .separator-menu-item {
@@ -1257,25 +1555,36 @@ Text, .text {
 }
 
 /* =========================================================================
-   FILTER CHIPS (Mục 11.g & Dialogs)
+   FILTER CHIPS (Global Search & Dialogs — Đủ 5 trạng thái tương tác)
    ========================================================================= */
 .filter-chip {
-    -fx-background-color: -bg-input;
+    -fx-background-color: -bg-subtle;
     -fx-border-color: -border-subtle;
     -fx-border-width: 1px;
     -fx-border-radius: 16px;
     -fx-background-radius: 16px;
     -fx-text-fill: -text-muted;
     -fx-font-size: 12px;
-    -fx-font-weight: 500;
-    -fx-padding: 4px 14px;
+    -fx-font-weight: bold;
+    -fx-padding: 5px 14px;
     -fx-cursor: hand;
 }
-
 .filter-chip:hover {
     -fx-background-color: -bg-hover;
     -fx-border-color: -border-strong;
     -fx-text-fill: -text-normal;
+}
+.filter-chip:armed, .filter-chip:pressed {
+    -fx-background-color: -border-subtle;
+}
+.filter-chip:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.filter-chip:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }
 
 .filter-chip-active {
@@ -1284,9 +1593,14 @@ Text, .text {
     -fx-text-fill: #FFFFFF;
     -fx-font-weight: bold;
 }
-
 .filter-chip-active:hover {
     -fx-background-color: -accent-hover;
+    -fx-border-color: -accent-hover;
+    -fx-text-fill: #FFFFFF;
+}
+.filter-chip-active:armed, .filter-chip-active:pressed {
+    -fx-background-color: -accent-active;
+    -fx-border-color: -accent-active;
 }
 
 /* =========================================================================
@@ -1297,57 +1611,44 @@ Text, .text {
     -fx-text-fill: -text-normal;
     -fx-font-size: 12.5px;
     -fx-padding: 8px 12px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
     -fx-border-radius: 6px;
     -fx-background-radius: 6px;
     -fx-cursor: hand;
     -fx-alignment: CENTER_LEFT;
 }
-
 .drawer-action-btn:hover {
     -fx-background-color: -bg-hover;
+}
+.drawer-action-btn:armed, .drawer-action-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.drawer-action-btn:focused {
+    -fx-border-color: -accent-primary;
 }
 
 .drawer-danger-btn {
     -fx-background-color: transparent;
-    -fx-text-fill: #FA777C;
+    -fx-text-fill: -status-danger;
     -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
     -fx-padding: 8px 12px;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
     -fx-border-radius: 6px;
     -fx-background-radius: 6px;
     -fx-cursor: hand;
     -fx-alignment: CENTER_LEFT;
 }
-
 .drawer-danger-btn:hover {
-    -fx-background-color: rgba(237, 66, 69, 0.12);
-    -fx-text-fill: #FF5A5F;
+    -fx-background-color: -danger-soft-bg;
 }
-
-/* =========================================================================
-   CHECKBOX & RADIO BUTTON OBSIDIAN DARK
-   ========================================================================= */
-.check-box {
-    -fx-text-fill: -text-normal;
-    -fx-font-size: 13px;
-    -fx-cursor: hand;
+.drawer-danger-btn:armed, .drawer-danger-btn:pressed {
+    -fx-background-color: rgba(217, 78, 90, 0.22);
 }
-
-.check-box > .box {
-    -fx-background-color: -bg-input;
-    -fx-border-color: -border-subtle;
-    -fx-border-width: 1px;
-    -fx-border-radius: 4px;
-    -fx-background-radius: 4px;
-    -fx-padding: 2px;
-}
-
-.check-box:selected > .box {
-    -fx-background-color: -accent-primary;
-    -fx-border-color: -accent-primary;
-}
-
-.check-box:selected > .box > .mark {
-    -fx-background-color: #FFFFFF;
+.drawer-danger-btn:focused {
+    -fx-border-color: -status-danger;
 }
 
 
@@ -1356,15 +1657,26 @@ Text, .text {
    ========================================================================== */
 .island-shell {
     -fx-background-color: -bg-outer;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
 }
 
 .island-panel {
     -fx-background-color: -bg-card;
-    -fx-background-radius: 16px;
-    -fx-border-color: -border-subtle;
+    -fx-background-insets: 1px;
+    -fx-background-radius: 15px;
+    -fx-border-color: -border-strong;
+    -fx-border-insets: 0;
     -fx-border-radius: 16px;
-    -fx-border-width: 1px;
-    -fx-effect: dropshadow(three-pass-box, rgba(24, 32, 44, 0.06), 12, 0, 0, 3);
+    -fx-border-width: 1.2px;
+    -fx-effect: dropshadow(three-pass-box, rgba(15, 23, 42, 0.12), 10, 0, 0, 2);
+}
+.nav-rail.island-panel {
+    -fx-background-color: -bg-nav-rail;
+}
+.sub-sidebar.island-panel,
+.right-drawer.island-panel {
+    -fx-background-color: -bg-sidebar;
 }
 
 .online-tray-item {
@@ -1391,16 +1703,16 @@ Text, .text {
 }
 
 .reply-compose-bar {
-    -fx-background-color: -bg-subtle;
+    -fx-background-color: -accent-soft;
     -fx-background-radius: 12px;
-    -fx-border-color: -border-subtle -border-subtle -border-subtle -accent-primary;
-    -fx-border-width: 1px 1px 1px 3px;
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1px;
     -fx-border-radius: 12px;
     -fx-padding: 8px 12px;
 }
 
 .image-preview-bar {
-    -fx-background-color: -bg-subtle;
+    -fx-background-color: -bg-elevated;
     -fx-background-radius: 12px;
     -fx-border-color: -border-subtle;
     -fx-border-radius: 12px;
@@ -1409,15 +1721,21 @@ Text, .text {
 }
 
 .composer-dock {
-    -fx-background-color: -bg-input;
+    -fx-background-color: -bg-elevated;
     -fx-background-radius: 16px;
     -fx-border-color: -border-subtle;
     -fx-border-radius: 16px;
     -fx-border-width: 1px;
-    -fx-padding: 8px 10px;
+    -fx-padding: 8px 12px;
 }
-.composer-dock:focused-within {
+.composer-dock-focused {
     -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.16), 8, 0, 0, 0);
+}
+.theme-dark .composer-dock-focused {
+    -fx-effect: dropshadow(three-pass-box, rgba(107, 132, 236, 0.24), 8, 0, 0, 0);
 }
 
 .composer-textarea {
@@ -1442,18 +1760,76 @@ Text, .text {
     -fx-padding: 12px;
     -fx-effect: dropshadow(three-pass-box, rgba(24, 32, 44, 0.16), 20, 0, 0, 6);
 }
+.emoji-popover.theme-dark {
+    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.50), 20, 0, 0, 6);
+}
+
+.emoji-grid-box {
+    -fx-background-color: -bg-canvas;
+    -fx-background-radius: 10px;
+    -fx-border-color: -border-subtle;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+    -fx-padding: 4px;
+}
+
+.emoji-tab-btn {
+    -fx-background-color: -bg-subtle;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-text-fill: -text-secondary;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3px 8px;
+    -fx-cursor: hand;
+}
+.emoji-tab-btn:hover {
+    -fx-background-color: -bg-hover;
+    -fx-text-fill: -text-normal;
+}
+.emoji-tab-btn:armed, .emoji-tab-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.emoji-tab-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+.emoji-tab-btn-active {
+    -fx-background-color: -accent-soft;
+    -fx-text-fill: -accent-primary;
+}
+.emoji-tab-btn-active:hover {
+    -fx-background-color: -accent-soft;
+    -fx-text-fill: -accent-primary;
+}
 
 .emoji-cell-btn {
     -fx-background-color: transparent;
     -fx-background-radius: 8px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1.5px;
     -fx-font-family: "Segoe UI Emoji", "Segoe UI Symbol", "Segoe UI";
     -fx-font-size: 18px;
     -fx-text-fill: -text-normal;
-    -fx-padding: 4px;
+    -fx-padding: 0;
     -fx-cursor: hand;
 }
 .emoji-cell-btn:hover {
     -fx-background-color: -bg-hover;
+}
+.emoji-cell-btn:armed, .emoji-cell-btn:pressed {
+    -fx-background-color: -accent-soft;
+}
+.emoji-cell-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+
+/* Transparent wrapper cho 6 modal StageStyle.TRANSPARENT để giữ trọn bóng Elevation/Modal */
+.modal-shadow-wrap {
+    -fx-background-color: transparent;
+    -fx-padding: 24px;
 }
 
 .lightbox-card {
@@ -1462,7 +1838,10 @@ Text, .text {
     -fx-border-color: -border-strong;
     -fx-border-radius: 16px;
     -fx-border-width: 1px;
-    -fx-effect: dropshadow(three-pass-box, rgba(16, 18, 22, 0.35), 28, 0, 0, 10);
+    -fx-effect: dropshadow(three-pass-box, rgba(16, 18, 22, 0.28), 28, 0, 0, 10);
+}
+.theme-dark .lightbox-card {
+    -fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.55), 28, 0, 0, 10);
 }
 
 .hover-reply-btn {
@@ -1480,6 +1859,12 @@ Text, .text {
     -fx-background-color: -bg-hover;
     -fx-border-color: -border-strong;
 }
+.hover-reply-btn:armed, .hover-reply-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.hover-reply-btn:focused {
+    -fx-border-color: -accent-primary;
+}
 
 .media-thumb-btn {
     -fx-background-color: -bg-subtle;
@@ -1496,7 +1881,7 @@ Text, .text {
 
 .split-login-brand {
     -fx-background-color: -bg-subtle;
-    -fx-background-radius: 16px 0 0 16px;
+    -fx-background-radius: 15px 0 0 15px;
     -fx-border-color: transparent -border-subtle transparent transparent;
     -fx-border-width: 0 1px 0 0;
 }
@@ -1523,18 +1908,27 @@ Text, .text {
 .btn-composer-send {
     -fx-background-color: -accent-primary;
     -fx-background-radius: 10px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1.5px;
     -fx-text-fill: -accent-text;
     -fx-font-size: 12px;
     -fx-font-weight: bold;
     -fx-pref-height: 30px;
     -fx-min-height: 30px;
     -fx-max-height: 30px;
-    -fx-padding: 4px 14px;
+    -fx-padding: 3px 14px;
     -fx-cursor: hand;
-    -fx-border-width: 0;
 }
 .btn-composer-send:hover {
     -fx-background-color: -accent-hover;
+}
+.btn-composer-send:armed, .btn-composer-send:pressed {
+    -fx-background-color: -accent-active;
+}
+.btn-composer-send:focused {
+    -fx-border-color: -accent-soft;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.32), 6, 0, 0, 0);
 }
 .btn-composer-send:disabled {
     -fx-opacity: 0.45;
@@ -1543,15 +1937,28 @@ Text, .text {
 
 .pill-filter-btn {
     -fx-background-color: -bg-subtle;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 12px;
     -fx-text-fill: -text-muted;
     -fx-font-size: 11.5px;
     -fx-background-radius: 12px;
-    -fx-padding: 4px 10px;
+    -fx-padding: 3px 10px;
     -fx-cursor: hand;
 }
 .pill-filter-btn:hover {
     -fx-background-color: -bg-hover;
     -fx-text-fill: -text-normal;
+}
+.pill-filter-btn:armed, .pill-filter-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.pill-filter-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+.pill-filter-btn:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
 }
 .pill-filter-btn-active {
     -fx-background-color: -accent-soft;
@@ -1576,17 +1983,29 @@ Text, .text {
 }
 
 .theme-card-item {
-    -fx-background-color: -bg-subtle;
+    -fx-background-color: -bg-elevated;
     -fx-border-color: -border-subtle;
     -fx-border-radius: 10px;
     -fx-background-radius: 10px;
     -fx-border-width: 1px;
     -fx-cursor: hand;
 }
+.theme-card-item:hover {
+    -fx-border-color: -border-strong;
+}
+.theme-card-item:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
 .theme-card-selected {
     -fx-border-color: -accent-primary;
     -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
     -fx-background-color: -accent-soft;
+}
+.theme-card-selected:hover {
+    -fx-border-color: -accent-primary;
 }
 
 .drawer-section-box {
@@ -1624,6 +2043,16 @@ Text, .text {
 .wysiwyg-tool-btn:hover {
     -fx-background-color: -bg-hover;
 }
+.wysiwyg-tool-btn:armed, .wysiwyg-tool-btn:pressed {
+    -fx-background-color: -border-subtle;
+}
+.wysiwyg-tool-btn:focused {
+    -fx-border-color: -accent-primary;
+}
+.wysiwyg-tool-btn:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
 .wysiwyg-tool-btn-active {
     -fx-background-color: -accent-soft;
     -fx-border-color: -accent-primary;
@@ -1651,7 +2080,7 @@ Text, .text {
 }
 
 .inline-error-banner {
-    -fx-background-color: rgba(217, 78, 90, 0.10);
+    -fx-background-color: -danger-soft-bg;
     -fx-border-color: -status-danger;
     -fx-border-width: 1px;
     -fx-border-radius: 8px;
@@ -1659,9 +2088,15 @@ Text, .text {
     -fx-padding: 8px 12px;
 }
 
+/* Flow 1B & 2A Highlight: Không dùng !important; dùng specificity ghép class bong bóng */
+.chat-bubble-received.message-match-bubble,
+.chat-bubble-sent.message-match-bubble,
+.chat-bubble-ai.message-match-bubble,
+.jumbo-emoji-pill.message-match-bubble,
 .message-match-bubble {
-    -fx-border-color: -status-warning !important;
-    -fx-border-width: 2px !important;
+    -fx-border-color: -status-warning;
+    -fx-border-width: 2px;
+    -fx-border-insets: -1px;
 }
 
 .jumbo-emoji-pill {
@@ -1671,4 +2106,291 @@ Text, .text {
     -fx-border-radius: 14px;
     -fx-background-radius: 14px;
     -fx-padding: 6px 12px 5px 12px;
+}
+
+/* ==========================================================================
+   PROTOTYPE PARITY COMPONENTS (SLIDER, DRAWER CARDS, FRIENDS, AI, E2EE)
+   ========================================================================== */
+.slider .track {
+    -fx-background-color: -border-subtle;
+    -fx-background-radius: 3px;
+    -fx-pref-height: 5px;
+    -fx-padding: 0;
+}
+.slider .thumb {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 2.5px;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+    -fx-pref-width: 16px;
+    -fx-pref-height: 16px;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.22), 5, 0, 0, 1);
+}
+.slider .thumb:hover {
+    -fx-border-color: -accent-hover;
+}
+.slider:focused .thumb {
+    -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.42), 8, 0, 0, 0);
+}
+
+.drawer-action-card {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-text-fill: -text-normal;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 9px 12px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER_LEFT;
+}
+.drawer-action-card:hover {
+    -fx-background-color: -bg-hover;
+    -fx-border-color: -border-strong;
+}
+.drawer-action-card:armed, .drawer-action-card:pressed {
+    -fx-background-color: -border-subtle;
+}
+.drawer-action-card:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.drawer-action-card:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
+}
+
+.drawer-danger-card {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-text-fill: -status-danger;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 9px 12px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER_LEFT;
+}
+.drawer-danger-card:hover {
+    -fx-background-color: -danger-soft-bg;
+    -fx-border-color: -status-danger;
+}
+.drawer-danger-card:armed, .drawer-danger-card:pressed {
+    -fx-background-color: rgba(217, 78, 90, 0.22);
+}
+.drawer-danger-card:focused {
+    -fx-border-color: -status-danger;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.drawer-danger-card:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
+}
+
+.drawer-leave-btn {
+    -fx-background-color: -danger-soft-bg;
+    -fx-border-color: -status-danger;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-text-fill: -status-danger;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-padding: 9px 14px;
+    -fx-cursor: hand;
+    -fx-alignment: CENTER;
+}
+.drawer-leave-btn:hover {
+    -fx-background-color: rgba(217, 78, 90, 0.18);
+}
+.drawer-leave-btn:armed, .drawer-leave-btn:pressed {
+    -fx-background-color: rgba(217, 78, 90, 0.26);
+}
+.drawer-leave-btn:focused {
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.drawer-leave-btn:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
+}
+
+.friend-card-row {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+    -fx-padding: 12px 16px;
+}
+.friend-card-row:hover {
+    -fx-border-color: -accent-primary;
+    -fx-background-color: -bg-card;
+}
+
+.ai-assistant-panel {
+    -fx-background-color: -bg-elevated;
+    -fx-border-color: -ai-accent;
+    -fx-border-width: 1.2px;
+    -fx-border-radius: 14px;
+    -fx-background-radius: 14px;
+    -fx-padding: 10px 12px;
+}
+
+.ai-chip-active {
+    -fx-background-color: -ai-bg;
+    -fx-border-color: -ai-accent;
+    -fx-border-width: 1px;
+    -fx-text-fill: -ai-accent;
+    -fx-font-weight: bold;
+}
+
+.e2ee-option-box {
+    -fx-background-color: -bg-subtle;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-padding: 10px 14px;
+}
+.e2ee-option-box-active {
+    -fx-background-color: -accent-soft;
+    -fx-border-color: -accent-primary;
+}
+
+.info-note-card {
+    -fx-background-color: -bg-subtle;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-padding: 10px 14px;
+}
+
+.shortcut-hint-card {
+    -fx-background-color: -bg-card;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+    -fx-padding: 12px;
+    -fx-cursor: hand;
+}
+.shortcut-hint-card:hover {
+    -fx-border-color: -accent-primary;
+    -fx-background-color: -bg-elevated;
+}
+
+.date-separator-pill {
+    -fx-background-color: -bg-subtle;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+    -fx-padding: 3px 12px;
+    -fx-font-size: 11px;
+    -fx-text-fill: -text-muted;
+}
+
+.btn-composer-tool {
+    -fx-background-color: -bg-card;
+    -fx-border-color: -border-subtle;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-text-fill: -text-normal;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 5px 10px;
+    -fx-cursor: hand;
+}
+.btn-composer-tool:hover {
+    -fx-background-color: -bg-hover;
+    -fx-border-color: -border-strong;
+}
+.btn-composer-tool:armed, .btn-composer-tool:pressed {
+    -fx-background-color: -border-subtle;
+}
+.btn-composer-tool:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.btn-composer-tool:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+.btn-ai-toggle {
+    -fx-background-color: -ai-bg;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-text-fill: -ai-accent;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 4px 10px;
+    -fx-cursor: hand;
+}
+.btn-ai-toggle:hover {
+    -fx-border-color: -ai-accent;
+}
+.btn-ai-toggle:armed, .btn-ai-toggle:pressed {
+    -fx-opacity: 0.85;
+}
+.btn-ai-toggle:focused {
+    -fx-border-color: -ai-accent;
+}
+.btn-ai-toggle-active {
+    -fx-background-color: -accent-primary;
+    -fx-border-color: -accent-primary;
+    -fx-text-fill: -accent-text;
+}
+.btn-ai-toggle-active:hover {
+    -fx-background-color: -accent-hover;
+    -fx-border-color: -accent-hover;
+}
+
+.smart-reply-chip:armed, .smart-reply-chip:pressed {
+    -fx-background-color: -border-subtle;
+}
+.smart-reply-chip:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.smart-reply-chip:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+.conversation-item:focused,
+.online-tray-item:focused,
+.shortcut-hint-card:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 8px;
+    -fx-border-insets: -1px;
+}
+
+.btn-ai-suggest:armed, .btn-ai-suggest:pressed {
+    -fx-background-color: -border-subtle;
+}
+.btn-ai-suggest:focused {
+    -fx-border-color: -accent-primary;
+    -fx-border-width: 1.5px;
+    -fx-border-insets: -0.5px;
+}
+.btn-ai-suggest:disabled {
+    -fx-opacity: 0.48;
+    -fx-cursor: default;
 }

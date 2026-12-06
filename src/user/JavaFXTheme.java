@@ -79,12 +79,15 @@ public final class JavaFXTheme {
     public static final String SVG_GLOBE = "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.91-4.33-3.56zm2.95-8H5.08c.96-1.65 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z";
     public static final String SVG_MAIL = "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z";
     public static final String SVG_USER = "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z";
+    public static final String SVG_COPY = "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z";
 
     public enum IconTone {
         DEFAULT("svg-icon-default"),
         MUTED("svg-icon-muted"),
         ACCENT("svg-icon-accent"),
         ON_ACCENT("svg-icon-on-accent"),
+        AI("svg-icon-ai"),
+        INFO("svg-icon-info"),
         WARNING("svg-icon-warning"),
         DANGER("svg-icon-danger"),
         SUCCESS("svg-icon-success");
@@ -92,6 +95,20 @@ public final class JavaFXTheme {
         private final String styleClass;
         IconTone(String styleClass) { this.styleClass = styleClass; }
         public String styleClass() { return styleClass; }
+    }
+
+    public static void applyRoundedClip(Region region, double radius) {
+        if (region == null) return;
+        javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle();
+        clip.setArcWidth(radius * 2.0);
+        clip.setArcHeight(radius * 2.0);
+        clip.widthProperty().bind(region.widthProperty());
+        clip.heightProperty().bind(region.heightProperty());
+        region.setClip(clip);
+    }
+
+    public static UserUiModel.AvatarTone avatarTone(String nameOrUsername) {
+        return UserUiModel.avatarTone(nameOrUsername, isDarkMode());
     }
 
     /**
@@ -850,14 +867,47 @@ public final class JavaFXTheme {
      * - "💬 Nhắn tin trực tiếp" (Mục 11.a)
      * - "🚫 Chặn người dùng" (Mục 6.d)
      */
+    public static StackPane wrapModalCard(Node card) {
+        StackPane wrap = new StackPane(card);
+        wrap.getStyleClass().add("modal-shadow-wrap");
+        wrap.setAlignment(Pos.CENTER);
+        return wrap;
+    }
+
+    public static void centerStageOnOwner(Stage dialog, Window owner) {
+        if (dialog == null) return;
+        if (owner != null && owner.isShowing() && owner.getWidth() > 0 && owner.getHeight() > 0) {
+            double dw = dialog.getWidth();
+            double dh = dialog.getHeight();
+            if (dw > 0 && dh > 0) {
+                dialog.setX(owner.getX() + (owner.getWidth() - dw) / 2.0);
+                dialog.setY(owner.getY() + (owner.getHeight() - dh) / 2.0);
+                return;
+            }
+        }
+        dialog.centerOnScreen();
+    }
+
     public static void showMiniProfilePopover(Node anchor, String fullName, String username, boolean online, String avatarColor, String initials) {
+        showMiniProfilePopover(anchor, fullName, username, online, avatarColor, initials, null, null);
+    }
+
+    public static void showMiniProfilePopover(
+            Node anchor,
+            String fullName,
+            String username,
+            boolean online,
+            String avatarColor,
+            String initials,
+            Runnable onDirectMessage,
+            Runnable onBlockUser) {
         if (anchor == null || anchor.getScene() == null) return;
 
         Popup popup = new Popup();
         popup.setAutoHide(true);
 
         VBox card = new VBox(12);
-        card.setPrefWidth(260);
+        card.setPrefWidth(312);
         card.setPadding(new Insets(16));
         card.getStyleClass().add("lightbox-card");
         if (isDarkMode()) {
@@ -868,7 +918,7 @@ public final class JavaFXTheme {
         HBox topRow = new HBox(12);
         topRow.setAlignment(Pos.CENTER_LEFT);
 
-        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(fullName);
+        UserUiModel.AvatarTone tone = avatarTone(fullName);
         StackPane avtStack = new StackPane();
         avtStack.setPrefSize(48, 48);
         avtStack.setMinSize(48, 48);
@@ -878,63 +928,81 @@ public final class JavaFXTheme {
         lblInit.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         avtStack.getChildren().addAll(circle, lblInit);
 
-        Circle statusDot = new Circle(5, Color.web(online ? "#2FA86E" : "#8C96A6"));
-        statusDot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 2;");
+        String onlineHex = isDarkMode() ? "#49B882" : "#2FA86E";
+        String offlineHex = isDarkMode() ? "#7E8899" : "#8C96A6";
+        Circle statusDot = new Circle(5, Color.web(online ? onlineHex : offlineHex));
+        statusDot.setStyle("-fx-stroke: -bg-elevated; -fx-stroke-width: 2;");
         StackPane.setAlignment(statusDot, Pos.BOTTOM_RIGHT);
         avtStack.getChildren().add(statusDot);
 
         VBox nameBox = new VBox(2);
         Label lblName = new Label(fullName != null ? fullName : "Người dùng");
         lblName.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-        Label lblUser = new Label(username != null && !username.isEmpty() ? username : "@user");
+        String cleanUser = (username != null && !username.isBlank())
+                ? (username.startsWith("@") ? username : "@" + username)
+                : "";
+        Label lblUser = new Label(cleanUser);
         lblUser.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
-        Label lblStatus = new Label(online ? "● Đang trực tuyến" : "○ Ngoại tuyến");
-        lblStatus.setStyle("-fx-font-size: 11px; -fx-text-fill: " + (online ? "-status-online;" : "-text-muted;"));
+        lblUser.setVisible(!cleanUser.isEmpty());
+        lblUser.setManaged(!cleanUser.isEmpty());
+        Label lblStatus = new Label(online ? "● Đang hoạt động" : "○ Ngoại tuyến");
+        lblStatus.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + (online ? "-status-online;" : "-text-muted;"));
         nameBox.getChildren().addAll(lblName, lblUser, lblStatus);
 
         topRow.getChildren().addAll(avtStack, nameBox);
+        card.getChildren().add(topRow);
 
-        Separator sep = new Separator();
+        if (onDirectMessage != null || onBlockUser != null) {
+            Separator sep = new Separator();
+            HBox actions = new HBox(8);
+            actions.setAlignment(Pos.CENTER);
 
-        // Action Buttons
-        VBox actions = new VBox(6);
+            if (onDirectMessage != null) {
+                Button btnDm = new Button("Nhắn tin trực tiếp");
+                btnDm.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(btnDm, Priority.ALWAYS);
+                btnDm.getStyleClass().add("btn-primary");
+                btnDm.setStyle("-fx-font-size: 12px; -fx-pref-height: 34px; -fx-padding: 6 10;");
+                btnDm.setOnAction(e -> {
+                    popup.hide();
+                    onDirectMessage.run();
+                });
+                applyTactileButton(btnDm);
+                actions.getChildren().add(btnDm);
+            }
 
-        Button btnDm = new Button("Nhắn tin trực tiếp");
-        btnDm.setGraphic(createSvgIcon(SVG_MESSAGE, 0.8, "#3B5BDB"));
-        btnDm.setGraphicTextGap(6);
-        btnDm.setMaxWidth(Double.MAX_VALUE);
-        btnDm.getStyleClass().add("btn-secondary");
-        btnDm.setStyle("-fx-font-size: 12px; -fx-padding: 6 10;");
-        btnDm.setOnAction(e -> {
-            popup.hide();
-            showInfoAlert(anchor.getScene().getWindow(), "Cuộc trò chuyện trực tiếp", "Chuyển tới tin nhắn riêng", "Đã mở cuộc trò chuyện trực tiếp với " + fullName);
-        });
-        applyTactileButton(btnDm);
+            if (onBlockUser != null) {
+                Button btnBlock = new Button("Chặn người dùng");
+                btnBlock.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(btnBlock, Priority.ALWAYS);
+                btnBlock.getStyleClass().add("btn-danger-outline");
+                btnBlock.setStyle("-fx-font-size: 12px; -fx-pref-height: 34px; -fx-padding: 6 10;");
+                btnBlock.setOnAction(e -> {
+                    popup.hide();
+                    boolean ok = showDestructiveConfirmDialog(
+                        anchor.getScene().getWindow(),
+                        "Xác nhận chặn",
+                        "Chặn người dùng " + fullName + "?",
+                        "Bạn có chắc chắn muốn chặn " + fullName + (cleanUser.isEmpty() ? "" : " (" + cleanUser + ")") + " không? Người này sẽ không thể gửi tin nhắn cho bạn.",
+                        "Chặn người dùng"
+                    );
+                    if (ok) {
+                        onBlockUser.run();
+                    }
+                });
+                applyTactileButton(btnBlock);
+                actions.getChildren().add(btnBlock);
+            }
 
-        Button btnBlock = new Button("Chặn người dùng");
-        btnBlock.setGraphic(createSvgIcon(SVG_BAN, 0.8, "#D94E5A"));
-        btnBlock.setGraphicTextGap(6);
-        btnBlock.setMaxWidth(Double.MAX_VALUE);
-        btnBlock.getStyleClass().add("btn-danger-outline");
-        btnBlock.setStyle("-fx-font-size: 12px; -fx-padding: 6 10;");
-        btnBlock.setOnAction(e -> {
-            popup.hide();
-            boolean ok = showDestructiveConfirmDialog(
-                anchor.getScene().getWindow(),
-                "Xác nhận chặn",
-                "Chặn người dùng " + fullName + "?",
-                "Bạn có chắc chắn muốn chặn " + fullName + " (" + username + ") không? Người này sẽ không thể gửi tin nhắn cho bạn.",
-                "Chặn người dùng"
-            );
-            if (ok) {
-                showInfoAlert(anchor.getScene().getWindow(), "Đã chặn", "Thao tác thành công", "Đã thêm " + fullName + " vào danh sách chặn.");
+            card.getChildren().addAll(sep, actions);
+        }
+
+        card.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+                popup.hide();
+                e.consume();
             }
         });
-        applyTactileButton(btnBlock);
-
-        actions.getChildren().addAll(btnDm, btnBlock);
-
-        card.getChildren().addAll(topRow, sep, actions);
 
         // Đăng ký CSS
         java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
@@ -944,11 +1012,21 @@ public final class JavaFXTheme {
 
         popup.getContent().add(card);
 
-        // Vị trí hiển thị bên dưới hoặc cạnh anchor
+        // Vị trí hiển thị bên dưới hoặc cạnh anchor, clamp vào màn hình
         Bounds bounds = anchor.localToScreen(anchor.getBoundsInLocal());
         if (bounds != null) {
-            double posX = Math.max(10, bounds.getMinX() - 10);
+            card.applyCss();
+            card.layout();
+            double popW = 312.0;
+            double popH = Math.max(120.0, card.prefHeight(popW));
+            javafx.collections.ObservableList<javafx.stage.Screen> screens = javafx.stage.Screen.getScreensForRectangle(
+                    bounds.getMinX(), bounds.getMinY(), Math.max(1, bounds.getWidth()), Math.max(1, bounds.getHeight()));
+            javafx.geometry.Rectangle2D vb = (screens.isEmpty() ? javafx.stage.Screen.getPrimary() : screens.get(0)).getVisualBounds();
+            double posX = Math.max(vb.getMinX() + 12, Math.min(bounds.getMinX() - 10, vb.getMaxX() - popW - 12));
             double posY = bounds.getMaxY() + 6;
+            if (posY + popH > vb.getMaxY() - 12) {
+                posY = Math.max(vb.getMinY() + 12, bounds.getMinY() - popH - 6);
+            }
             popup.show(anchor.getScene().getWindow(), posX, posY);
             applyModalEntrance(card);
         }

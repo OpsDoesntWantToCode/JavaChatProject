@@ -46,16 +46,16 @@ public final class ImageLightboxDialog {
 
         HBox header = new HBox(10);
         header.setAlignment(Pos.CENTER_LEFT);
-        header.setPadding(new Insets(12, 16, 12, 16));
-        header.setStyle("-fx-border-color: transparent transparent -border-subtle transparent; -fx-border-width: 0 0 1px 0;");
+        header.setPadding(new Insets(16, 20, 14, 20));
 
         VBox metaBox = new VBox(2);
         Label lblFile = new Label(payload.fileName() != null && !payload.fileName().isBlank() ? payload.fileName() : "image.jpg");
-        lblFile.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblFile.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         int kb = Math.max(1, (payload.byteSize() + 1023) / 1024);
+        String jpegNote = "image/jpeg".equalsIgnoreCase(payload.mime()) ? " (đã nén JPEG)" : "";
         Label lblMeta = new Label((senderName != null ? senderName : "")
                 + (timeText != null && !timeText.isBlank() ? " · " + timeText : "")
-                + " · " + payload.width() + "×" + payload.height() + " · " + kb + " KB");
+                + " · " + payload.width() + "×" + payload.height() + " · " + kb + " KB" + jpegNote);
         lblMeta.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
         metaBox.getChildren().addAll(lblFile, lblMeta);
 
@@ -64,44 +64,64 @@ public final class ImageLightboxDialog {
 
         Button btnZoom = new Button("Phóng 100%");
         btnZoom.getStyleClass().add("btn-secondary");
-        btnZoom.setStyle("-fx-font-size: 12px; -fx-padding: 6 12;");
+        btnZoom.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-padding: 0 14px;");
+        JavaFXTheme.applyTactileButton(btnZoom);
 
         Button btnSave = new Button("Lưu ảnh");
-        btnSave.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_DOWNLOAD, 0.75, "#FFFFFF"));
+        btnSave.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_DOWNLOAD, 14, JavaFXTheme.IconTone.ON_ACCENT));
+        btnSave.setGraphicTextGap(6);
         btnSave.getStyleClass().add("btn-primary");
-        btnSave.setStyle("-fx-font-size: 12px; -fx-padding: 6 14;");
+        btnSave.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-padding: 0 14px;");
         btnSave.setOnAction(e -> handleSave(payload));
+        JavaFXTheme.applyTactileButton(btnSave);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#647187"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
+        btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(stage, root));
         JavaFXTheme.applyCloseButton(btnClose);
 
         header.getChildren().addAll(metaBox, spacer, btnZoom, btnSave, btnClose);
+
+        final double[] dragDelta = new double[2];
+        header.setOnMousePressed(e -> {
+            dragDelta[0] = stage.getX() - e.getScreenX();
+            dragDelta[1] = stage.getY() - e.getScreenY();
+        });
+        header.setOnMouseDragged(e -> {
+            stage.setX(e.getScreenX() + dragDelta[0]);
+            stage.setY(e.getScreenY() + dragDelta[1]);
+        });
 
         byte[] bytes = ImageAttachmentCodec.decodeBytes(payload);
         Image fxImage = new Image(new ByteArrayInputStream(bytes));
         ImageView imageView = new ImageView(fxImage);
         imageView.setPreserveRatio(true);
         imageView.setSmooth(true);
-        imageView.setFitWidth(680);
-        imageView.setFitHeight(450);
+        imageView.setFitWidth(660);
+        imageView.setFitHeight(430);
 
         StackPane imgWrap = new StackPane(imageView);
         imgWrap.setPadding(new Insets(16));
-        imgWrap.setStyle("-fx-background-color: -bg-subtle;");
+        imgWrap.setStyle("-fx-background-color: transparent;");
 
         ScrollPane scrollPane = new ScrollPane(imgWrap);
         scrollPane.setFitToWidth(true);
         scrollPane.setFitToHeight(true);
         scrollPane.getStyleClass().add("transparent-scroll");
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+
+        StackPane viewportFrame = new StackPane(scrollPane);
+        viewportFrame.setStyle(
+                "-fx-background-color: -bg-subtle; -fx-border-color: -border-subtle; -fx-border-width: 1px; "
+                        + "-fx-background-radius: 12px; -fx-border-radius: 12px;");
+        VBox.setMargin(viewportFrame, new Insets(0, 20, 20, 20));
+        VBox.setVgrow(viewportFrame, Priority.ALWAYS);
 
         btnZoom.setOnAction(e -> {
             fitToWindow = !fitToWindow;
             if (fitToWindow) {
-                imageView.setFitWidth(680);
-                imageView.setFitHeight(450);
+                imageView.setFitWidth(660);
+                imageView.setFitHeight(430);
                 btnZoom.setText("Phóng 100%");
             } else {
                 imageView.setFitWidth(0);
@@ -110,9 +130,10 @@ public final class ImageLightboxDialog {
             }
         });
 
-        root.getChildren().addAll(header, scrollPane);
+        root.getChildren().addAll(header, viewportFrame);
 
-        Scene scene = new Scene(root);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         java.net.URL cssUrl = getClass().getResource("theme.css");
         if (cssUrl != null) {
@@ -126,11 +147,18 @@ public final class ImageLightboxDialog {
         });
 
         stage.setScene(scene);
-        stage.setOnShown(e -> JavaFXTheme.applyModalEntrance(root));
+        stage.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(stage, owner);
+            JavaFXTheme.applyModalEntrance(root);
+        });
     }
 
     public void show() {
         stage.show();
+    }
+
+    Stage getStage() {
+        return stage;
     }
 
     private void handleSave(ImagePayload payload) {

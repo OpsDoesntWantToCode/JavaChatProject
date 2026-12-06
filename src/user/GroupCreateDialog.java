@@ -115,15 +115,13 @@ public class GroupCreateDialog {
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label lblHeader = new Label("Tạo nhóm trò chuyện mới");
-        lblHeader.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 18, JavaFXTheme.IconTone.ACCENT));
-        lblHeader.setGraphicTextGap(8);
         lblHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.MUTED));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -141,42 +139,57 @@ public class GroupCreateDialog {
             dialog.setY(e.getScreenY() + dragDelta[1]);
         });
 
-        // 2. Ô nhập Tên nhóm (cao 44px, bo góc 9px)
+        // 2. Ô nhập Tên nhóm (cao 42px, bo góc 8px chuẩn lưới 8pt)
         VBox nameGroup = new VBox(6);
-        Label lblName = new Label("TÊN NHÓM *");
-        lblName.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        HBox lblName = JavaFXTheme.createFieldLabel("Tên nhóm", true);
 
         TextField txtGroupName = new TextField();
-        txtGroupName.setPromptText("Nhập tên nhóm trò chuyện (ví dụ: Nhóm Đồ Án Java 2026)...");
+        txtGroupName.setPromptText("Nhập tên nhóm trò chuyện (ví dụ: Nhóm Đồ Án Java 21)...");
         txtGroupName.getStyleClass().add("text-field");
-        txtGroupName.setStyle("-fx-pref-height: 44px; -fx-background-radius: 9px; -fx-border-radius: 9px; -fx-padding: 0 14px;");
+        txtGroupName.setStyle("-fx-pref-height: 42px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 14px;");
 
         nameGroup.getChildren().addAll(lblName, txtGroupName);
 
-        // 3. Công tắc mã hóa nhóm mô phỏng (Mục 12.g).
+        // 3. Công tắc mã hóa nhóm AES-GCM phía máy chủ
         HBox e2eeBox = new HBox(10);
         e2eeBox.setAlignment(Pos.CENTER_LEFT);
-        e2eeBox.getStyleClass().add("drawer-section-box");
+        e2eeBox.getStyleClass().addAll("e2ee-option-box", "e2ee-option-box-active");
+        e2eeBox.setCursor(javafx.scene.Cursor.HAND);
 
         CheckBox chkE2ee = new CheckBox("Bật mã hóa nhóm (AES-GCM 256-bit phía máy chủ)");
         chkE2ee.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 15, JavaFXTheme.IconTone.ACCENT));
-        chkE2ee.setGraphicTextGap(6);
+        chkE2ee.setGraphicTextGap(7);
         chkE2ee.setSelected(true);
         chkE2ee.setStyle("-fx-text-fill: -accent-primary; -fx-font-size: 13px; -fx-font-weight: bold;");
 
-        VBox e2eeInfo = new VBox(2);
-        Label lblSubE2ee = new Label("Tin nhắn nhóm được mã hóa AES-GCM khi lưu trên cơ sở dữ liệu.");
-        lblSubE2ee.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
-        e2eeInfo.getChildren().addAll(chkE2ee, lblSubE2ee);
-        e2eeBox.getChildren().add(e2eeInfo);
+        chkE2ee.selectedProperty().addListener((obs, ov, selected) -> {
+            if (Boolean.TRUE.equals(selected)) {
+                if (!e2eeBox.getStyleClass().contains("e2ee-option-box-active")) {
+                    e2eeBox.getStyleClass().add("e2ee-option-box-active");
+                }
+                chkE2ee.setStyle("-fx-text-fill: -accent-primary; -fx-font-size: 13px; -fx-font-weight: bold;");
+            } else {
+                e2eeBox.getStyleClass().remove("e2ee-option-box-active");
+                chkE2ee.setStyle("-fx-text-fill: -text-normal; -fx-font-size: 13px; -fx-font-weight: bold;");
+            }
+        });
+        e2eeBox.setOnMouseClicked(e -> {
+            if (e.getTarget() == e2eeBox) {
+                chkE2ee.setSelected(!chkE2ee.isSelected());
+            }
+        });
+        e2eeBox.getChildren().add(chkE2ee);
 
         // 4. Danh sách chọn thành viên từ Danh bạ bạn bè
-        VBox friendsGroup = new VBox(6);
-        Label lblSelectFriends = new Label("CHỌN THÀNH VIÊN BAN ĐẦU (Tối thiểu 1 người)");
+        VBox friendsGroup = new VBox(8);
+        Label lblSelectFriends = new Label();
         lblSelectFriends.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
         ObservableList<FriendSelectable> friends = FXCollections.observableArrayList();
         IntegerProperty selectedCount = new SimpleIntegerProperty(0);
+        lblSelectFriends.textProperty().bind(Bindings.createStringBinding(
+                () -> "CHỌN THÀNH VIÊN TỪ BẠN BÈ (Đã chọn: " + selectedCount.get() + ")",
+                selectedCount));
 
         boolean preselectedInFriends = false;
         for (UserDTO f : friendsSource) {
@@ -204,57 +217,93 @@ public class GroupCreateDialog {
         TextField txtExtraUsernames = new TextField();
         txtExtraUsernames.setPromptText("Hoặc nhập thêm @username (cách nhau bởi dấu phẩy)...");
         txtExtraUsernames.getStyleClass().add("text-field");
-        txtExtraUsernames.setStyle("-fx-pref-height: 36px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 12px;");
+        txtExtraUsernames.setStyle("-fx-pref-height: 40px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 12px;");
 
         ListView<FriendSelectable> listView = new ListView<>(friends);
-        double dynamicListH = Math.max(84, Math.min(220, friends.size() * 48.0 + 10));
-        listView.setMinHeight(84);
+        double dynamicListH = Math.max(88, Math.min(200, friends.size() * 48.0 + 16));
+        listView.setMinHeight(88);
         listView.setPrefHeight(dynamicListH);
-        listView.setMaxHeight(220);
+        listView.setMaxHeight(200);
         listView.getStyleClass().add("transparent-scroll");
-        listView.setStyle("-fx-background-color: -bg-input; -fx-control-inner-background: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px;");
+        listView.setStyle("-fx-background-color: -bg-card; -fx-control-inner-background: -bg-card; -fx-border-color: -border-subtle; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-padding: 4px;");
 
         listView.setCellFactory(lv -> new ListCell<>() {
+            private FriendSelectable boundItem;
+            private final CheckBox chk = new CheckBox();
+            private final Circle avt = new Circle(14);
+            private final Label lblInitial = new Label();
+            private final StackPane avtBox = new StackPane(avt, lblInitial);
+            private final Label lblDisplay = new Label();
+            private final HBox row = new HBox(10, chk, avtBox, lblDisplay);
+            private final javafx.beans.value.ChangeListener<Boolean> selectionListener =
+                    (obs, ov, nv) -> applyRowState(Boolean.TRUE.equals(nv), false);
+
+            {
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setPadding(new Insets(7, 10, 7, 10));
+                row.setCursor(javafx.scene.Cursor.HAND);
+                lblInitial.setStyle("-fx-font-size: 11px; -fx-font-weight: bold;");
+                lblDisplay.setStyle("-fx-font-size: 13px; -fx-font-weight: 500; -fx-text-fill: -text-normal;");
+                row.setOnMouseEntered(e -> {
+                    if (boundItem != null && !boundItem.isSelected()) {
+                        applyRowState(false, true);
+                    }
+                });
+                row.setOnMouseExited(e -> {
+                    if (boundItem != null) {
+                        applyRowState(boundItem.isSelected(), false);
+                    }
+                });
+                row.setOnMouseClicked(e -> {
+                    if (boundItem != null && e.getTarget() != null
+                            && !e.getTarget().toString().contains("CheckBox")
+                            && !e.getTarget().toString().contains("box")
+                            && !e.getTarget().toString().contains("mark")) {
+                        boundItem.setSelected(!boundItem.isSelected());
+                    }
+                });
+            }
+
+            private void applyRowState(boolean selected, boolean hovered) {
+                if (selected) {
+                    row.setStyle("-fx-background-color: -accent-soft; -fx-background-radius: 8px;");
+                } else if (hovered) {
+                    row.setStyle("-fx-background-color: -bg-hover; -fx-background-radius: 8px;");
+                } else {
+                    row.setStyle("-fx-background-color: transparent; -fx-background-radius: 8px;");
+                }
+            }
+
             @Override
             protected void updateItem(FriendSelectable item, boolean empty) {
                 super.updateItem(item, empty);
+                if (boundItem != null) {
+                    chk.selectedProperty().unbindBidirectional(boundItem.selectedProperty());
+                    boundItem.selectedProperty().removeListener(selectionListener);
+                    boundItem = null;
+                }
                 if (empty || item == null) {
                     setGraphic(null);
                     setText(null);
                     setStyle("-fx-background-color: transparent;");
                 } else {
-                    HBox row = new HBox(10);
-                    row.setAlignment(Pos.CENTER_LEFT);
-                    row.setPadding(new Insets(6, 10, 6, 10));
-                    row.setStyle("-fx-background-color: transparent; -fx-background-radius: 6px;");
-                    row.setCursor(javafx.scene.Cursor.HAND);
-                    row.setOnMouseEntered(e -> row.setStyle("-fx-background-color: -bg-hover; -fx-background-radius: 6px;"));
-                    row.setOnMouseExited(e -> row.setStyle("-fx-background-color: transparent; -fx-background-radius: 6px;"));
-                    row.setOnMouseClicked(e -> {
-                        if (e.getTarget() != null && !e.getTarget().toString().contains("CheckBox") && !e.getTarget().toString().contains("box") && !e.getTarget().toString().contains("mark")) {
-                            item.setSelected(!item.isSelected());
-                        }
-                    });
-
-                    CheckBox chk = new CheckBox();
+                    boundItem = item;
                     chk.selectedProperty().bindBidirectional(item.selectedProperty());
+                    item.selectedProperty().addListener(selectionListener);
 
-                    Circle avt = new Circle(14, Color.web("#4E6BF2"));
-                    Label lblInitial = new Label(item.getName().substring(0, 1));
-                    lblInitial.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
-                    StackPane avtBox = new StackPane(avt, lblInitial);
+                    UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(item.getName());
+                    avt.setFill(Color.web(tone.bgHex()));
+                    lblInitial.setText(UserUiModel.initials(item.getName()));
+                    lblInitial.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
 
-                    VBox meta = new VBox(1);
-                    Label lblN = new Label(item.getName());
-                    lblN.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-                    Label lblU = new Label(item.getUsername());
-                    lblU.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
-                    meta.getChildren().addAll(lblN, lblU);
+                    String rawUser = item.getUsername() != null ? item.getUsername().trim() : "";
+                    String handle = rawUser.startsWith("@") ? rawUser : ("@" + rawUser);
+                    lblDisplay.setText(rawUser.isEmpty() ? item.getName() : item.getName() + " (" + handle + ")");
 
-                    row.getChildren().addAll(chk, avtBox, meta);
+                    applyRowState(item.isSelected(), false);
                     setGraphic(row);
                     setText(null);
-                    setStyle("-fx-background-color: transparent;");
+                    setStyle("-fx-background-color: transparent; -fx-padding: 2 4 2 4;");
                 }
             }
         });
@@ -264,16 +313,18 @@ public class GroupCreateDialog {
         // 5. Nút Thao tác dưới đáy
         HBox buttonBar = new HBox(10);
         buttonBar.setAlignment(Pos.CENTER_RIGHT);
-        buttonBar.setPadding(new Insets(8, 0, 0, 0));
+        buttonBar.setPadding(new Insets(4, 0, 0, 0));
 
         Button btnCancel = new Button("Hủy");
         btnCancel.getStyleClass().add("btn-secondary");
+        btnCancel.setStyle("-fx-pref-height: 40px; -fx-padding: 0 18px;");
         btnCancel.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyTactileButton(btnCancel);
 
-        Button btnCreate = new Button("Tạo nhóm");
-        btnCreate.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 16, JavaFXTheme.IconTone.ON_ACCENT));
-        btnCreate.setGraphicTextGap(6);
+        Button btnCreate = new Button();
+        btnCreate.textProperty().bind(Bindings.createStringBinding(
+                () -> selectedCount.get() > 0 ? "Tạo nhóm (" + selectedCount.get() + ")" : "Tạo nhóm",
+                selectedCount));
         btnCreate.getStyleClass().add("btn-primary");
         btnCreate.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnCreate);
@@ -329,7 +380,8 @@ public class GroupCreateDialog {
         root.getChildren().addAll(headerRow, nameGroup, e2eeBox, friendsGroup, buttonBar);
         root.setPrefWidth(500);
 
-        Scene scene = new Scene(root, 500, 540);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -344,7 +396,10 @@ public class GroupCreateDialog {
 
         dialog.setScene(scene);
         dialog.setResizable(false);
-        dialog.setOnShown(e -> JavaFXTheme.applyModalEntrance(root));
+        dialog.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialog, parentStage);
+            JavaFXTheme.applyModalEntrance(root);
+        });
         return dialog;
     }
 }

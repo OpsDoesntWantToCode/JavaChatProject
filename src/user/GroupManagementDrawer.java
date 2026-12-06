@@ -67,6 +67,8 @@ public class GroupManagementDrawer extends VBox {
     private final Consumer<Long> onAssignAdmin;
     private final Consumer<Long> onRemoveMember;
     private final Runnable onLeaveGroup;
+    private Consumer<Long> onOpenDirectByUserId;
+    private Consumer<Long> onBlockUserById;
 
     // Ràng buộc bảo mật giao diện: Chỉ Admin mới có quyền thao tác quản trị
     private final BooleanProperty isCurrentUserAdmin = new SimpleBooleanProperty(false);
@@ -105,7 +107,9 @@ public class GroupManagementDrawer extends VBox {
         this.onLeaveGroup = onLeaveGroup;
 
         setMinWidth(240);
+        setPrefWidth(280);
         setMaxWidth(Double.MAX_VALUE);
+        setPadding(new Insets(1));
         getStyleClass().addAll("right-drawer", "island-panel");
 
         buildUI();
@@ -114,9 +118,13 @@ public class GroupManagementDrawer extends VBox {
     private void buildUI() {
         ScrollPane scrollPane = new ScrollPane();
         scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("transparent-scroll");
+        JavaFXTheme.applyRoundedClip(scrollPane, 15);
 
         VBox content = new VBox(14);
+        content.setMinWidth(0);
+        content.maxWidthProperty().bind(scrollPane.widthProperty().subtract(2));
         content.setPadding(new Insets(16));
 
         // 1. Header ngăn kéo
@@ -151,7 +159,7 @@ public class GroupManagementDrawer extends VBox {
         lblGroupName.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-cursor: hand;");
         Tooltip.install(lblGroupName, new Tooltip("Nhấp đúp hoặc bấm bút chì để sửa tên trực tiếp"));
 
-        btnEditName.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_EDIT, 0.70));
+        btnEditName.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_EDIT, 14, JavaFXTheme.IconTone.DEFAULT));
         btnEditName.getStyleClass().add("btn-icon-subtle");
         btnEditName.setTooltip(new Tooltip("Đổi tên nhóm trực tiếp"));
         JavaFXTheme.applyIconButton(btnEditName);
@@ -242,20 +250,31 @@ public class GroupManagementDrawer extends VBox {
 
         profileCard.getChildren().addAll(avtBox, nameRowStack, lblCreatedDate);
 
-        // 3. Phân đoạn Thành viên & Nút Thêm Thành viên (Mục 12.c, 12.d, 12.e)
+        // 3. Phân đoạn Thành viên & Nút Thêm Thành viên bọc trong section card (chuẩn S03 Figma)
         membersSection.getChildren().clear();
+        membersSection.setMinWidth(0);
+        membersListBox.setMinWidth(0);
+        membersSection.getStyleClass().add("drawer-section-box");
         HBox membersHeaderRow = new HBox(8);
+        membersHeaderRow.setMinWidth(0);
         membersHeaderRow.setAlignment(Pos.CENTER_LEFT);
 
-        lblSecMembers.setText("THÀNH VIÊN NHÓM (" + members.size() + ")");
-        lblSecMembers.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        lblSecMembers.setText("THÀNH VIÊN (" + members.size() + ")");
+        lblSecMembers.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
         Region sp2 = new Region();
         HBox.setHgrow(sp2, Priority.ALWAYS);
 
         Button btnAddMember = new Button("+ Thêm");
-        btnAddMember.getStyleClass().add("btn-secondary");
-        btnAddMember.setStyle("-fx-font-size: 11px; -fx-padding: 3px 8px;");
+        btnAddMember.setStyle(
+            "-fx-background-color: -accent-soft; " +
+            "-fx-text-fill: -accent-primary; " +
+            "-fx-font-size: 11.5px; " +
+            "-fx-font-weight: bold; " +
+            "-fx-background-radius: 8px; " +
+            "-fx-padding: 4px 10px; " +
+            "-fx-cursor: hand;"
+        );
         btnAddMember.setOnAction(e -> {
             if (onAddMember != null) onAddMember.run();
         });
@@ -266,21 +285,26 @@ public class GroupManagementDrawer extends VBox {
 
         membersSection.getChildren().addAll(membersHeaderRow, membersListBox);
 
-        // 4. Thao tác rời nhóm
-        VBox dangerSection = new VBox(2);
-        dangerSection.setPadding(new Insets(4, 0, 0, 0));
+        // 4. Nút Rời nhóm viền đỏ nổi bật chuẩn S03 Figma
+        Button btnLeave = new Button("Rời khỏi nhóm trò chuyện");
+        btnLeave.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DANGER));
+        btnLeave.setGraphicTextGap(8);
+        btnLeave.setMaxWidth(Double.MAX_VALUE);
+        btnLeave.getStyleClass().add("drawer-leave-btn");
+        btnLeave.setOnAction(e -> handleLeaveGroup());
+        JavaFXTheme.applyTactileButton(btnLeave);
 
-        rowLeave = createDangerListRow(
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#FA777C"),
-            "Rời khỏi nhóm trò chuyện",
-            this::handleLeaveGroup
-        );
-
-        dangerSection.getChildren().addAll(rowLeave);
+        rowLeave = new HBox(btnLeave);
+        rowLeave.setPadding(new Insets(10, 16, 14, 16));
+        rowLeave.setStyle("-fx-border-color: -border-subtle transparent transparent transparent; -fx-border-width: 1px 0 0 0;");
+        HBox.setHgrow(btnLeave, Priority.ALWAYS);
 
         mediaSection.getStyleClass().add("drawer-section-box");
+        mediaSection.setMinWidth(0);
         lblMediaHeader.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
         mediaGrid.setPrefColumns(3);
+        mediaGrid.setPrefTileWidth(60);
+        mediaGrid.setPrefTileHeight(60);
         mediaGrid.setTileAlignment(Pos.CENTER);
         mediaSection.getChildren().addAll(lblMediaHeader, mediaGrid);
         mediaSection.setVisible(false);
@@ -288,17 +312,22 @@ public class GroupManagementDrawer extends VBox {
 
         content.getChildren().addAll(
             topRow,
-            new Separator(),
             profileCard,
             mediaSection,
-            sepMembers,
-            membersSection,
-            new Separator(),
-            dangerSection
+            membersSection
         );
 
         scrollPane.setContent(content);
-        getChildren().setAll(scrollPane);
+        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+        getChildren().setAll(scrollPane, rowLeave);
+    }
+
+    public void setOnOpenDirectByUserId(Consumer<Long> onOpenDirectByUserId) {
+        this.onOpenDirectByUserId = onOpenDirectByUserId;
+    }
+
+    public void setOnBlockUserById(Consumer<Long> onBlockUserById) {
+        this.onBlockUserById = onBlockUserById;
     }
 
     private HBox createDangerListRow(Node iconGraphic, String title, Runnable action) {
@@ -345,6 +374,7 @@ public class GroupManagementDrawer extends VBox {
 
         for (MemberItem m : members) {
             HBox row = new HBox(10);
+            row.setMinWidth(0);
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(5, 0, 5, 0));
 
@@ -355,7 +385,7 @@ public class GroupManagementDrawer extends VBox {
             avtPane.setMaxSize(32, 32);
             avtPane.setAlignment(Pos.CENTER);
 
-            UserUiModel.AvatarTone tone = UserUiModel.avatarTone(m.getName());
+            UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(m.getName());
             Circle avtCircle = new Circle(16, Color.web(tone.bgHex()));
             Label lblInitials = new Label(getMemberInitials(m.getName()));
             lblInitials.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
@@ -365,10 +395,17 @@ public class GroupManagementDrawer extends VBox {
             StackPane.setAlignment(lblInitials, Pos.CENTER);
             avtPane.getChildren().addAll(avtCircle, lblInitials);
 
-            Circle onlineDot = new Circle(3.5, m.isOnline() ? Color.web("#2FA86E") : Color.web("#8C96A6"));
-            onlineDot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 1.5;");
+            String onlineHex = JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E";
+            String offlineHex = JavaFXTheme.isDarkMode() ? "#7E8899" : "#8C96A6";
+            Circle onlineDot = new Circle(3.5, Color.web(m.isOnline() ? onlineHex : offlineHex));
+            onlineDot.setStyle("-fx-stroke: -bg-subtle; -fx-stroke-width: 1.5;");
             StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
             avtPane.getChildren().add(onlineDot);
+
+            Runnable openDmCb = (!m.isSelf() && onOpenDirectByUserId != null)
+                    ? () -> onOpenDirectByUserId.accept(m.getUserId()) : null;
+            Runnable blockCb = (!m.isSelf() && onBlockUserById != null)
+                    ? () -> onBlockUserById.accept(m.getUserId()) : null;
 
             // Popover tương tác Avatar
             avtPane.setStyle("-fx-cursor: hand;");
@@ -377,39 +414,51 @@ public class GroupManagementDrawer extends VBox {
                     avtPane,
                     m.getName(),
                     m.getUsername(),
-                    true,
+                    m.isOnline(),
                     getMemberColor(m.getName()),
-                    getMemberInitials(m.getName())
+                    getMemberInitials(m.getName()),
+                    openDmCb,
+                    blockCb
                 );
             });
 
             VBox meta = new VBox(2);
+            meta.setMinWidth(0);
             HBox nameBadgeRow = new HBox(6);
+            nameBadgeRow.setMinWidth(0);
             nameBadgeRow.setAlignment(Pos.CENTER_LEFT);
 
             Label lblName = new Label(m.getName() + (m.isSelf() ? " (Bạn)" : ""));
             lblName.setMinWidth(0);
+            lblName.setMaxWidth(Double.MAX_VALUE);
+            lblName.setTextOverrun(OverrunStyle.ELLIPSIS);
+            HBox.setHgrow(lblName, Priority.SOMETIMES);
             lblName.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-cursor: hand;");
             lblName.setOnMouseClicked(e -> {
                 JavaFXTheme.showMiniProfilePopover(
                     lblName,
                     m.getName(),
                     m.getUsername(),
-                    true,
+                    m.isOnline(),
                     getMemberColor(m.getName()),
-                    getMemberInitials(m.getName())
+                    getMemberInitials(m.getName()),
+                    openDmCb,
+                    blockCb
                 );
             });
             nameBadgeRow.getChildren().add(lblName);
 
             if (m.isAdmin()) {
-                Label badge = new Label("[Admin]");
+                Label badge = new Label("Admin");
                 badge.setMinWidth(Region.USE_PREF_SIZE);
-                badge.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #D97706; -fx-background-color: rgba(245, 158, 11, 0.16); -fx-padding: 1px 5px; -fx-background-radius: 4px;");
+                badge.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: -admin-badge-text; -fx-background-color: -admin-badge-bg; -fx-padding: 1px 6px; -fx-background-radius: 5px;");
                 nameBadgeRow.getChildren().add(badge);
             }
 
             Label lblUser = new Label(m.getUsername());
+            lblUser.setMinWidth(0);
+            lblUser.setMaxWidth(Double.MAX_VALUE);
+            lblUser.setTextOverrun(OverrunStyle.ELLIPSIS);
             lblUser.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
 
             meta.getChildren().addAll(nameBadgeRow, lblUser);
@@ -435,6 +484,7 @@ public class GroupManagementDrawer extends VBox {
 
                     if (!m.isAdmin()) {
                         MenuItem miAssignAdmin = new MenuItem("Gán quyền Admin nhóm");
+                        miAssignAdmin.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 14, JavaFXTheme.IconTone.ACCENT));
                         miAssignAdmin.setOnAction(ev -> {
                             if (onAssignAdmin != null) {
                                 onAssignAdmin.accept(m.getUserId());
@@ -445,8 +495,8 @@ public class GroupManagementDrawer extends VBox {
                     }
 
                     MenuItem miRemove = new MenuItem("Xóa khỏi nhóm");
-                    miRemove.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_BAN, 0.75, "#FA777C"));
-                    miRemove.setStyle("-fx-text-fill: -status-danger;");
+                    miRemove.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_TRASH, 14, JavaFXTheme.IconTone.DANGER));
+                    miRemove.getStyleClass().add("menu-item-danger");
                     miRemove.setOnAction(ev -> {
                         boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                             primaryStage,
@@ -508,7 +558,7 @@ public class GroupManagementDrawer extends VBox {
         this.groupName = group.groupName();
         this.lblGroupName.setText(group.groupName());
         this.lblTitle.setText("Thông tin nhóm");
-        UserUiModel.AvatarTone groupTone = UserUiModel.avatarTone(group.groupName());
+        UserUiModel.AvatarTone groupTone = JavaFXTheme.avatarTone(group.groupName());
         this.groupAvatar.setFill(Color.web(groupTone.bgHex()));
         this.lblAvtText.setText(UserUiModel.initials(group.groupName()));
         this.lblAvtText.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + groupTone.fgHex() + ";");
@@ -529,12 +579,17 @@ public class GroupManagementDrawer extends VBox {
         }
         isCurrentUserAdmin.set(selfAdmin);
 
-        String dateStr = UserUiModel.formatTimeShort(group.createdAtIso());
-        String encLabel = group.encrypted() ? " • Mã hóa AES-GCM" : "";
-        lblCreatedDate.setText((dateStr.isEmpty() ? "" : "Tạo " + dateStr + " • ")
-                + members.size() + " thành viên" + encLabel);
+        String encLabel = group.encrypted() ? " · Mã hóa AES-GCM" : "";
+        lblCreatedDate.setText(members.size() + " thành viên" + encLabel);
         lblCreatedDate.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
-        lblSecMembers.setText("THÀNH VIÊN NHÓM (" + members.size() + ")");
+        lblSecMembers.setText("THÀNH VIÊN (" + members.size() + ")");
+        renderMembersList();
+    }
+
+    public void refreshTheme() {
+        UserUiModel.AvatarTone groupTone = JavaFXTheme.avatarTone(groupName);
+        this.groupAvatar.setFill(Color.web(groupTone.bgHex()));
+        this.lblAvtText.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + groupTone.fgHex() + ";");
         renderMembersList();
     }
 
@@ -559,7 +614,7 @@ public class GroupManagementDrawer extends VBox {
         for (int i = 0; i < limit; i++) {
             SharedMediaItem item = items.get(i);
             byte[] bytes = ImageAttachmentCodec.decodeBytes(item.image());
-            ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 68, 8);
+            ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 60, 8);
 
             Button thumbBtn = new Button();
             thumbBtn.setGraphic(iv);

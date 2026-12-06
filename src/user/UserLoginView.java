@@ -7,6 +7,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -52,17 +53,18 @@ public class UserLoginView {
     }
 
     private void initUI() {
-        root.getStyleClass().add("island-shell");
+        root.getStyleClass().add("ambient-canvas");
         root.setPadding(new Insets(16));
         root.setAlignment(Pos.CENTER);
 
         // Thẻ Split 2 cột Mây & Chàm (Trái: giới thiệu + bong bóng mẫu; Phải: form đăng nhập)
         HBox splitCard = new HBox(0);
         splitCard.getStyleClass().add("island-panel");
+        splitCard.setPadding(new Insets(1));
         splitCard.setMaxWidth(760);
         splitCard.setMaxHeight(Region.USE_PREF_SIZE);
 
-        // Cột trái: Brand & Preview
+        // Cột trái: Brand & Preview (ẩn tự động khi cửa sổ < 680px theo chuẩn S07 Min-Size)
         VBox brandCol = new VBox(18);
         brandCol.getStyleClass().add("split-login-brand");
         brandCol.setPrefWidth(320);
@@ -70,8 +72,17 @@ public class UserLoginView {
         brandCol.setPadding(new Insets(32, 28, 32, 28));
         brandCol.setAlignment(Pos.TOP_LEFT);
 
+        HBox brandHeader = new HBox(10);
+        brandHeader.setAlignment(Pos.CENTER_LEFT);
+        StackPane brandLogoBadge = new StackPane(
+                JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 16, JavaFXTheme.IconTone.ON_ACCENT));
+        brandLogoBadge.setPrefSize(32, 32);
+        brandLogoBadge.setMinSize(32, 32);
+        brandLogoBadge.setMaxSize(32, 32);
+        brandLogoBadge.setStyle("-fx-background-color: -accent-primary; -fx-background-radius: 8px;");
         Label lblBrandTitle = new Label("Java Chat System");
-        lblBrandTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblBrandTitle.setStyle("-fx-font-size: 15.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        brandHeader.getChildren().addAll(brandLogoBadge, lblBrandTitle);
 
         Label lblHeadline = new Label("Nhắn tin nhẹ nhàng,\nrõ mạch chuyện mỗi ngày.");
         lblHeadline.setWrapText(true);
@@ -87,17 +98,23 @@ public class UserLoginView {
 
         VBox previewCard = new VBox(8);
         previewCard.setPadding(new Insets(12));
-        previewCard.setStyle("-fx-background-color: -bg-card; -fx-border-color: -border-subtle; -fx-border-radius: 12px; -fx-background-radius: 12px;");
-        Label msgIn = new Label("Chiều nay ghé quán cũ nha ☕");
-        msgIn.setStyle("-fx-background-color: -bubble-in; -fx-text-fill: -text-normal; -fx-padding: 6 10; -fx-background-radius: 12px; -fx-font-size: 12px;");
+        previewCard.setStyle("-fx-background-color: -bg-elevated; -fx-border-color: -border-subtle; -fx-border-radius: 12px; -fx-background-radius: 12px;");
+        Label msgIn = new Label("Chiều nay ghé quán cũ nha");
+        msgIn.setStyle("-fx-background-color: -bubble-in; -fx-border-color: -bubble-in-border; -fx-border-radius: 12px 12px 12px 3px; -fx-text-fill: -text-normal; -fx-padding: 7 12; -fx-background-radius: 12px 12px 12px 3px; -fx-font-size: 12px;");
         HBox outRow = new HBox(new Region());
         HBox.setHgrow(outRow.getChildren().get(0), Priority.ALWAYS);
-        Label msgOut = new Label("Ok cậu, 3h mình có mặt liền ✨");
-        msgOut.setStyle("-fx-background-color: -bubble-out; -fx-text-fill: -bubble-out-text; -fx-padding: 6 10; -fx-background-radius: 12px; -fx-font-size: 12px;");
+        Label msgOut = new Label("Ok cậu, 3h mình có mặt liền");
+        msgOut.setStyle("-fx-background-color: -bubble-out; -fx-text-fill: -bubble-out-text; -fx-padding: 7 12; -fx-background-radius: 12px 12px 3px 12px; -fx-font-size: 12px;");
         outRow.getChildren().add(msgOut);
         previewCard.getChildren().addAll(msgIn, outRow);
 
-        brandCol.getChildren().addAll(lblBrandTitle, lblHeadline, lblDesc, brandSpacer, previewCard);
+        brandCol.getChildren().addAll(brandHeader, lblHeadline, lblDesc, brandSpacer, previewCard);
+
+        root.widthProperty().addListener((obs, ov, w) -> {
+            boolean showBrand = w.doubleValue() <= 0 || w.doubleValue() >= 660;
+            brandCol.setVisible(showBrand);
+            brandCol.setManaged(showBrand);
+        });
 
         // Cột phải: Form đăng nhập
         VBox formCol = new VBox(20);
@@ -140,9 +157,9 @@ public class UserLoginView {
 
         // Password với nút con mắt ẩn/hiện mật khẩu
         VBox passBox = new VBox(8);
-        Label lblForgot = new Label("Quên mật khẩu?");
+        Hyperlink lblForgot = new Hyperlink("Quên mật khẩu?");
         lblForgot.getStyleClass().add("link-action");
-        lblForgot.setOnMouseClicked(e -> {
+        lblForgot.setOnAction(e -> {
             if (onNavigateToForgotPassword != null) {
                 onNavigateToForgotPassword.run();
             }
@@ -178,9 +195,10 @@ public class UserLoginView {
         Label lblNeed = new Label("Cần một tài khoản? ");
         lblNeed.getStyleClass().add("text-muted");
 
-        Label lblRegister = new Label("Đăng ký");
+        Hyperlink lblRegister = new Hyperlink("Đăng ký ngay");
         lblRegister.getStyleClass().add("link-action");
-        lblRegister.setOnMouseClicked(e -> {
+        lblRegister.setStyle("-fx-font-weight: bold;");
+        lblRegister.setOnAction(e -> {
             if (onNavigateToRegister != null) {
                 onNavigateToRegister.run();
             }

@@ -34,20 +34,27 @@ public class UserForgotPasswordView {
     }
 
     private void initUI() {
-        root.getStyleClass().add("island-shell");
+        root.getStyleClass().add("ambient-canvas");
         root.setPadding(new Insets(16));
         root.setAlignment(Pos.CENTER);
 
-        VBox card = new VBox(22);
+        VBox card = new VBox(20);
         card.getStyleClass().add("island-panel");
-        card.setPadding(new Insets(28, 32, 28, 32));
+        card.setPadding(new Insets(32, 36, 32, 36));
         card.setMaxWidth(460);
         card.setMaxHeight(Region.USE_PREF_SIZE);
         card.setAlignment(Pos.CENTER);
 
-        // Header
-        VBox headerBox = new VBox(8);
+        // Header kèm Lock Icon Badge căn giữa chuẩn S01c Figma
+        VBox headerBox = new VBox(10);
         headerBox.setAlignment(Pos.CENTER);
+
+        StackPane lockBadge = new StackPane(
+                JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 22, JavaFXTheme.IconTone.ACCENT));
+        lockBadge.setPrefSize(52, 52);
+        lockBadge.setMinSize(52, 52);
+        lockBadge.setMaxSize(52, 52);
+        lockBadge.setStyle("-fx-background-color: -accent-soft; -fx-background-radius: 999px;");
 
         Label lblTitle = new Label("Khởi tạo lại mật khẩu");
         lblTitle.getStyleClass().add("header-title");
@@ -56,11 +63,13 @@ public class UserForgotPasswordView {
         lblSub.getStyleClass().add("header-subtitle");
         lblSub.setWrapText(true);
         lblSub.setAlignment(Pos.CENTER);
+        lblSub.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        lblSub.setMaxWidth(380);
 
-        headerBox.getChildren().addAll(lblTitle, lblSub);
+        headerBox.getChildren().addAll(lockBadge, lblTitle, lblSub);
 
         // Form Fields
-        VBox formBox = new VBox(16);
+        VBox formBox = new VBox(14);
         formBox.setAlignment(Pos.CENTER_LEFT);
 
         VBox inputBlock = new VBox(8);
@@ -73,8 +82,20 @@ public class UserForgotPasswordView {
             JavaFXTheme.clearError(txtIdentity);
             lblStatus.setText("");
         });
+        txtIdentity.setOnAction(e -> handleResetPassword());
 
-        // Loading bar (an ban dau)
+        // Thẻ ghi chú bảo mật BCrypt + Jakarta Mail chuẩn S01c Figma
+        HBox infoNoteCard = new HBox(10);
+        infoNoteCard.setAlignment(Pos.CENTER_LEFT);
+        infoNoteCard.getStyleClass().add("info-note-card");
+        StackPane shieldIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 18, JavaFXTheme.IconTone.ACCENT);
+        Label lblSecurityNote = new Label("Mật khẩu mới được mã hóa BCrypt & gửi tự động qua Jakarta Mail.");
+        lblSecurityNote.setWrapText(true);
+        lblSecurityNote.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-secondary;");
+        HBox.setHgrow(lblSecurityNote, Priority.ALWAYS);
+        infoNoteCard.getChildren().addAll(shieldIcon, lblSecurityNote);
+
+        // Loading bar (ẩn ban đầu)
         progressBar.setMaxWidth(Double.MAX_VALUE);
         progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
         progressBar.getStyleClass().add("indeterminate-bar");
@@ -83,6 +104,13 @@ public class UserForgotPasswordView {
 
         lblStatus.getStyleClass().add("status-message");
         lblStatus.setWrapText(true);
+        lblStatus.setVisible(false);
+        lblStatus.setManaged(false);
+        lblStatus.textProperty().addListener((obs, ov, nv) -> {
+            boolean show = nv != null && !nv.isBlank();
+            lblStatus.setVisible(show);
+            lblStatus.setManaged(show);
+        });
 
         // CTA Button
         btnSend.getStyleClass().add("btn-primary");
@@ -90,13 +118,16 @@ public class UserForgotPasswordView {
         JavaFXTheme.applyTactileButton(btnSend);
         btnSend.setOnAction(e -> handleResetPassword());
 
-        // Footer Back to Login Link
+        // Footer Back to Login Link với icon vector chevron-left
         HBox footerBox = new HBox(4);
         footerBox.setAlignment(Pos.CENTER);
 
-        Label lblBack = new Label("← Quay lại Đăng nhập");
+        Hyperlink lblBack = new Hyperlink("Quay lại Đăng nhập");
+        lblBack.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 14, JavaFXTheme.IconTone.ACCENT));
+        lblBack.setGraphicTextGap(4);
         lblBack.getStyleClass().add("link-action");
-        lblBack.setOnMouseClicked(e -> {
+        lblBack.setStyle("-fx-font-weight: bold;");
+        lblBack.setOnAction(e -> {
             if (onNavigateToLogin != null) {
                 onNavigateToLogin.run();
             }
@@ -104,7 +135,7 @@ public class UserForgotPasswordView {
 
         footerBox.getChildren().add(lblBack);
 
-        formBox.getChildren().addAll(inputBlock, progressBar, lblStatus, btnSend, footerBox);
+        formBox.getChildren().addAll(inputBlock, infoNoteCard, progressBar, lblStatus, btnSend, footerBox);
         card.getChildren().addAll(headerBox, formBox);
 
         root.getChildren().add(card);

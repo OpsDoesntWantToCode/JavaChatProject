@@ -179,7 +179,12 @@ public class FriendsManagementView extends BorderPane {
     }
 
     private Label lblHeaderTitle;
+    private Label lblHeaderSubtitle;
     private HBox tabBar;
+
+    public void refreshTheme() {
+        renderCurrentTab();
+    }
 
     private void updateTabCounts() {
         long onlineCount = friendsList.stream().filter(UserDTO::online).count();
@@ -207,17 +212,29 @@ public class FriendsManagementView extends BorderPane {
             default -> "Quản lý Bạn bè & Danh bạ";
         };
         lblHeaderTitle.setText(title);
+        if (lblHeaderSubtitle != null) {
+            String sub = switch (currentTab) {
+                case "online" -> "Bạn bè đang hoạt động ngay lúc này · Nhấp ··· để hủy kết bạn hoặc chặn";
+                case "all" -> "Danh sách toàn bộ bạn bè đã kết nối · Nhấp ··· để quản lý";
+                case "pending" -> "Chấp nhận hoặc từ chối lời mời kết bạn đang chờ phản hồi";
+                case "add" -> "Tìm kiếm người dùng theo họ tên hoặc @username trên toàn hệ thống";
+                default -> "";
+            };
+            lblHeaderSubtitle.setText(sub);
+        }
     }
 
     private void buildTopBar() {
-        VBox topBox = new VBox(14);
+        VBox topBox = new VBox(12);
 
-        HBox headerRow = new HBox(12);
-        headerRow.setAlignment(Pos.CENTER_LEFT);
+        VBox headerCol = new VBox(3);
+        headerCol.setAlignment(Pos.CENTER_LEFT);
 
         lblHeaderTitle = new Label("Đang trực tuyến (0)");
         lblHeaderTitle.setStyle("-fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-        headerRow.getChildren().add(lblHeaderTitle);
+        lblHeaderSubtitle = new Label("Bạn bè đang hoạt động ngay lúc này · Nhấp ··· để hủy kết bạn hoặc chặn");
+        lblHeaderSubtitle.setStyle("-fx-font-size: 12.5px; -fx-text-fill: -text-muted;");
+        headerCol.getChildren().addAll(lblHeaderTitle, lblHeaderSubtitle);
 
         tabBar = new HBox(8);
         tabBar.setAlignment(Pos.CENTER_LEFT);
@@ -231,25 +248,22 @@ public class FriendsManagementView extends BorderPane {
 
         HBox searchRow = new HBox(10);
         searchRow.setAlignment(Pos.CENTER_LEFT);
-        searchRow.setStyle(
-                "-fx-background-color: -bg-input; " +
-                "-fx-border-color: -border-subtle; " +
-                "-fx-border-radius: 10px; " +
-                "-fx-background-radius: 10px; " +
-                "-fx-padding: 0 14px; " +
-                "-fx-pref-height: 40px; " +
-                "-fx-min-height: 40px;");
+        searchRow.setPadding(new Insets(0, 14, 0, 14));
+        searchRow.setPrefHeight(40);
+        searchRow.setMinHeight(40);
+        searchRow.getStyleClass().add("search-bar-container");
 
         javafx.scene.Node lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 16, JavaFXTheme.IconTone.DEFAULT);
         txtFilter.setPromptText("Lọc bạn bè theo họ tên hoặc @username...");
-        txtFilter.setStyle(
-                "-fx-background-color: transparent; " +
-                "-fx-border-width: 0; " +
-                "-fx-padding: 0; " +
-                "-fx-font-size: 13px; " +
-                "-fx-text-fill: -text-normal; " +
-                "-fx-prompt-text-fill: -text-muted;");
+        txtFilter.getStyleClass().add("search-inner-input");
+        txtFilter.setStyle("-fx-font-size: 13px;");
         HBox.setHgrow(txtFilter, Priority.ALWAYS);
+        txtFilter.focusedProperty().addListener((obs, ov, focused) -> {
+            searchRow.getStyleClass().remove("search-bar-container-focused");
+            if (focused) {
+                searchRow.getStyleClass().add("search-bar-container-focused");
+            }
+        });
         txtFilter.textProperty().addListener((obs, oldV, newV) -> {
             if ("add".equals(currentTab)) {
                 searchDebounce.playFromStart();
@@ -259,7 +273,7 @@ public class FriendsManagementView extends BorderPane {
         });
 
         searchRow.getChildren().addAll(lblSearchIcon, txtFilter);
-        topBox.getChildren().addAll(headerRow, tabBar, searchRow);
+        topBox.getChildren().addAll(headerCol, tabBar, searchRow);
         setTop(topBox);
         BorderPane.setMargin(topBox, new Insets(0, 0, 14, 0));
     }
@@ -363,29 +377,36 @@ public class FriendsManagementView extends BorderPane {
     private Node createFriendRowNode(UserDTO friend) {
         HBox row = new HBox(14);
         row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("friend-row-item");
-        row.setPadding(new Insets(10, 16, 10, 16));
+        row.getStyleClass().add("friend-card-row");
 
         String displayName = friend.fullName() != null && !friend.fullName().isBlank()
                 ? friend.fullName() : "@" + friend.username();
-        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(displayName);
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
         String avtColor = tone.bgHex();
         String initText = UserUiModel.initials(displayName);
 
         StackPane avtBox = new StackPane();
+        avtBox.setPrefSize(40, 40);
+        avtBox.setMinSize(40, 40);
+        avtBox.setMaxSize(40, 40);
         Circle bg = new Circle(20, Color.web(tone.bgHex()));
         Label lblI = new Label(initText);
         lblI.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         avtBox.getChildren().addAll(bg, lblI);
 
-        Circle dot = new Circle(4.5, friend.online() ? Color.web("#2FA86E") : Color.web("#8C96A6"));
-        dot.setStyle("-fx-stroke: -bg-card; -fx-stroke-width: 2;");
+        String onlineHex = JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E";
+        String offlineHex = JavaFXTheme.isDarkMode() ? "#7E8899" : "#8C96A6";
+        Circle dot = new Circle(4.5, Color.web(friend.online() ? onlineHex : offlineHex));
+        dot.setStyle("-fx-stroke: -bg-elevated; -fx-stroke-width: 2;");
         StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
         avtBox.getChildren().add(dot);
 
+        Runnable openDmCb = onOpenChatWithUser != null ? () -> onOpenChatWithUser.accept(friend) : null;
+        Runnable blockCb = () -> executeBlockDirect(friend);
+
         avtBox.setStyle("-fx-cursor: hand;");
         avtBox.setOnMouseClicked(e -> JavaFXTheme.showMiniProfilePopover(
-                avtBox, displayName, "@" + friend.username(), friend.online(), avtColor, initText));
+                avtBox, displayName, "@" + friend.username(), friend.online(), avtColor, initText, openDmCb, blockCb));
 
         VBox meta = new VBox(2);
         HBox nameRow = new HBox(8);
@@ -394,7 +415,7 @@ public class FriendsManagementView extends BorderPane {
         Label lblName = new Label(displayName);
         lblName.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-cursor: hand;");
         lblName.setOnMouseClicked(e -> JavaFXTheme.showMiniProfilePopover(
-                lblName, displayName, "@" + friend.username(), friend.online(), avtColor, initText));
+                lblName, displayName, "@" + friend.username(), friend.online(), avtColor, initText, openDmCb, blockCb));
 
         Label lblTag = new Label("@" + friend.username());
         lblTag.setStyle("-fx-font-size: 12.5px; -fx-text-fill: -text-muted;");
@@ -417,7 +438,7 @@ public class FriendsManagementView extends BorderPane {
         Button btnChat = new Button("Nhắn tin");
         btnChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 15, JavaFXTheme.IconTone.DEFAULT));
         btnChat.setGraphicTextGap(6);
-        btnChat.getStyleClass().add("btn-secondary");
+        btnChat.getStyleClass().addAll("btn-secondary", "btn-friend-action");
         btnChat.setOnAction(e -> {
             if (onOpenChatWithUser != null) {
                 onOpenChatWithUser.accept(friend);
@@ -428,7 +449,7 @@ public class FriendsManagementView extends BorderPane {
         Button btnGroup = new Button("Tạo nhóm");
         btnGroup.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 15, JavaFXTheme.IconTone.DEFAULT));
         btnGroup.setGraphicTextGap(6);
-        btnGroup.getStyleClass().add("btn-secondary");
+        btnGroup.getStyleClass().addAll("btn-secondary", "btn-friend-action");
         btnGroup.setOnAction(e -> {
             if (onCreateGroupWithUser != null) {
                 onCreateGroupWithUser.accept(friend);
@@ -444,16 +465,29 @@ public class FriendsManagementView extends BorderPane {
             ContextMenu cm = new ContextMenu();
             JavaFXTheme.applyContextMenuTheme(cm);
 
+            MenuItem miChat = new MenuItem("Nhắn tin trực tiếp");
+            miChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 14, JavaFXTheme.IconTone.DEFAULT));
+            miChat.setOnAction(ev -> {
+                if (onOpenChatWithUser != null) onOpenChatWithUser.accept(friend);
+            });
+
+            MenuItem miGroup = new MenuItem("Tạo nhóm chung");
+            miGroup.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 14, JavaFXTheme.IconTone.DEFAULT));
+            miGroup.setOnAction(ev -> {
+                if (onCreateGroupWithUser != null) onCreateGroupWithUser.accept(friend);
+            });
+
             MenuItem miUnfriend = new MenuItem("Hủy kết bạn");
-            miUnfriend.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 14, JavaFXTheme.IconTone.DANGER));
+            miUnfriend.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_TRASH, 14, JavaFXTheme.IconTone.DANGER));
+            miUnfriend.getStyleClass().add("menu-item-danger");
             miUnfriend.setOnAction(ev -> handleUnfriend(friend));
 
             MenuItem miBlock = new MenuItem("Chặn người dùng");
             miBlock.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_BAN, 14, JavaFXTheme.IconTone.DANGER));
-            miBlock.setStyle("-fx-text-fill: -status-danger;");
+            miBlock.getStyleClass().add("menu-item-danger");
             miBlock.setOnAction(ev -> handleBlock(friend));
 
-            cm.getItems().addAll(miUnfriend, miBlock);
+            cm.getItems().addAll(miChat, miGroup, new javafx.scene.control.SeparatorMenuItem(), miUnfriend, miBlock);
             cm.show(btnMore, javafx.geometry.Side.BOTTOM, 0, 0);
         });
 
@@ -496,6 +530,10 @@ public class FriendsManagementView extends BorderPane {
         if (!ok) {
             return;
         }
+        executeBlockDirect(friend);
+    }
+
+    private void executeBlockDirect(UserDTO friend) {
         api.blockUser(friend.id()).whenComplete((blockedId, ex) -> Platform.runLater(() -> {
             if (ex != null) {
                 showError(ex);
@@ -527,12 +565,20 @@ public class FriendsManagementView extends BorderPane {
     private Node createPendingRowNode(FriendRequestDTO req) {
         HBox row = new HBox(14);
         row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("friend-row-item");
-        row.setPadding(new Insets(10, 16, 10, 16));
+        row.getStyleClass().add("friend-card-row");
 
         String displayName = req.senderFullName() != null && !req.senderFullName().isBlank()
                 ? req.senderFullName() : "@" + req.senderUsername();
-        Circle avt = new Circle(20, Color.web(UserUiModel.avatarColor(displayName)));
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
+        StackPane avt = new StackPane();
+        avt.setPrefSize(40, 40);
+        avt.setMinSize(40, 40);
+        avt.setMaxSize(40, 40);
+        Circle avtBg = new Circle(20, Color.web(tone.bgHex()));
+        Label lblAvtInit = new Label(UserUiModel.initials(displayName));
+        lblAvtInit.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+        avt.getChildren().addAll(avtBg, lblAvtInit);
+
         VBox meta = new VBox(2);
 
         HBox titleRow = new HBox(8);
@@ -543,25 +589,23 @@ public class FriendsManagementView extends BorderPane {
         lblTag.setStyle("-fx-font-size: 12.5px; -fx-text-fill: -text-muted;");
         titleRow.getChildren().addAll(lblName, lblTag);
 
-        Label lblTime = new Label("Gửi lúc " + UserUiModel.formatTimeShort(req.createdAtIso()));
+        Label lblTime = new Label("@" + req.senderUsername() + " · Gửi lúc " + UserUiModel.formatTimeShort(req.createdAtIso()));
         lblTime.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
-        meta.getChildren().addAll(titleRow, lblTime);
+        meta.getChildren().addAll(lblName, lblTime);
         HBox.setHgrow(meta, Priority.ALWAYS);
 
         HBox actions = new HBox(8);
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         Button btnAccept = new Button("Đồng ý");
-        btnAccept.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHECK, 15, JavaFXTheme.IconTone.ON_ACCENT));
-        btnAccept.setGraphicTextGap(6);
         btnAccept.getStyleClass().add("btn-primary");
+        btnAccept.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-min-height: 34px; -fx-padding: 4 16;");
         btnAccept.setOnAction(e -> respondRequest(req, true, btnAccept, null));
         JavaFXTheme.applyTactileButton(btnAccept);
 
         Button btnReject = new Button("Từ chối");
-        btnReject.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 15, JavaFXTheme.IconTone.DANGER));
-        btnReject.setGraphicTextGap(6);
-        btnReject.getStyleClass().add("btn-secondary");
+        btnReject.getStyleClass().add("btn-danger-outline");
+        btnReject.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-min-height: 34px; -fx-padding: 4 14;");
         btnReject.setOnAction(e -> {
             boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                     ownerStage,
@@ -658,12 +702,11 @@ public class FriendsManagementView extends BorderPane {
     private Node createStrangerCardNode(UserDTO user) {
         HBox card = new HBox(16);
         card.setAlignment(Pos.CENTER_LEFT);
-        card.getStyleClass().add("friends-list-card");
-        card.setPadding(new Insets(14, 18, 14, 18));
+        card.getStyleClass().add("friend-card-row");
 
         String displayName = user.fullName() != null && !user.fullName().isBlank()
                 ? user.fullName() : "@" + user.username();
-        UserUiModel.AvatarTone tone = UserUiModel.avatarTone(displayName);
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
         StackPane avt = new StackPane();
         avt.setPrefSize(44, 44);
         avt.setMinSize(44, 44);
@@ -700,7 +743,7 @@ public class FriendsManagementView extends BorderPane {
                 ? JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHECK, 15, JavaFXTheme.IconTone.MUTED)
                 : JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USER_PLUS, 15, JavaFXTheme.IconTone.ON_ACCENT));
         btnAdd.setGraphicTextGap(6);
-        btnAdd.getStyleClass().add((alreadyFriend || requested) ? "btn-secondary" : "btn-primary");
+        btnAdd.getStyleClass().addAll((alreadyFriend || requested) ? "btn-secondary" : "btn-primary", "btn-friend-action");
         btnAdd.setDisable(alreadyFriend || requested);
         btnAdd.setOnAction(e -> {
             btnAdd.setDisable(true);
@@ -713,7 +756,10 @@ public class FriendsManagementView extends BorderPane {
                 requestedUserIds.add(user.id());
                 btnAdd.setText("Đã gửi lời mời");
                 btnAdd.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHECK, 15, JavaFXTheme.IconTone.MUTED));
-                btnAdd.getStyleClass().setAll("btn-secondary");
+                btnAdd.getStyleClass().remove("btn-primary");
+                if (!btnAdd.getStyleClass().contains("btn-secondary")) {
+                    btnAdd.getStyleClass().add("btn-secondary");
+                }
             }));
         });
         JavaFXTheme.applyTactileButton(btnAdd);
@@ -721,7 +767,7 @@ public class FriendsManagementView extends BorderPane {
         Button btnChatNow = new Button("Nhắn tin ngay");
         btnChatNow.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 15, JavaFXTheme.IconTone.DEFAULT));
         btnChatNow.setGraphicTextGap(6);
-        btnChatNow.getStyleClass().add("btn-secondary");
+        btnChatNow.getStyleClass().addAll("btn-secondary", "btn-friend-action");
         btnChatNow.setOnAction(e -> {
             if (onOpenChatWithUser != null) {
                 onOpenChatWithUser.accept(user);
@@ -732,7 +778,7 @@ public class FriendsManagementView extends BorderPane {
         Button btnCreateGroup = new Button("Tạo nhóm");
         btnCreateGroup.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 15, JavaFXTheme.IconTone.DEFAULT));
         btnCreateGroup.setGraphicTextGap(6);
-        btnCreateGroup.getStyleClass().add("btn-secondary");
+        btnCreateGroup.getStyleClass().addAll("btn-secondary", "btn-friend-action");
         btnCreateGroup.setOnAction(e -> {
             if (onCreateGroupWithUser != null) {
                 onCreateGroupWithUser.accept(user);
