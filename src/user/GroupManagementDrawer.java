@@ -11,9 +11,15 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import shared.dto.GroupDTO;
+import shared.dto.GroupMemberDTO;
+import user.ChatConversationView.SharedMediaItem;
 
 /**
  * Ngăn kéo Cột 4 Quản trị Nhóm Chat & Tùy chọn mã hóa mẫu (Task U12 — GroupManagementDrawer)
@@ -28,24 +34,27 @@ import java.util.function.Consumer;
 public class GroupManagementDrawer extends VBox {
 
     public static class MemberItem {
-        private final String id;
+        private final long userId;
         private final String name;
         private final String username;
         private final boolean isSelf;
+        private final boolean online;
         private final BooleanProperty isAdmin;
 
-        public MemberItem(String id, String name, String username, boolean isSelf, boolean isAdmin) {
-            this.id = id;
+        public MemberItem(long userId, String name, String username, boolean isSelf, boolean online, boolean isAdmin) {
+            this.userId = userId;
             this.name = name;
             this.username = username;
             this.isSelf = isSelf;
+            this.online = online;
             this.isAdmin = new SimpleBooleanProperty(isAdmin);
         }
 
-        public String getId() { return id; }
+        public long getUserId() { return userId; }
         public String getName() { return name; }
         public String getUsername() { return username; }
         public boolean isSelf() { return isSelf; }
+        public boolean isOnline() { return online; }
         public boolean isAdmin() { return isAdmin.get(); }
         public void setAdmin(boolean value) { isAdmin.set(value); }
         public BooleanProperty adminProperty() { return isAdmin; }
@@ -55,58 +64,67 @@ public class GroupManagementDrawer extends VBox {
     private final Runnable onClose;
     private final Consumer<String> onRename;
     private final Runnable onAddMember;
-    private final Runnable onClearHistory;
+    private final Consumer<Long> onAssignAdmin;
+    private final Consumer<Long> onRemoveMember;
+    private final Runnable onLeaveGroup;
+    private Consumer<Long> onOpenDirectByUserId;
+    private Consumer<Long> onBlockUserById;
 
     // Ràng buộc bảo mật giao diện: Chỉ Admin mới có quyền thao tác quản trị
-    private final BooleanProperty isCurrentUserAdmin = new SimpleBooleanProperty(true);
+    private final BooleanProperty isCurrentUserAdmin = new SimpleBooleanProperty(false);
 
-    private String groupName = "Nhóm Đồ Án Java 2026";
+    private String groupName = "Nhóm chat";
     private final Label lblTitle = new Label("Thông tin nhóm");
-    private final Circle groupAvatar = new Circle(32, Color.web("#4E6BF2"));
-    private final Label lblAvtText = new Label("👥");
+    private final Circle groupAvatar = new Circle(32, Color.web("#3653C4"));
+    private final Label lblAvtText = new Label("");
     private final Label lblGroupName = new Label(groupName);
-    private final Label lblCreatedDate = new Label("Khởi tạo ngày 23/10/2026 • 3 thành viên");
+    private final Label lblCreatedDate = new Label("0 thành viên");
     private final Button btnEditName = new Button();
     private final VBox membersSection = new VBox(8);
     private final Separator sepMembers = new Separator();
-    private HBox rowClear;
     private HBox rowLeave;
-    private HBox rowReportSpam;
-    private HBox rowBlockUser;
+    private final VBox mediaSection = new VBox(8);
+    private final Label lblMediaHeader = new Label("ẢNH ĐÃ CHIA SẺ (0)");
+    private final Label lblSecMembers = new Label("THÀNH VIÊN NHÓM (0)");
+    private final TilePane mediaGrid = new TilePane(6, 6);
     private final VBox membersListBox = new VBox(8);
     private final List<MemberItem> members = new ArrayList<>();
 
-    public GroupManagementDrawer(Stage primaryStage, Runnable onClose, Consumer<String> onRename, Runnable onAddMember, Runnable onClearHistory) {
+    public GroupManagementDrawer(
+            Stage primaryStage,
+            Runnable onClose,
+            Consumer<String> onRename,
+            Runnable onAddMember,
+            Consumer<Long> onAssignAdmin,
+            Consumer<Long> onRemoveMember,
+            Runnable onLeaveGroup) {
         this.primaryStage = primaryStage;
         this.onClose = onClose;
         this.onRename = onRename;
         this.onAddMember = onAddMember;
-        this.onClearHistory = onClearHistory;
+        this.onAssignAdmin = onAssignAdmin;
+        this.onRemoveMember = onRemoveMember;
+        this.onLeaveGroup = onLeaveGroup;
 
+        setMinWidth(240);
         setPrefWidth(280);
-        setMinWidth(280);
-        setMaxWidth(280);
-        getStyleClass().add("right-drawer");
-        // Tuân thủ quy tắc Single Border Source: Chỉ vẽ viền trái
-        setStyle("-fx-background-color: -bg-card; -fx-border-color: transparent transparent transparent -border-subtle; -fx-border-width: 0 0 0 1px;");
+        setMaxWidth(Double.MAX_VALUE);
+        setPadding(new Insets(1));
+        getStyleClass().addAll("right-drawer", "island-panel");
 
-        initDummyMembers();
         buildUI();
-    }
-
-    private void initDummyMembers() {
-        members.clear();
-        members.add(new MemberItem("user_minh", "Trần Nguyễn Tuấn Minh", "@tuanminh_2026", true, true));
-        members.add(new MemberItem("user_hai", "Lưu Chí Hải", "@chihai_2026", false, true));
-        members.add(new MemberItem("user_lananh", "Nguyễn Lan Anh", "@lananh_it", false, false));
     }
 
     private void buildUI() {
         ScrollPane scrollPane = new ScrollPane();
         scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("transparent-scroll");
+        JavaFXTheme.applyRoundedClip(scrollPane, 15);
 
         VBox content = new VBox(14);
+        content.setMinWidth(0);
+        content.maxWidthProperty().bind(scrollPane.widthProperty().subtract(2));
         content.setPadding(new Insets(16));
 
         // 1. Header ngăn kéo
@@ -119,7 +137,7 @@ public class GroupManagementDrawer extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 15, JavaFXTheme.IconTone.DEFAULT));
         btnClose.setOnAction(e -> {
             if (onClose != null) onClose.run();
         });
@@ -141,9 +159,9 @@ public class GroupManagementDrawer extends VBox {
         lblGroupName.setStyle("-fx-font-size: 14.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-cursor: hand;");
         Tooltip.install(lblGroupName, new Tooltip("Nhấp đúp hoặc bấm bút chì để sửa tên trực tiếp"));
 
-        btnEditName.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_EDIT, 0.70));
+        btnEditName.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_EDIT, 14, JavaFXTheme.IconTone.DEFAULT));
         btnEditName.getStyleClass().add("btn-icon-subtle");
-        btnEditName.setTooltip(new Tooltip("Đổi tên nhóm trực tiếp (Mục 12.b)"));
+        btnEditName.setTooltip(new Tooltip("Đổi tên nhóm trực tiếp"));
         JavaFXTheme.applyIconButton(btnEditName);
         displayBox.getChildren().addAll(lblGroupName, btnEditName);
 
@@ -154,8 +172,8 @@ public class GroupManagementDrawer extends VBox {
 
         TextField txtInlineEdit = new TextField();
         txtInlineEdit.setStyle(
-            "-fx-background-color: #0F1013; " +
-            "-fx-border-color: #4E6BF2; " +
+            "-fx-background-color: -bg-input; " +
+            "-fx-border-color: -accent-primary; " +
             "-fx-border-radius: 6px; " +
             "-fx-background-radius: 6px; " +
             "-fx-text-fill: -text-normal; " +
@@ -166,7 +184,7 @@ public class GroupManagementDrawer extends VBox {
 
         Button btnSaveName = new Button("✓");
         btnSaveName.setStyle(
-            "-fx-background-color: #23A55A; " +
+            "-fx-background-color: -status-online; " +
             "-fx-text-fill: #FFFFFF; " +
             "-fx-font-size: 11px; " +
             "-fx-font-weight: bold; " +
@@ -178,14 +196,8 @@ public class GroupManagementDrawer extends VBox {
         JavaFXTheme.applyTactileButton(btnSaveName);
 
         Button btnCancelName = new Button("✕");
-        btnCancelName.setStyle(
-            "-fx-background-color: #2E323D; " +
-            "-fx-text-fill: #D0D2DC; " +
-            "-fx-font-size: 11px; " +
-            "-fx-background-radius: 6px; " +
-            "-fx-padding: 3 7; " +
-            "-fx-cursor: hand;"
-        );
+        btnCancelName.getStyleClass().add("btn-secondary");
+        btnCancelName.setStyle("-fx-font-size: 11px; -fx-padding: 3 7; -fx-background-radius: 6px; -fx-border-radius: 6px;");
         Tooltip.install(btnCancelName, new Tooltip("Hủy bỏ (Esc)"));
         JavaFXTheme.applyTactileButton(btnCancelName);
 
@@ -238,20 +250,31 @@ public class GroupManagementDrawer extends VBox {
 
         profileCard.getChildren().addAll(avtBox, nameRowStack, lblCreatedDate);
 
-        // 3. Phân đoạn Thành viên & Nút Thêm Thành viên (Mục 12.c, 12.d, 12.e)
+        // 3. Phân đoạn Thành viên & Nút Thêm Thành viên bọc trong section card (chuẩn S03 Figma)
         membersSection.getChildren().clear();
+        membersSection.setMinWidth(0);
+        membersListBox.setMinWidth(0);
+        membersSection.getStyleClass().add("drawer-section-box");
         HBox membersHeaderRow = new HBox(8);
+        membersHeaderRow.setMinWidth(0);
         membersHeaderRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblSecMembers = new Label("THÀNH VIÊN NHÓM (" + members.size() + ")");
-        lblSecMembers.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        lblSecMembers.setText("THÀNH VIÊN (" + members.size() + ")");
+        lblSecMembers.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
         Region sp2 = new Region();
         HBox.setHgrow(sp2, Priority.ALWAYS);
 
         Button btnAddMember = new Button("+ Thêm");
-        btnAddMember.getStyleClass().add("btn-secondary");
-        btnAddMember.setStyle("-fx-font-size: 11px; -fx-padding: 3px 8px;");
+        btnAddMember.setStyle(
+            "-fx-background-color: -accent-soft; " +
+            "-fx-text-fill: -accent-primary; " +
+            "-fx-font-size: 11.5px; " +
+            "-fx-font-weight: bold; " +
+            "-fx-background-radius: 8px; " +
+            "-fx-padding: 4px 10px; " +
+            "-fx-cursor: hand;"
+        );
         btnAddMember.setOnAction(e -> {
             if (onAddMember != null) onAddMember.run();
         });
@@ -262,63 +285,49 @@ public class GroupManagementDrawer extends VBox {
 
         membersSection.getChildren().addAll(membersHeaderRow, membersListBox);
 
-        // 4. Thao tác hội thoại & Thao tác nguy hiểm (Dạng danh sách phẳng, không viền đỏ thô kệch)
-        VBox dangerSection = new VBox(2);
-        dangerSection.setPadding(new Insets(4, 0, 0, 0));
+        // 4. Nút Rời nhóm viền đỏ nổi bật chuẩn S03 Figma
+        Button btnLeave = new Button("Rời khỏi nhóm trò chuyện");
+        btnLeave.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DANGER));
+        btnLeave.setGraphicTextGap(8);
+        btnLeave.setMaxWidth(Double.MAX_VALUE);
+        btnLeave.getStyleClass().add("drawer-leave-btn");
+        btnLeave.setOnAction(e -> handleLeaveGroup());
+        JavaFXTheme.applyTactileButton(btnLeave);
 
-        rowClear = createDangerListRow(
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_TRASH, 0.75, "#FA777C"),
-            "Xóa lịch sử trò chuyện (Mục 11.d)",
-            () -> {
-                boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
-                    primaryStage,
-                    "Xác nhận xóa lịch sử",
-                    "Xóa lịch sử tin nhắn phía bạn (Mục 11.d)",
-                    "Tin nhắn sẽ được ẩn ở phía bạn bằng cơ chế Watermark theo CSDL. Bạn có chắc chắn muốn xóa?",
-                    "Xóa lịch sử"
-                );
-                if (ok && onClearHistory != null) {
-                    onClearHistory.run();
-                }
-            }
-        );
+        rowLeave = new HBox(btnLeave);
+        rowLeave.setPadding(new Insets(10, 16, 14, 16));
+        rowLeave.setStyle("-fx-border-color: -border-subtle transparent transparent transparent; -fx-border-width: 1px 0 0 0;");
+        HBox.setHgrow(btnLeave, Priority.ALWAYS);
 
-        rowReportSpam = createDangerListRow(
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.75, "#F59E0B"),
-            "Báo cáo vi phạm / Spam (Mục 10)",
-            null
-        );
-        rowReportSpam.setVisible(false);
-        rowReportSpam.setManaged(false);
-
-        rowBlockUser = createDangerListRow(
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_BAN, 0.75, "#FA777C"),
-            "Chặn người dùng này (Mục 8.b)",
-            null
-        );
-        rowBlockUser.setVisible(false);
-        rowBlockUser.setManaged(false);
-
-        rowLeave = createDangerListRow(
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#FA777C"),
-            "Rời khỏi nhóm trò chuyện (Mục 12.f)",
-            this::handleLeaveGroup
-        );
-
-        dangerSection.getChildren().addAll(rowClear, rowReportSpam, rowBlockUser, rowLeave);
+        mediaSection.getStyleClass().add("drawer-section-box");
+        mediaSection.setMinWidth(0);
+        lblMediaHeader.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        mediaGrid.setPrefColumns(3);
+        mediaGrid.setPrefTileWidth(60);
+        mediaGrid.setPrefTileHeight(60);
+        mediaGrid.setTileAlignment(Pos.CENTER);
+        mediaSection.getChildren().addAll(lblMediaHeader, mediaGrid);
+        mediaSection.setVisible(false);
+        mediaSection.setManaged(false);
 
         content.getChildren().addAll(
             topRow,
-            new Separator(),
             profileCard,
-            sepMembers,
-            membersSection,
-            new Separator(),
-            dangerSection
+            mediaSection,
+            membersSection
         );
 
         scrollPane.setContent(content);
-        getChildren().setAll(scrollPane);
+        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+        getChildren().setAll(scrollPane, rowLeave);
+    }
+
+    public void setOnOpenDirectByUserId(Consumer<Long> onOpenDirectByUserId) {
+        this.onOpenDirectByUserId = onOpenDirectByUserId;
+    }
+
+    public void setOnBlockUserById(Consumer<Long> onBlockUserById) {
+        this.onBlockUserById = onBlockUserById;
     }
 
     private HBox createDangerListRow(Node iconGraphic, String title, Runnable action) {
@@ -365,6 +374,7 @@ public class GroupManagementDrawer extends VBox {
 
         for (MemberItem m : members) {
             HBox row = new HBox(10);
+            row.setMinWidth(0);
             row.setAlignment(Pos.CENTER_LEFT);
             row.setPadding(new Insets(5, 0, 5, 0));
 
@@ -375,20 +385,27 @@ public class GroupManagementDrawer extends VBox {
             avtPane.setMaxSize(32, 32);
             avtPane.setAlignment(Pos.CENTER);
 
-            Circle avtCircle = new Circle(16, Color.web(getMemberColor(m.getName())));
+            UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(m.getName());
+            Circle avtCircle = new Circle(16, Color.web(tone.bgHex()));
             Label lblInitials = new Label(getMemberInitials(m.getName()));
-            lblInitials.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+            lblInitials.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
             lblInitials.setAlignment(Pos.CENTER);
             lblInitials.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
             StackPane.setAlignment(avtCircle, Pos.CENTER);
             StackPane.setAlignment(lblInitials, Pos.CENTER);
             avtPane.getChildren().addAll(avtCircle, lblInitials);
 
-            Circle onlineDot = new Circle(3.5, Color.web("#23A55A"));
-            onlineDot.setStroke(Color.web("#1B1D22"));
-            onlineDot.setStrokeWidth(1.5);
+            String onlineHex = JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E";
+            String offlineHex = JavaFXTheme.isDarkMode() ? "#7E8899" : "#8C96A6";
+            Circle onlineDot = new Circle(3.5, Color.web(m.isOnline() ? onlineHex : offlineHex));
+            onlineDot.setStyle("-fx-stroke: -bg-subtle; -fx-stroke-width: 1.5;");
             StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
             avtPane.getChildren().add(onlineDot);
+
+            Runnable openDmCb = (!m.isSelf() && onOpenDirectByUserId != null)
+                    ? () -> onOpenDirectByUserId.accept(m.getUserId()) : null;
+            Runnable blockCb = (!m.isSelf() && onBlockUserById != null)
+                    ? () -> onBlockUserById.accept(m.getUserId()) : null;
 
             // Popover tương tác Avatar
             avtPane.setStyle("-fx-cursor: hand;");
@@ -397,37 +414,51 @@ public class GroupManagementDrawer extends VBox {
                     avtPane,
                     m.getName(),
                     m.getUsername(),
-                    true,
+                    m.isOnline(),
                     getMemberColor(m.getName()),
-                    getMemberInitials(m.getName())
+                    getMemberInitials(m.getName()),
+                    openDmCb,
+                    blockCb
                 );
             });
 
             VBox meta = new VBox(2);
+            meta.setMinWidth(0);
             HBox nameBadgeRow = new HBox(6);
+            nameBadgeRow.setMinWidth(0);
             nameBadgeRow.setAlignment(Pos.CENTER_LEFT);
 
             Label lblName = new Label(m.getName() + (m.isSelf() ? " (Bạn)" : ""));
+            lblName.setMinWidth(0);
+            lblName.setMaxWidth(Double.MAX_VALUE);
+            lblName.setTextOverrun(OverrunStyle.ELLIPSIS);
+            HBox.setHgrow(lblName, Priority.SOMETIMES);
             lblName.setStyle("-fx-font-size: 12.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-cursor: hand;");
             lblName.setOnMouseClicked(e -> {
                 JavaFXTheme.showMiniProfilePopover(
                     lblName,
                     m.getName(),
                     m.getUsername(),
-                    true,
+                    m.isOnline(),
                     getMemberColor(m.getName()),
-                    getMemberInitials(m.getName())
+                    getMemberInitials(m.getName()),
+                    openDmCb,
+                    blockCb
                 );
             });
             nameBadgeRow.getChildren().add(lblName);
 
             if (m.isAdmin()) {
-                Label badge = new Label("[Admin]");
-                badge.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: #F0B232; -fx-background-color: rgba(240, 178, 50, 0.15); -fx-padding: 1px 4px; -fx-background-radius: 4px;");
+                Label badge = new Label("Admin");
+                badge.setMinWidth(Region.USE_PREF_SIZE);
+                badge.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: -admin-badge-text; -fx-background-color: -admin-badge-bg; -fx-padding: 1px 6px; -fx-background-radius: 5px;");
                 nameBadgeRow.getChildren().add(badge);
             }
 
             Label lblUser = new Label(m.getUsername());
+            lblUser.setMinWidth(0);
+            lblUser.setMaxWidth(Double.MAX_VALUE);
+            lblUser.setTextOverrun(OverrunStyle.ELLIPSIS);
             lblUser.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
 
             meta.getChildren().addAll(nameBadgeRow, lblUser);
@@ -437,7 +468,8 @@ public class GroupManagementDrawer extends VBox {
 
             // Nút thao tác Quản trị viên (Chỉ hiển thị cho người khác, không áp dụng cho chính mình)
             if (!m.isSelf()) {
-                Button btnMore = new Button("•••");
+                Button btnMore = new Button();
+                btnMore.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MORE_HORIZONTAL, 16, JavaFXTheme.IconTone.DEFAULT));
                 btnMore.getStyleClass().add("btn-icon-subtle");
                 btnMore.setTooltip(new Tooltip("Thao tác quản trị viên"));
                 JavaFXTheme.applyIconButton(btnMore);
@@ -450,30 +482,35 @@ public class GroupManagementDrawer extends VBox {
                     ContextMenu menu = new ContextMenu();
                     JavaFXTheme.applyContextMenuTheme(menu);
 
-                    MenuItem miToggleAdmin = new MenuItem(m.isAdmin() ? "Thu hồi quyền Admin" : "Gán quyền Admin nhóm (Mục 12.d)");
-                    miToggleAdmin.setOnAction(ev -> {
-                        m.setAdmin(!m.isAdmin());
-                        renderMembersList();
-                    });
+                    if (!m.isAdmin()) {
+                        MenuItem miAssignAdmin = new MenuItem("Gán quyền Admin nhóm");
+                        miAssignAdmin.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SHIELD, 14, JavaFXTheme.IconTone.ACCENT));
+                        miAssignAdmin.setOnAction(ev -> {
+                            if (onAssignAdmin != null) {
+                                onAssignAdmin.accept(m.getUserId());
+                            }
+                        });
+                        menu.getItems().add(miAssignAdmin);
+                        menu.getItems().add(new SeparatorMenuItem());
+                    }
 
-                    MenuItem miRemove = new MenuItem("Xóa khỏi nhóm (Kick - Mục 12.e)");
-                    miRemove.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_BAN, 0.75, "#FA777C"));
-                    miRemove.setStyle("-fx-text-fill: -status-danger;");
+                    MenuItem miRemove = new MenuItem("Xóa khỏi nhóm");
+                    miRemove.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_TRASH, 14, JavaFXTheme.IconTone.DANGER));
+                    miRemove.getStyleClass().add("menu-item-danger");
                     miRemove.setOnAction(ev -> {
                         boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                             primaryStage,
                             "Xác nhận loại bỏ thành viên",
-                            "Xóa @" + m.getUsername() + " khỏi nhóm",
+                            "Xóa " + m.getUsername() + " khỏi nhóm",
                             "Bạn có chắc chắn muốn xóa thành viên " + m.getName() + " ra khỏi nhóm không?",
                             "Loại bỏ khỏi nhóm"
                         );
-                        if (ok) {
-                            members.remove(m);
-                            renderMembersList();
+                        if (ok && onRemoveMember != null) {
+                            onRemoveMember.accept(m.getUserId());
                         }
                     });
 
-                    menu.getItems().addAll(miToggleAdmin, new SeparatorMenuItem(), miRemove);
+                    menu.getItems().add(miRemove);
                     menu.show(btnMore, javafx.geometry.Side.BOTTOM, 0, 0);
                 });
 
@@ -488,7 +525,7 @@ public class GroupManagementDrawer extends VBox {
         JavaFXTheme.showInputDialog(
             primaryStage,
             "Đổi tên nhóm",
-            "Thay đổi tên nhóm chat (Mục 12.b)",
+            "Thay đổi tên nhóm chat",
             "Nhập tên nhóm mới:",
             groupName
         ).ifPresent(newName -> {
@@ -505,85 +542,55 @@ public class GroupManagementDrawer extends VBox {
         boolean confirmed = JavaFXTheme.showDestructiveConfirmDialog(
             primaryStage,
             "Rời khỏi nhóm",
-            "Xác nhận rời khỏi nhóm chat (Mục 12.f)",
+            "Xác nhận rời khỏi nhóm chat",
             "Bạn sẽ không thể xem hoặc nhận tin nhắn mới trong nhóm này cho đến khi được thêm lại.",
             "Rời nhóm"
         );
-        if (confirmed) {
-            JavaFXTheme.showInfoAlert(
-                primaryStage,
-                "Rời nhóm thành công",
-                "Đã rời nhóm",
-                "Bạn đã rời khỏi nhóm chat thành công."
-            );
+        if (confirmed && onLeaveGroup != null) {
+            onLeaveGroup.run();
         }
     }
 
-    public void addMember(String id, String name, String username) {
-        members.add(new MemberItem(id, name, username, false, false));
+    public void setGroupDetail(GroupDTO group, List<GroupMemberDTO> memberDtos, long currentUserId) {
+        if (group == null) {
+            return;
+        }
+        this.groupName = group.groupName();
+        this.lblGroupName.setText(group.groupName());
+        this.lblTitle.setText("Thông tin nhóm");
+        UserUiModel.AvatarTone groupTone = JavaFXTheme.avatarTone(group.groupName());
+        this.groupAvatar.setFill(Color.web(groupTone.bgHex()));
+        this.lblAvtText.setText(UserUiModel.initials(group.groupName()));
+        this.lblAvtText.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + groupTone.fgHex() + ";");
+
+        members.clear();
+        boolean selfAdmin = false;
+        if (memberDtos != null) {
+            for (GroupMemberDTO dto : memberDtos) {
+                boolean isSelf = dto.userId() == currentUserId;
+                if (isSelf && dto.admin()) {
+                    selfAdmin = true;
+                }
+                String displayName = dto.fullName() != null && !dto.fullName().isBlank()
+                        ? dto.fullName() : "@" + dto.username();
+                members.add(new MemberItem(
+                        dto.userId(), displayName, "@" + dto.username(), isSelf, dto.online(), dto.admin()));
+            }
+        }
+        isCurrentUserAdmin.set(selfAdmin);
+
+        String encLabel = group.encrypted() ? " · Mã hóa AES-GCM" : "";
+        lblCreatedDate.setText(members.size() + " thành viên" + encLabel);
+        lblCreatedDate.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
+        lblSecMembers.setText("THÀNH VIÊN (" + members.size() + ")");
         renderMembersList();
     }
 
-    public void setConversation(ChatMockRepository.ConversationMeta meta, Runnable onReportSpam, Runnable onBlockUser) {
-        if (meta == null) return;
-        this.groupName = meta.getTitle();
-        this.lblGroupName.setText(meta.getTitle());
-
-        if (meta.isGroup()) {
-            lblTitle.setText("Thông tin nhóm");
-            groupAvatar.setFill(Color.web("#4E6BF2"));
-            lblAvtText.setText("👥");
-            lblCreatedDate.setText("Khởi tạo ngày 23/10/2026 • " + members.size() + " thành viên");
-            lblCreatedDate.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted;");
-            btnEditName.setVisible(true);
-            btnEditName.setManaged(true);
-            membersSection.setVisible(true);
-            membersSection.setManaged(true);
-            sepMembers.setVisible(true);
-            sepMembers.setManaged(true);
-            if (rowLeave != null) {
-                rowLeave.setVisible(true);
-                rowLeave.setManaged(true);
-            }
-            if (rowReportSpam != null) {
-                rowReportSpam.setVisible(false);
-                rowReportSpam.setManaged(false);
-            }
-            if (rowBlockUser != null) {
-                rowBlockUser.setVisible(false);
-                rowBlockUser.setManaged(false);
-            }
-        } else {
-            lblTitle.setText("Thông tin người chat");
-            groupAvatar.setFill(Color.web(meta.getAvatarColor()));
-            lblAvtText.setText(meta.getInitials());
-            lblCreatedDate.setText(meta.isOnline() ? "● Đang hoạt động • Bạn bè" : "○ Không hoạt động • Bạn bè");
-            lblCreatedDate.setStyle("-fx-font-size: 11.5px; -fx-text-fill: " + (meta.isOnline() ? "#23A55A" : "-text-muted") + ";");
-            btnEditName.setVisible(false);
-            btnEditName.setManaged(false);
-            membersSection.setVisible(false);
-            membersSection.setManaged(false);
-            sepMembers.setVisible(false);
-            sepMembers.setManaged(false);
-            if (rowLeave != null) {
-                rowLeave.setVisible(false);
-                rowLeave.setManaged(false);
-            }
-            if (rowReportSpam != null) {
-                rowReportSpam.setVisible(true);
-                rowReportSpam.setManaged(true);
-                rowReportSpam.setOnMouseClicked(e -> {
-                    if (onReportSpam != null) onReportSpam.run();
-                });
-            }
-            if (rowBlockUser != null) {
-                rowBlockUser.setVisible(true);
-                rowBlockUser.setManaged(true);
-                rowBlockUser.setOnMouseClicked(e -> {
-                    if (onBlockUser != null) onBlockUser.run();
-                });
-            }
-        }
+    public void refreshTheme() {
+        UserUiModel.AvatarTone groupTone = JavaFXTheme.avatarTone(groupName);
+        this.groupAvatar.setFill(Color.web(groupTone.bgHex()));
+        this.lblAvtText.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + groupTone.fgHex() + ";");
+        renderMembersList();
     }
 
     public void setGroupName(String name) {
@@ -593,6 +600,32 @@ public class GroupManagementDrawer extends VBox {
 
     public BooleanProperty currentUserAdminProperty() {
         return isCurrentUserAdmin;
+    }
+
+    public void setSharedMedia(List<SharedMediaItem> items) {
+        mediaGrid.getChildren().clear();
+        if (items == null || items.isEmpty()) {
+            mediaSection.setVisible(false);
+            mediaSection.setManaged(false);
+            return;
+        }
+        lblMediaHeader.setText("ẢNH ĐÃ CHIA SẺ (" + items.size() + ")");
+        int limit = Math.min(9, items.size());
+        for (int i = 0; i < limit; i++) {
+            SharedMediaItem item = items.get(i);
+            byte[] bytes = ImageAttachmentCodec.decodeBytes(item.image());
+            ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 60, 8);
+
+            Button thumbBtn = new Button();
+            thumbBtn.setGraphic(iv);
+            thumbBtn.getStyleClass().add("media-thumb-btn");
+            thumbBtn.setOnAction(e -> new ImageLightboxDialog(
+                    primaryStage, item.image(), item.senderName(), item.timestamp()).show());
+            Tooltip.install(thumbBtn, new Tooltip(item.image().fileName()));
+            mediaGrid.getChildren().add(thumbBtn);
+        }
+        mediaSection.setVisible(true);
+        mediaSection.setManaged(true);
     }
 
     private String getMemberColor(String name) {

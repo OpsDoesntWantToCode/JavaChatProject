@@ -25,6 +25,7 @@ public enum SocketAction {
     FRIEND_BLOCK,
 
     // Chat 1-1, Tìm kiếm, Báo cáo Spam & LLM (User)
+    DM_CONVERSATION_LIST,
     DM_SEND,
     DM_HISTORY,
     DM_MARK_READ,
@@ -43,6 +44,7 @@ public enum SocketAction {
     GROUP_ADD_MEMBER,
     GROUP_ASSIGN_ADMIN,
     GROUP_REMOVE_MEMBER,
+    GROUP_LEAVE,
     GROUP_SEND_MESSAGE,
     GROUP_HISTORY,
 

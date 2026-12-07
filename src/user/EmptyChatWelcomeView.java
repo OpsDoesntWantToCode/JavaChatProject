@@ -60,9 +60,9 @@ public class EmptyChatWelcomeView extends StackPane {
     private final HBox dotsBox = new HBox(8);
     private final List<Rectangle> dotIndicators = new ArrayList<>();
 
-    private final Button btnPrev = new Button("‹");
-    private final Button btnNext = new Button("›");
-    private final Button btnStartAction = new Button("Bắt đầu trò chuyện ngay 💬");
+    private final Button btnPrev = new Button();
+    private final Button btnNext = new Button();
+    private final Button btnStartAction = new Button("Bắt đầu trò chuyện ngay");
 
     private final Runnable onStartChat;
 
@@ -74,16 +74,16 @@ public class EmptyChatWelcomeView extends StackPane {
 
         initSlides();
         buildUI();
-        displaySlide(0, true);
+        displaySlide(0, true, false);
     }
 
     private void initSlides() {
-        // Slide 1: bản mẫu và tùy chọn mã hóa nhóm mô phỏng.
+        // Slide 1: Chào mừng chuẩn E01 Figma
         slides.add(new CarouselSlide(
             "Chào mừng đến với Java Chat System!",
-            "Khám phá bản mẫu trò chuyện và làm việc nhóm. Tùy chọn mã hóa nhóm đang được mô phỏng, chưa mã hóa tin nhắn.",
-            "Bảo mật thông tin & Truyền tải Socket thời gian thực",
-            createShieldIllustration()
+            "Trò chuyện trực tiếp, tạo nhóm mã hóa AES-GCM 256-bit và sử dụng Trợ lý AI ngay trên ứng dụng desktop JavaFX 21.",
+            "Nhắn tin nhanh, bảo mật và kết nối tức thì",
+            createWelcomeBubbleIllustration()
         ));
 
         // Slide 2: Làm việc & Trò chuyện Nhóm hiệu quả
@@ -106,7 +106,7 @@ public class EmptyChatWelcomeView extends StackPane {
     private void buildUI() {
         // Cấu hình khối nội dung slide
         slideContentBox.setAlignment(Pos.CENTER);
-        slideContentBox.setMaxWidth(560);
+        slideContentBox.setMaxWidth(480);
         slideContentBox.setPadding(new Insets(24));
 
         lblTitle.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: -text-normal; -fx-text-alignment: center;");
@@ -132,8 +132,7 @@ public class EmptyChatWelcomeView extends StackPane {
             Rectangle dot = new Rectangle(8, 8);
             dot.setArcWidth(8);
             dot.setArcHeight(8);
-            dot.setFill(Color.web("#3A3D46"));
-            dot.setStyle("-fx-cursor: hand;");
+            dot.setStyle("-fx-fill: -border-strong; -fx-cursor: hand;");
             dot.setOnMouseClicked(e -> displaySlide(targetIndex, targetIndex > currentSlideIndex));
             dotIndicators.add(dot);
             dotsBox.getChildren().add(dot);
@@ -141,7 +140,9 @@ public class EmptyChatWelcomeView extends StackPane {
 
         // Nút CTA Bắt đầu trò chuyện
         btnStartAction.getStyleClass().add("btn-primary");
-        btnStartAction.setStyle("-fx-font-size: 13.5px; -fx-padding: 10px 24px; -fx-background-radius: 20px;");
+        btnStartAction.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 16, JavaFXTheme.IconTone.ON_ACCENT));
+        btnStartAction.setGraphicTextGap(8);
+        btnStartAction.setStyle("-fx-font-size: 13.5px; -fx-padding: 10px 24px; -fx-background-radius: 20px; -fx-border-radius: 20px;");
         btnStartAction.setOnAction(e -> {
             if (onStartChat != null) {
                 onStartChat.run();
@@ -158,33 +159,26 @@ public class EmptyChatWelcomeView extends StackPane {
             btnStartAction
         );
 
-        // Các nút điều hướng < và >
-        btnPrev.getStyleClass().add("btn-icon-subtle");
-        btnPrev.setStyle(
-            "-fx-font-size: 24px; -fx-text-fill: -text-muted; " +
-            "-fx-background-color: rgba(30, 33, 40, 0.6); -fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 20px; -fx-background-radius: 20px; -fx-border-width: 1px; " +
-            "-fx-pref-width: 40px; -fx-pref-height: 40px; -fx-cursor: hand;"
-        );
+        // Các nút điều hướng < và > dùng SVG 1:1 + nền nổi chuẩn E01 Figma
+        btnPrev.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 16, JavaFXTheme.IconTone.DEFAULT));
+        btnPrev.getStyleClass().add("btn-secondary");
+        btnPrev.setStyle("-fx-background-color: -bg-elevated; -fx-background-radius: 999px; -fx-border-radius: 999px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-min-width: 40px; -fx-min-height: 40px; -fx-padding: 0;");
         btnPrev.setOnAction(e -> navigatePrev());
         JavaFXTheme.applyIconButton(btnPrev);
 
-        btnNext.getStyleClass().add("btn-icon-subtle");
-        btnNext.setStyle(
-            "-fx-font-size: 24px; -fx-text-fill: -text-muted; " +
-            "-fx-background-color: rgba(30, 33, 40, 0.6); -fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 20px; -fx-background-radius: 20px; -fx-border-width: 1px; " +
-            "-fx-pref-width: 40px; -fx-pref-height: 40px; -fx-cursor: hand;"
-        );
+        btnNext.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_RIGHT, 16, JavaFXTheme.IconTone.DEFAULT));
+        btnNext.getStyleClass().add("btn-secondary");
+        btnNext.setStyle("-fx-background-color: -bg-elevated; -fx-background-radius: 999px; -fx-border-radius: 999px; -fx-pref-width: 40px; -fx-pref-height: 40px; -fx-min-width: 40px; -fx-min-height: 40px; -fx-padding: 0;");
         btnNext.setOnAction(e -> navigateNext());
         JavaFXTheme.applyIconButton(btnNext);
 
-        getChildren().addAll(slideContentBox, btnPrev, btnNext);
-        StackPane.setAlignment(slideContentBox, Pos.CENTER);
-        StackPane.setAlignment(btnPrev, Pos.CENTER_LEFT);
-        StackPane.setMargin(btnPrev, new Insets(0, 0, 0, 32));
-        StackPane.setAlignment(btnNext, Pos.CENTER_RIGHT);
-        StackPane.setMargin(btnNext, new Insets(0, 32, 0, 0));
+        HBox carouselRow = new HBox(16, btnPrev, slideContentBox, btnNext);
+        carouselRow.setAlignment(Pos.CENTER);
+        carouselRow.setPadding(new Insets(16, 24, 16, 24));
+        HBox.setHgrow(slideContentBox, Priority.ALWAYS);
+
+        getChildren().add(carouselRow);
+        StackPane.setAlignment(carouselRow, Pos.CENTER);
     }
 
     public void navigateNext() {
@@ -198,6 +192,10 @@ public class EmptyChatWelcomeView extends StackPane {
     }
 
     private void displaySlide(int index, boolean slideFromRight) {
+        displaySlide(index, slideFromRight, true);
+    }
+
+    private void displaySlide(int index, boolean slideFromRight, boolean animate) {
         if (index < 0 || index >= slides.size()) return;
         this.currentSlideIndex = index;
 
@@ -205,7 +203,10 @@ public class EmptyChatWelcomeView extends StackPane {
 
         // Cập nhật text & hình ảnh
         lblTitle.setText(slide.getTitle());
-        lblSubtitle.setText(slide.getSubtitle());
+        boolean hasSubtitle = slide.getSubtitle() != null && !slide.getSubtitle().isBlank();
+        lblSubtitle.setText(hasSubtitle ? slide.getSubtitle() : "");
+        lblSubtitle.setVisible(hasSubtitle);
+        lblSubtitle.setManaged(hasSubtitle);
         lblHighlight.setText(slide.getHighlightText());
         illustrationContainer.getChildren().setAll(slide.getIllustration());
 
@@ -214,49 +215,97 @@ public class EmptyChatWelcomeView extends StackPane {
             Rectangle dot = dotIndicators.get(i);
             if (i == index) {
                 dot.setWidth(22);
-                dot.setFill(Color.web("#4E6BF2"));
+                dot.setStyle("-fx-fill: -accent-primary; -fx-cursor: hand;");
             } else {
                 dot.setWidth(8);
-                dot.setFill(Color.web("#3A3D46"));
+                dot.setStyle("-fx-fill: -border-strong; -fx-cursor: hand;");
             }
         }
 
-        // Hoạt ảnh chuyển đổi mượt mà
-        slideContentBox.setOpacity(0.0);
-        slideContentBox.setTranslateX(slideFromRight ? 18 : -18);
+        if (animate) {
+            slideContentBox.setOpacity(0.0);
+            slideContentBox.setTranslateX(slideFromRight ? 18 : -18);
 
-        TranslateTransition tt = new TranslateTransition(Duration.millis(200), slideContentBox);
-        tt.setToX(0);
-        tt.setInterpolator(JavaFXTheme.FLUENT_DECELERATE);
+            TranslateTransition tt = new TranslateTransition(Duration.millis(200), slideContentBox);
+            tt.setToX(0);
+            tt.setInterpolator(JavaFXTheme.FLUENT_DECELERATE);
 
-        FadeTransition ft = new FadeTransition(Duration.millis(200), slideContentBox);
-        ft.setToValue(1.0);
-        ft.setInterpolator(JavaFXTheme.FLUENT_DECELERATE);
+            FadeTransition ft = new FadeTransition(Duration.millis(200), slideContentBox);
+            ft.setToValue(1.0);
+            ft.setInterpolator(JavaFXTheme.FLUENT_DECELERATE);
 
-        new ParallelTransition(tt, ft).play();
+            new ParallelTransition(tt, ft).play();
+        } else {
+            slideContentBox.setOpacity(1.0);
+            slideContentBox.setTranslateX(0);
+        }
     }
 
     // =========================================================================
-    // HỌA TIẾT MINH HỌA VECTOR PHẲNG NGHỆ THUẬT (FLAT VECTOR ART)
+    // HỌA TIẾT MINH HỌA VECTOR PHẲNG NHẸ NHÀNG (FLAT VECTOR ART)
     // =========================================================================
-    private Node createShieldIllustration() {
+    private Node createWelcomeBubbleIllustration() {
         StackPane box = new StackPane();
-        Circle outer = new Circle(58, Color.web("#141E34"));
-        outer.setStroke(Color.web("#26427D"));
-        outer.setStrokeWidth(1.5);
+        box.setPrefSize(156, 148);
 
-        Circle inner = new Circle(44, Color.web("#1A284A"));
+        Circle backdrop = new Circle(60);
+        backdrop.setStyle("-fx-fill: -accent-soft;");
 
-        SVGPath shieldSvg = new SVGPath();
-        shieldSvg.setContent("M 12 1 L 3 5 L 3 11 C 3 16.55 6.84 21.74 12 23 C 17.16 21.74 21 16.55 21 11 L 21 5 L 12 1 Z");
-        shieldSvg.setFill(Color.web("#4E6BF2"));
-        shieldSvg.setScaleX(2.0);
-        shieldSvg.setScaleY(2.0);
+        // Bong bóng nền sáng phía sau với 3 chấm xanh + chấm online xanh lá chuẩn E01
+        StackPane backGroup = new StackPane();
+        backGroup.setPrefSize(80, 48);
+        backGroup.setMaxSize(80, 48);
 
-        Label lblKey = new Label("🔒");
-        lblKey.setStyle("-fx-font-size: 20px; -fx-text-fill: #FFFFFF;");
+        Rectangle backBubble = new Rectangle(76, 44);
+        backBubble.setArcWidth(16);
+        backBubble.setArcHeight(16);
+        backBubble.setStyle("-fx-fill: -bg-elevated; -fx-stroke: -border-subtle; -fx-stroke-width: 1;");
 
-        box.getChildren().addAll(outer, inner, shieldSvg, lblKey);
+        HBox backDots = new HBox(7);
+        backDots.setAlignment(Pos.CENTER);
+        for (int i = 0; i < 3; i++) {
+            Circle dot = new Circle(3.2);
+            dot.setStyle("-fx-fill: -accent-primary;");
+            backDots.getChildren().add(dot);
+        }
+
+        Circle onlineDot = new Circle(4.5);
+        onlineDot.setStyle("-fx-fill: -status-online; -fx-stroke: -bg-canvas; -fx-stroke-width: 1.5;");
+        StackPane.setAlignment(onlineDot, Pos.TOP_RIGHT);
+        StackPane.setMargin(onlineDot, new Insets(-2, -2, 0, 0));
+
+        backGroup.getChildren().addAll(backBubble, backDots, onlineDot);
+        backGroup.setTranslateX(18);
+        backGroup.setTranslateY(-14);
+
+        // Bong bóng chính màu chàm phía trước với 2 thanh tin nhắn tối giản
+        StackPane frontGroup = new StackPane();
+        frontGroup.setPrefSize(84, 50);
+        frontGroup.setMaxSize(84, 50);
+
+        Rectangle frontBubble = new Rectangle(84, 48);
+        frontBubble.setArcWidth(18);
+        frontBubble.setArcHeight(18);
+        frontBubble.setStyle("-fx-fill: -accent-primary; -fx-effect: dropshadow(three-pass-box, rgba(54, 83, 196, 0.25), 14, 0, 0, 5);");
+
+        VBox lines = new VBox(6);
+        lines.setAlignment(Pos.CENTER_LEFT);
+        lines.setPadding(new Insets(0, 14, 0, 14));
+        Rectangle l1 = new Rectangle(46, 4.5);
+        l1.setArcWidth(4);
+        l1.setArcHeight(4);
+        l1.setFill(Color.web("#FFFFFF", 0.90));
+        Rectangle l2 = new Rectangle(30, 4.5);
+        l2.setArcWidth(4);
+        l2.setArcHeight(4);
+        l2.setFill(Color.web("#FFFFFF", 0.55));
+        lines.getChildren().addAll(l1, l2);
+
+        frontGroup.getChildren().addAll(frontBubble, lines);
+        frontGroup.setTranslateX(-14);
+        frontGroup.setTranslateY(14);
+
+        box.getChildren().addAll(backdrop, backGroup, frontGroup);
         return box;
     }
 
@@ -265,42 +314,39 @@ public class EmptyChatWelcomeView extends StackPane {
         box.setAlignment(Pos.CENTER);
 
         box.getChildren().addAll(
-            createAvatarCircle("TM", "#3B82F6", 26),
-            createAvatarCircle("CH", "#10B981", 32),
-            createAvatarCircle("LA", "#EC4899", 26)
+            createAvatarCircle("TM", 26),
+            createAvatarCircle("CH", 32),
+            createAvatarCircle("LA", 26)
         );
         return box;
     }
 
-    private StackPane createAvatarCircle(String initials, String color, double radius) {
+    private StackPane createAvatarCircle(String initials, double radius) {
         StackPane sp = new StackPane();
-        Circle c = new Circle(radius, Color.web(color));
-        c.setStroke(Color.web("#0C0D11"));
-        c.setStrokeWidth(2.5);
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(initials);
+        Circle c = new Circle(radius, Color.web(tone.bgHex()));
+        c.setStyle("-fx-stroke: -bg-canvas; -fx-stroke-width: 2.5;");
 
         Label lbl = new Label(initials);
-        lbl.setStyle("-fx-font-size: " + (radius * 0.75) + "px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        lbl.setStyle("-fx-font-size: " + (radius * 0.72) + "px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         sp.getChildren().addAll(c, lbl);
         return sp;
     }
 
     private Node createAiIllustration() {
         StackPane box = new StackPane();
-        Circle outer = new Circle(58, Color.web("#231838"));
-        outer.setStroke(Color.web("#5C3699"));
-        outer.setStrokeWidth(1.5);
+        Circle outer = new Circle(56);
+        outer.setStyle("-fx-fill: -accent-soft; -fx-stroke: -border-subtle; -fx-stroke-width: 1.5;");
 
-        Circle inner = new Circle(44, Color.web("#2E1F4A"));
+        Circle inner = new Circle(40);
+        inner.setStyle("-fx-fill: -bg-card; -fx-stroke: -border-subtle; -fx-stroke-width: 1;");
 
-        Label lblBot = new Label("🤖");
-        lblBot.setStyle("-fx-font-size: 32px;");
+        StackPane sparkleIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SPARKLES, 30, JavaFXTheme.IconTone.ACCENT);
+        StackPane chatBadge = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 16, JavaFXTheme.IconTone.DEFAULT);
+        StackPane.setAlignment(chatBadge, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(chatBadge, new Insets(0, 14, 14, 0));
 
-        Label lblSparkle = new Label("✨");
-        lblSparkle.setStyle("-fx-font-size: 16px;");
-        StackPane.setAlignment(lblSparkle, Pos.TOP_RIGHT);
-        StackPane.setMargin(lblSparkle, new Insets(10, 20, 0, 0));
-
-        box.getChildren().addAll(outer, inner, lblBot, lblSparkle);
+        box.getChildren().addAll(outer, inner, sparkleIcon, chatBadge);
         return box;
     }
 }

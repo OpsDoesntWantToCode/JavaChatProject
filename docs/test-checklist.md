@@ -6,13 +6,13 @@
 
 ## 1. Kiểm thử Tự động (Tầng 1 — `mvn test` & SQL)
 
-- [ ] `script/database.sql` chạy sạch 1 lần trên database rỗng tạo đủ 13 bảng.
-- [ ] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100%.
-- [ ] `PasswordUtilTest`: BCrypt hash và verify đúng/sai mật khẩu.
-- [ ] `GroupCryptoServiceTest`: AES-GCM round-trip thành công; mỗi tin sinh IV 12-byte khác nhau; sai KEK/DEK giải mã lỗi.
-- [ ] `AdminUserServiceTest`: `pg_advisory_xact_lock(-1)` chặn khóa/xóa Admin `ACTIVE` cuối cùng.
-- [ ] `DirectChatServiceTest`: Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
-- [ ] `FriendServiceTest`: Block xóa quan hệ bạn bè, hủy lời mời `PENDING`, ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
+- [x] `script/database.sql` chạy sạch 1 lần trên database rỗng tạo đủ 13 bảng.
+- [ ] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100%. *(email-uniqueness PASS 25/25; schema-smoke chờ tên DB chuẩn)*
+- [x] `PasswordUtilTest`: BCrypt hash và verify đúng/sai mật khẩu.
+- [x] `GroupCryptoServiceTest`: AES-GCM round-trip thành công; mỗi tin sinh IV 12-byte khác nhau; sai KEK/DEK giải mã lỗi.
+- [x] `AdminUserServiceTest`: `pg_advisory_xact_lock(-1)` chặn khóa/xóa Admin `ACTIVE` cuối cùng.
+- [x] `DirectChatServiceTest`: Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
+- [x] `FriendServiceTest`: Block xóa quan hệ bạn bè, hủy lời mời `PENDING`, ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
 - [ ] `AdminStatsServiceTest`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
 
 ---
@@ -21,18 +21,18 @@
 
 | Mã đề | Chức năng kiểm tra | Kịch bản kiểm thử thực tế | Kết quả |
 | :---: | :--- | :--- | :---: |
-| **U1** | Đăng ký tài khoản | Đăng ký 7 trường hợp lệ -> vào DB; thử trùng username/email `ACTIVE` -> báo lỗi rõ ràng | [ ] |
-| **U2** | Cập nhật thông tin | Đổi họ tên, địa chỉ, ngày sinh, giới tính -> đăng nhập lại vẫn giữ giá trị mới | [ ] |
-| **U3** | Khởi tạo lại mật khẩu | Nhập email tài khoản `ACTIVE` -> nhận mật khẩu ngẫu nhiên qua email -> đăng nhập thành công | [ ] |
-| **U4** | Cập nhật mật khẩu | Nhập sai mật khẩu cũ -> bị từ chối; nhập đúng -> đăng nhập bằng mật khẩu mới thành công | [ ] |
-| **U5** | Đăng nhập | Đăng nhập đúng -> vào Workspace; sai mật khẩu hoặc tài khoản `LOCKED`/`DELETED` -> bị chặn | [ ] |
-| **U6** | Bạn bè & Block | Lọc theo tên, xem Online/Offline, gửi lời mời, hủy kết bạn, Block -> người bị Block không tìm thấy & không gửi lại được | [ ] |
-| **U7** | Yêu cầu kết bạn | Lọc theo tên, Đồng ý -> xuất hiện ở danh sách bạn bè; Từ chối -> biến mất | [ ] |
-| **U8** | Bạn bè đang Online | Lọc theo tên, bấm Chat ngay -> mở khung chat; bấm Tạo nhóm -> mở dialog tạo nhóm | [ ] |
-| **U9** | Tìm người hệ thống | Tìm theo username/tên (không thấy người đã block mình), bấm Chat hoặc Tạo group | [ ] |
-| **U10** | Báo cáo Spam | Gửi báo cáo spam kèm lý do -> xuất hiện ngay trong bảng Báo cáo Spam phía Admin | [ ] |
-| **U11** | Chat 1-1 & LLM | Realtime khi 2 bên online; Offline vẫn nhận khi online lại; xóa toàn bộ/lẻ dòng 1 phía; tìm kiếm 1 người & toàn cục nhảy đúng đoạn chat; gọi LLM gợi ý và áp dụng vào ô chat | [ ] |
-| **U12** | Nhóm chat & Mã hóa | Tạo nhóm (≥ 1 username); đổi tên; thêm thành viên; gán Admin; xóa thành viên (chỉ Admin xóa được); chat nhóm mã hóa AES-GCM (kiểm tra DB thấy ciphertext + IV) | [ ] |
+| **U1** | Đăng ký tài khoản | Đăng ký 7 trường hợp lệ -> vào DB; thử trùng username/email `ACTIVE` -> báo lỗi rõ ràng | [x] |
+| **U2** | Cập nhật thông tin | Đổi họ tên, địa chỉ, ngày sinh, giới tính -> đăng nhập lại vẫn giữ giá trị mới | [x] |
+| **U3** | Khởi tạo lại mật khẩu | Nhập email tài khoản `ACTIVE` -> nhận mật khẩu ngẫu nhiên qua email -> đăng nhập thành công *(E2E LocalSmtpStubServer)* | [x] |
+| **U4** | Cập nhật mật khẩu | Nhập sai mật khẩu cũ -> bị từ chối; nhập đúng -> đăng nhập bằng mật khẩu mới thành công | [x] |
+| **U5** | Đăng nhập | Đăng nhập đúng -> vào Workspace; sai mật khẩu hoặc tài khoản `LOCKED`/`DELETED` -> bị chặn | [x] |
+| **U6** | Bạn bè & Block | Lọc theo tên, xem Online/Offline, gửi lời mời, hủy kết bạn, Block -> người bị Block không tìm thấy & không gửi lại được | [x] |
+| **U7** | Yêu cầu kết bạn | Lọc theo tên, Đồng ý -> xuất hiện ở danh sách bạn bè; Từ chối -> biến mất | [x] |
+| **U8** | Bạn bè đang Online | Lọc theo tên, bấm Chat ngay -> mở khung chat; bấm Tạo nhóm -> mở dialog tạo nhóm | [x] |
+| **U9** | Tìm người hệ thống | Tìm theo username/tên (không thấy người đã block mình), bấm Chat hoặc Tạo group | [x] |
+| **U10** | Báo cáo Spam | Gửi báo cáo spam kèm lý do -> xuất hiện ngay trong bảng Báo cáo Spam phía Admin | [x] |
+| **U11** | Chat 1-1 & LLM | Realtime khi 2 bên online; Offline vẫn nhận khi online lại; xóa toàn bộ/lẻ dòng 1 phía; tìm kiếm 1 người & toàn cục nhảy đúng đoạn chat; gọi LLM gợi ý và áp dụng vào ô chat *(E2E LocalLlmStubServer)* | [x] |
+| **U12** | Nhóm chat & Mã hóa | Tạo nhóm (≥ 1 username); đổi tên; thêm thành viên; gán Admin; xóa thành viên (chỉ Admin xóa được); chat nhóm mã hóa AES-GCM (kiểm tra DB thấy ciphertext + IV) | [x] |
 
 ---
 

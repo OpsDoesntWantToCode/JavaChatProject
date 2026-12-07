@@ -202,16 +202,16 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 ### 4.3 Giai đoạn 2 — Nghiệp vụ Backend DAO & Service (Ngày 4–7)
 - [x] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
 - [ ] **Task H4 (Hải):** `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler` (nhóm chat/thành viên/admin, spam + khóa nhanh ngắt phiên, thống kê đăng ký mới, FOF, người dùng hoạt động, 2 biểu đồ 12 tháng) + `AdminStatsServiceTest`.
-- [ ] **Task M2 (Minh):** `UserDAO`, `MailService` (Jakarta Mail SMTP), `AuthService` (đăng ký, đăng nhập phân quyền `USER`/`ADMIN`, `OPEN_APP` UUID idempotent, đổi mật khẩu, quên mật khẩu, cập nhật hồ sơ) + `AuthServiceTest`.
-- [ ] **Task M3 (Minh):** `FriendDAO`, `FriendService` (bạn bè/online, kết bạn, đồng ý/từ chối transaction, hủy kết bạn, block transaction + chặn tìm/kết bạn lại, push lời mời) + `FriendServiceTest`.
-- [ ] **Task M4 (Minh):** `DirectChatDAO`, `SpamReportDAO`, `LlmService` (`HttpClient` chuẩn OpenAI), `DirectChatService` (1-1 realtime/offline, watermark xóa 1 phía, tìm kiếm cục bộ & toàn cục, spam) + `DirectChatServiceTest`.
-- [ ] **Task M5 (Minh):** `GroupCryptoService` (AES-GCM DEK/KEK + IV 12-byte), `GroupDAO`, `GroupService`, `UserRequestHandler` (tạo nhóm ≥1 thành viên, đổi tên, thêm/xóa thành viên chỉ Admin nhóm, gán Admin, chat nhóm realtime/lịch sử giải mã) + `GroupCryptoServiceTest`.
+- [x] **Task M2 (Minh):** `UserDAO`, `MailService` (Jakarta Mail SMTP), `AuthService` (đăng ký, đăng nhập phân quyền `USER`/`ADMIN`, `OPEN_APP` UUID idempotent, đổi mật khẩu, quên mật khẩu, cập nhật hồ sơ) + `AuthServiceTest`.
+- [x] **Task M3 (Minh):** `FriendDAO`, `FriendService` (bạn bè/online, kết bạn, đồng ý/từ chối transaction, hủy kết bạn, block transaction + chặn tìm/kết bạn lại, push lời mời) + `FriendServiceTest`.
+- [x] **Task M4 (Minh):** `DirectChatDAO`, `SpamReportDAO`, `LlmService` (`HttpClient` chuẩn OpenAI), `DirectChatService` (1-1 realtime/offline, watermark xóa 1 phía, tìm kiếm cục bộ & toàn cục, spam) + `DirectChatServiceTest`.
+- [x] **Task M5 (Minh):** `GroupCryptoService` (AES-GCM DEK/KEK + IV 12-byte), `GroupDAO`, `GroupService`, `UserRequestHandler` (tạo nhóm ≥1 thành viên, đổi tên, thêm/xóa thành viên chỉ Admin nhóm, gán Admin, rời nhóm, chat nhóm realtime/lịch sử giải mã) + `GroupCryptoServiceTest`.
 
 ### 4.4 Giai đoạn 3 — Nối Giao diện Client ↔ TCP Server (Ngày 8–10)
 - [ ] **Task H5 (Hải):** `AdminSocketClient`, `AdminLoginDialog` (`role = 'ADMIN'`), `AdminLauncher`, cập nhật `AdminApplication` & `AdminMainView`.
 - [ ] **Task H6 (Hải):** Nối toàn bộ 9 màn hình Admin (`src/admin/`) từ `AdminDemoData` sang `AdminSocketClient`.
-- [ ] **Task M6 (Minh):** `UserSocketClient` (background push listener + giữ `session_id` UUID khi reconnect), nối Auth/Hồ sơ/Quên mật khẩu (`src/user/`).
-- [ ] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
+- [x] **Task M6 (Minh):** `UserSocketClient` (background push listener + giữ `session_id` UUID khi reconnect), nối Auth/Hồ sơ/Quên mật khẩu (`src/user/`).
+- [x] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
 
 ### 4.5 Giai đoạn 4 — Kiểm thử Tích hợp, Đóng gói JAR & Nộp bài (Ngày 11–13)
 - [ ] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.

@@ -18,7 +18,13 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 
-import java.util.Optional;
+import java.io.ByteArrayInputStream;
+import java.util.List;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.TilePane;
+import shared.dto.UserDTO;
+import user.ChatConversationView.SharedMediaItem;
 
 /**
  * Ngăn kéo Cột 4: Thông tin Người chat & Quản lý Hội thoại 1-1 (Task U8, U10 — UserDirectDrawer)
@@ -43,8 +49,13 @@ public class UserDirectDrawer extends VBox {
     private final Label lblUsername = new Label("@chihai_2026");
     private final Label lblStatusText = new Label("● Đang hoạt động");
 
-    private final Label lblEmailVal = new Label("chihai@student.fit.hcmus.edu.vn");
-    private final Label lblRoleVal = new Label("Thành viên A (Admin & DB)");
+    private final Label lblEmailVal = new Label("Email: chihai@student.fit.hcmus.edu.vn");
+    private final Label lblRoleVal = new Label("Địa chỉ: TP.HCM");
+    private final VBox mediaSection = new VBox(8);
+    private final Label lblMediaHeader = new Label("ẢNH ĐÃ CHIA SẺ (0)");
+    private final TilePane mediaGrid = new TilePane(6, 6);
+    private String lastDisplayName = "Lưu Chí Hải";
+    private boolean lastOnline = true;
 
     public UserDirectDrawer(Stage primaryStage, Runnable onClose, Runnable onReportSpam, Runnable onClearHistory, Runnable onBlockUser) {
         this.primaryStage = primaryStage;
@@ -53,11 +64,11 @@ public class UserDirectDrawer extends VBox {
         this.onClearHistory = onClearHistory;
         this.onBlockUser = onBlockUser;
 
+        setMinWidth(240);
         setPrefWidth(280);
-        setMinWidth(280);
-        setMaxWidth(280);
-        getStyleClass().add("right-drawer");
-        setStyle("-fx-background-color: -bg-card; -fx-border-color: transparent transparent transparent -border-subtle; -fx-border-width: 0 0 0 1px;");
+        setMaxWidth(Double.MAX_VALUE);
+        setPadding(new Insets(1));
+        getStyleClass().addAll("right-drawer", "island-panel");
 
         buildUI();
     }
@@ -65,9 +76,11 @@ public class UserDirectDrawer extends VBox {
     private void buildUI() {
         ScrollPane scrollPane = new ScrollPane();
         scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("transparent-scroll");
+        JavaFXTheme.applyRoundedClip(scrollPane, 15);
 
-        VBox content = new VBox(14);
+        VBox content = new VBox(12);
         content.setPadding(new Insets(16));
 
         // 1. Header ngăn kéo
@@ -81,7 +94,7 @@ public class UserDirectDrawer extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 15, JavaFXTheme.IconTone.DEFAULT));
         btnClose.setOnAction(e -> {
             if (onClose != null) onClose.run();
         });
@@ -89,75 +102,74 @@ public class UserDirectDrawer extends VBox {
 
         topRow.getChildren().addAll(lblTitle, spacer, btnClose);
 
-        // 2. Avatar & Thẻ hồ sơ cá nhân
-        VBox profileCard = new VBox(8);
+        // 2. Avatar & Thẻ hồ sơ cá nhân (gọn gàng chuẩn ws_light / ws_dark Figma)
+        VBox profileCard = new VBox(6);
         profileCard.setAlignment(Pos.CENTER);
-        profileCard.setPadding(new Insets(10, 0, 10, 0));
+        profileCard.setPadding(new Insets(4, 0, 4, 0));
 
         lblInitials.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
-        statusDot.setStroke(Color.web("#1E2128"));
-        statusDot.setStrokeWidth(2);
+        statusDot.setStyle("-fx-stroke: -bg-sidebar; -fx-stroke-width: 2;");
 
         StackPane avtBox = new StackPane(avatarCircle, lblInitials, statusDot);
+        avtBox.setPrefSize(66, 66);
+        avtBox.setMinSize(66, 66);
+        avtBox.setMaxSize(66, 66);
         StackPane.setAlignment(statusDot, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(statusDot, new Insets(0, 4, 4, 0));
+        StackPane.setMargin(statusDot, new Insets(0, 2, 2, 0));
 
         lblFullName.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         lblUsername.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
-        lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #23A55A; -fx-font-weight: bold;");
+        lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -status-online; -fx-font-weight: bold;");
 
         profileCard.getChildren().addAll(avtBox, lblFullName, lblUsername, lblStatusText);
 
-        // 3. Khối thông tin chi tiết
-        VBox infoSection = new VBox(8);
-        infoSection.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 8px; -fx-background-radius: 8px; -fx-padding: 12px;");
+        // 3. Kho ảnh đã chia sẻ (Media Gallery 3 cột vừa khít 1 hàng trong drawer 280px)
+        mediaSection.getStyleClass().add("drawer-section-box");
+        lblMediaHeader.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        mediaGrid.setPrefColumns(3);
+        mediaGrid.setPrefTileWidth(68);
+        mediaGrid.setPrefTileHeight(68);
+        mediaGrid.setTileAlignment(Pos.CENTER);
+        mediaSection.getChildren().addAll(lblMediaHeader, mediaGrid);
+        mediaSection.setVisible(false);
+        mediaSection.setManaged(false);
+
+        // 4. Khối thông tin chi tiết gọn 1 dòng/mục (chuẩn ws_light / ws_dark)
+        VBox infoSection = new VBox(6);
+        infoSection.getStyleClass().add("drawer-section-box");
 
         Label lblInfoTitle = new Label("THÔNG TIN CHI TIẾT");
-        lblInfoTitle.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted; -fx-letter-spacing: 0.5px;");
+        lblInfoTitle.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
 
-        Label lblEmailTitle = new Label("Email liên hệ:");
-        lblEmailTitle.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
-        lblEmailVal.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-normal;");
+        lblEmailVal.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-secondary;");
         lblEmailVal.setWrapText(true);
 
-        Label lblRoleTitle = new Label("Vai trò:");
-        lblRoleTitle.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
-        lblRoleVal.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-normal;");
+        lblRoleVal.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-secondary;");
+        lblRoleVal.setWrapText(true);
 
-        HBox secBox = new HBox(6);
-        secBox.setAlignment(Pos.CENTER_LEFT);
-        secBox.setPadding(new Insets(4, 0, 0, 0));
-        Label lblSecText = new Label("Hội thoại bảo mật AES-GCM 256-bit");
-        lblSecText.setStyle("-fx-font-size: 11px; -fx-text-fill: #3B82F6;");
-        secBox.getChildren().addAll(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_LOCK, 0.75, "#3B82F6"), lblSecText);
+        infoSection.getChildren().addAll(lblInfoTitle, lblEmailVal, lblRoleVal);
 
-        infoSection.getChildren().addAll(lblInfoTitle, new Separator(), lblEmailTitle, lblEmailVal, lblRoleTitle, lblRoleVal, secBox);
-
-        // 4. Khối hành động tương tác
-        VBox actionSection = new VBox(6);
-        actionSection.setPadding(new Insets(8, 0, 0, 0));
-
-        Label lblActionTitle = new Label("TÙY CHỌN HỘI THOẠI");
-        lblActionTitle.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted; -fx-letter-spacing: 0.5px;");
+        // 5. Ba thẻ hành động nổi có viền hairline (vừa khít không bị cắt ở 720px)
+        VBox actionSection = new VBox(8);
 
         Button btnReport = createActionButton(
-            "Báo cáo vi phạm / Spam (Mục 10)",
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_REPORT, 0.8, "#F59E0B"),
-            "drawer-action-btn",
+            "Báo cáo vi phạm / Spam",
+            JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 15, JavaFXTheme.IconTone.WARNING),
+            "drawer-action-card",
             () -> {
                 if (onReportSpam != null) onReportSpam.run();
             }
         );
 
         Button btnClear = createActionButton(
-            "Xóa toàn bộ lịch sử chat (Mục 11.c)",
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_TRASH, 0.8, "#FA777C"),
-            "drawer-danger-btn",
+            "Xóa lịch sử trò chuyện",
+            JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_TRASH, 15, JavaFXTheme.IconTone.DANGER),
+            "drawer-danger-card",
             () -> {
                 boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                     primaryStage,
                     "Xác nhận xóa lịch sử",
-                    "Xóa toàn bộ tin nhắn phía bạn? (Mục 11.c)",
+                    "Xóa toàn bộ tin nhắn phía bạn?",
                     "Hành động này sẽ cập nhật Watermark và ẩn toàn bộ tin nhắn cũ khỏi khung nhìn của bạn. Thao tác không thể hoàn tác.",
                     "Xóa lịch sử"
                 );
@@ -168,15 +180,15 @@ public class UserDirectDrawer extends VBox {
         );
 
         Button btnBlock = createActionButton(
-            "Chặn người dùng (Mục 8.d)",
-            JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_BAN, 0.8, "#FA777C"),
-            "drawer-danger-btn",
+            "Chặn người dùng",
+            JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_BAN, 15, JavaFXTheme.IconTone.DANGER),
+            "drawer-danger-card",
             () -> {
                 boolean ok = JavaFXTheme.showDestructiveConfirmDialog(
                     primaryStage,
                     "Xác nhận chặn",
-                    "Chặn người dùng " + lblFullName.getText() + "? (Mục 8.d)",
-                    "Sau khi chặn, người này sẽ không thể tìm thấy bạn hoặc gửi tin nhắn cho bạn. Bạn có thể mở khóa bất cứ lúc nào.",
+                    "Chặn người dùng " + lblFullName.getText() + "?",
+                    "Sau khi chặn, quan hệ bạn bè sẽ bị hủy và người này không thể tìm thấy hoặc gửi tin nhắn cho bạn.",
                     "Chặn người dùng"
                 );
                 if (ok && onBlockUser != null) {
@@ -185,9 +197,9 @@ public class UserDirectDrawer extends VBox {
             }
         );
 
-        actionSection.getChildren().addAll(lblActionTitle, btnReport, btnClear, btnBlock);
+        actionSection.getChildren().addAll(btnReport, btnClear, btnBlock);
 
-        content.getChildren().addAll(topRow, profileCard, infoSection, actionSection);
+        content.getChildren().addAll(topRow, profileCard, mediaSection, infoSection, actionSection);
         scrollPane.setContent(content);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
@@ -210,23 +222,78 @@ public class UserDirectDrawer extends VBox {
         return btn;
     }
 
+    public void setSharedMedia(List<SharedMediaItem> items) {
+        mediaGrid.getChildren().clear();
+        if (items == null || items.isEmpty()) {
+            mediaSection.setVisible(false);
+            mediaSection.setManaged(false);
+            return;
+        }
+        lblMediaHeader.setText("ẢNH ĐÃ CHIA SẺ (" + items.size() + ")");
+        int limit = Math.min(9, items.size());
+        for (int i = 0; i < limit; i++) {
+            SharedMediaItem item = items.get(i);
+            byte[] bytes = ImageAttachmentCodec.decodeBytes(item.image());
+            ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 60, 8);
+
+            Button thumbBtn = new Button();
+            thumbBtn.setGraphic(iv);
+            thumbBtn.getStyleClass().add("media-thumb-btn");
+            thumbBtn.setOnAction(e -> new ImageLightboxDialog(
+                    primaryStage, item.image(), item.senderName(), item.timestamp()).show());
+            Tooltip.install(thumbBtn, new Tooltip(item.image().fileName()));
+            mediaGrid.getChildren().add(thumbBtn);
+        }
+        mediaSection.setVisible(true);
+        mediaSection.setManaged(true);
+    }
+
+    public void setUser(UserDTO user) {
+        if (user == null) {
+            return;
+        }
+        String displayName = user.fullName() != null && !user.fullName().isBlank()
+                ? user.fullName() : "@" + user.username();
+        String addressInfo = user.address() != null && !user.address().isBlank()
+                ? user.address() : "Chưa cập nhật địa chỉ";
+        setUser(
+                displayName,
+                "@" + user.username(),
+                user.email(),
+                addressInfo,
+                user.online(),
+                UserUiModel.avatarColor(displayName),
+                UserUiModel.initials(displayName)
+        );
+    }
+
     public void setUser(String name, String username, String email, String bio, boolean isOnline, String color, String initials) {
-        lblFullName.setText(name);
+        this.lastDisplayName = name != null ? name : "Người dùng";
+        this.lastOnline = isOnline;
+        lblFullName.setText(lastDisplayName);
         lblUsername.setText(username);
-        lblEmailVal.setText(email != null && !email.isEmpty() ? email : "chưa cập nhật");
-        lblRoleVal.setText(bio != null && !bio.isEmpty() ? bio : "Thành viên đồ án");
+        lblEmailVal.setText("Email: " + (email != null && !email.isEmpty() ? email : "chưa cập nhật"));
+        lblRoleVal.setText("Địa chỉ: " + (bio != null && !bio.isEmpty() ? bio : "Chưa cập nhật"));
 
-        lblInitials.setText(initials != null ? initials : (name.length() >= 2 ? name.substring(0, 2).toUpperCase() : "U"));
-        avatarCircle.setFill(Color.web(color != null ? color : "#4E6BF2"));
+        lblInitials.setText(initials != null ? initials : (lastDisplayName.length() >= 2 ? lastDisplayName.substring(0, 2).toUpperCase() : "U"));
+        refreshTheme();
+    }
 
-        if (isOnline) {
-            statusDot.setFill(Color.web("#23A55A"));
+    public void refreshTheme() {
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(lastDisplayName);
+        lblInitials.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+        avatarCircle.setFill(Color.web(tone.bgHex()));
+
+        String onlineHex = JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E";
+        String offlineHex = JavaFXTheme.isDarkMode() ? "#7E8899" : "#8C96A6";
+        if (lastOnline) {
+            statusDot.setFill(Color.web(onlineHex));
             lblStatusText.setText("● Đang hoạt động");
-            lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #23A55A; -fx-font-weight: bold;");
+            lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -status-online; -fx-font-weight: bold;");
         } else {
-            statusDot.setFill(Color.web("#8E929B"));
+            statusDot.setFill(Color.web(offlineHex));
             lblStatusText.setText("○ Ngoại tuyến");
-            lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #8E929B; -fx-font-weight: normal;");
+            lblStatusText.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-font-weight: normal;");
         }
     }
 }

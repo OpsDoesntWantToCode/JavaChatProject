@@ -1,5 +1,6 @@
 package user;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -15,6 +16,7 @@ import javafx.stage.StageStyle;
 
 import java.util.Optional;
 import java.util.function.Consumer;
+import shared.dto.GroupMemberDTO;
 
 /**
  * Hộp thoại Modal Thêm Thành Viên Vào Nhóm Chat (Mục 12.c trong final-project.pdf)
@@ -27,11 +29,29 @@ public class MemberAddDialog {
 
     private final Stage parentStage;
     private final Consumer<String> onMemberAdded;
+    private final long groupId;
+    private final UserServiceClient api;
+    private final Consumer<GroupMemberDTO> onAddedDto;
     private String resultText = null;
 
     public MemberAddDialog(Stage parentStage, Consumer<String> onMemberAdded) {
         this.parentStage = parentStage;
         this.onMemberAdded = onMemberAdded;
+        this.groupId = 0L;
+        this.api = null;
+        this.onAddedDto = null;
+    }
+
+    public MemberAddDialog(Stage parentStage, long groupId, UserServiceClient api, Consumer<GroupMemberDTO> onAddedDto) {
+        this.parentStage = parentStage;
+        this.onMemberAdded = null;
+        this.groupId = groupId;
+        this.api = api;
+        this.onAddedDto = onAddedDto;
+    }
+
+    public static void show(Stage parentStage, long groupId, UserServiceClient api, Consumer<GroupMemberDTO> onAddedDto) {
+        new MemberAddDialog(parentStage, groupId, api, onAddedDto).showAndWait();
     }
 
     public static Optional<String> show(Stage parentStage) {
@@ -42,34 +62,30 @@ public class MemberAddDialog {
     }
 
     public void showAndWait() {
+        createDialogStage().showAndWait();
+    }
+
+    Stage createDialogStage() {
         Stage dialog = new Stage();
         dialog.initModality(Modality.APPLICATION_MODAL);
         dialog.initStyle(StageStyle.TRANSPARENT);
         if (parentStage != null) {
             dialog.initOwner(parentStage);
         }
-        dialog.setTitle("Thêm thành viên mới (Mục 12.c)");
+        dialog.setTitle("Thêm thành viên mới");
         dialog.setResizable(false);
 
         VBox root = new VBox(16);
         root.setPadding(new Insets(24));
-        root.getStyleClass().add("settings-dialog-card");
-        root.setStyle(
-            "-fx-background-color: #1A1C23; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 14px; " +
-            "-fx-background-radius: 14px; " +
-            "-fx-border-width: 1px; " +
-            "-fx-effect: dropshadow(three-pass-box, rgba(0, 0, 0, 0.65), 32, 0, 0, 10);"
-        );
+        root.getStyleClass().add("lightbox-card");
         root.setPrefWidth(420);
 
         // 1. Tiêu đề hộp thoại
         HBox headerRow = new HBox(8);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblHeader = new Label("Thêm bạn bè vào nhóm");
-        lblHeader.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_USER_PLUS, 0.85, "#4E6BF2"));
+        Label lblHeader = new Label("Thêm thành viên vào nhóm");
+        lblHeader.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USER_PLUS, 18, JavaFXTheme.IconTone.ACCENT));
         lblHeader.setGraphicTextGap(8);
         lblHeader.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
@@ -77,7 +93,7 @@ public class MemberAddDialog {
         HBox.setHgrow(sp, Priority.ALWAYS);
 
         Button btnClose = new Button();
-        btnClose.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CLOSE, 0.75, "#8E929B"));
+        btnClose.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClose.getStyleClass().add("dialog-close-btn");
         btnClose.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyCloseButton(btnClose);
@@ -95,54 +111,35 @@ public class MemberAddDialog {
             dialog.setY(e.getScreenY() + dragDelta[1]);
         });
 
-        // 2. Ô nhập Username hoặc họ tên
+        // 2. Ô nhập Username
         VBox inputGroup = new VBox(8);
-        Label lblPrompt = new Label("NHẬP USERNAME HOẶC HỌ TÊN BẠN BÈ *");
-        lblPrompt.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted;");
+        HBox lblPrompt = JavaFXTheme.createFieldLabel("Nhập username thành viên", true);
 
         TextField txtInput = new TextField();
-        txtInput.setPromptText("Ví dụ: @chihai_2026 hoặc Lưu Chí Hải...");
-        txtInput.setStyle(
-            "-fx-background-color: #0F1013; " +
-            "-fx-border-color: #2A2D35; " +
-            "-fx-border-radius: 8px; " +
-            "-fx-background-radius: 8px; " +
-            "-fx-text-fill: -text-normal; " +
-            "-fx-prompt-text-fill: -text-muted; " +
-            "-fx-font-size: 13.5px; " +
-            "-fx-padding: 10px 14px; " +
-            "-fx-pref-height: 42px;"
-        );
+        txtInput.setPromptText("Ví dụ: @lananh_design hoặc lan.nguyen...");
+        txtInput.getStyleClass().add("text-field");
+        txtInput.setStyle("-fx-pref-height: 42px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 14px;");
 
-        Label lblHint = new Label("💡 Thành viên được thêm có thể đọc lịch sử tin nhắn mới và tham gia chat nhóm.");
+        Label lblHint = new Label("Nhấn Enter để thêm ngay · Hệ thống tự kiểm tra tài khoản tồn tại.");
         lblHint.setWrapText(true);
         lblHint.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-line-spacing: 2px;");
 
         inputGroup.getChildren().addAll(lblPrompt, txtInput, lblHint);
 
         // 3. Nút hành động
-        HBox buttonRow = new HBox(12);
+        HBox buttonRow = new HBox(10);
         buttonRow.setAlignment(Pos.CENTER_RIGHT);
-        buttonRow.setPadding(new Insets(8, 0, 0, 0));
+        buttonRow.setPadding(new Insets(6, 0, 0, 0));
 
-        Button btnCancel = new Button("Hủy bỏ");
+        Button btnCancel = new Button("Hủy");
         btnCancel.getStyleClass().add("btn-secondary");
-        btnCancel.setStyle(
-            "-fx-background-color: #252832; -fx-border-color: #363A45; -fx-border-radius: 8px; " +
-            "-fx-background-radius: 8px; -fx-border-width: 1px; -fx-text-fill: -text-normal; " +
-            "-fx-font-size: 13px; -fx-padding: 8px 18px; -fx-cursor: hand;"
-        );
+        btnCancel.setStyle("-fx-font-size: 13px; -fx-pref-height: 40px; -fx-padding: 0 18px;");
         btnCancel.setOnAction(e -> JavaFXTheme.closeModalWithAnimation(dialog, root));
         JavaFXTheme.applyTactileButton(btnCancel);
 
         Button btnAdd = new Button("Thêm vào nhóm");
-        btnAdd.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_USER_PLUS, 0.8, "#FFFFFF"));
-        btnAdd.setGraphicTextGap(6);
         btnAdd.getStyleClass().add("btn-primary");
-        btnAdd.setStyle(
-            "-fx-background-color: -accent-primary; -fx-border-radius: 8px; -fx-background-radius: 8px; " +
-            "-fx-text-fill: #FFFFFF; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 8px 18px; -fx-cursor: hand;"
-        );
+        btnAdd.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnAdd);
         btnAdd.setOnAction(e -> {
             String val = txtInput.getText().trim();
@@ -151,13 +148,28 @@ public class MemberAddDialog {
                 txtInput.requestFocus();
                 return;
             }
+            if (api != null && groupId > 0) {
+                btnAdd.setDisable(true);
+                api.addGroupMember(groupId, val).whenComplete((member, ex) -> Platform.runLater(() -> {
+                    btnAdd.setDisable(false);
+                    if (ex != null) {
+                        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                        JavaFXTheme.showInfoAlert(dialog, "Không thể thêm thành viên", null, cause.getMessage());
+                        return;
+                    }
+                    if (onAddedDto != null) {
+                        onAddedDto.accept(member);
+                    }
+                    JavaFXTheme.closeModalWithAnimation(dialog, root);
+                }));
+                return;
+            }
             resultText = val;
             if (onMemberAdded != null) {
                 onMemberAdded.accept(val);
             }
             JavaFXTheme.closeModalWithAnimation(dialog, root);
         });
-        JavaFXTheme.applyTactileButton(btnAdd);
 
         txtInput.setOnAction(e -> btnAdd.fire());
 
@@ -165,7 +177,8 @@ public class MemberAddDialog {
 
         root.getChildren().addAll(headerRow, inputGroup, buttonRow);
 
-        Scene scene = new Scene(root);
+        StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
+        Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -176,13 +189,15 @@ public class MemberAddDialog {
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
+        JavaFXTheme.applySavedTheme(scene);
 
         dialog.setScene(scene);
         dialog.setOnShown(e -> {
+            JavaFXTheme.centerStageOnOwner(dialog, parentStage);
             JavaFXTheme.applyModalEntrance(root);
             txtInput.requestFocus();
         });
 
-        dialog.showAndWait();
+        return dialog;
     }
 }
