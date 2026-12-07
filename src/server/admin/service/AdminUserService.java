@@ -3,10 +3,7 @@ package server.admin.service;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.LongPredicate;
@@ -104,17 +101,11 @@ public class AdminUserService {
 
     public List<LoginHistoryDTO> globalLoginHistory(AdminLoginHistoryFilterDTO f) {
         AdminLoginHistoryFilterDTO filter = f != null ? f : new AdminLoginHistoryFilterDTO(null, null, null, null);
-        LocalDate from = validator.parseFilterDate(filter.fromDate());
-        LocalDate to = validator.parseFilterDate(filter.toDate());
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new AdminServiceException("Ngày bắt đầu không được sau ngày kết thúc.");
-        }
+        OffsetDateTime[] range = validator.resolveRange(filter.fromDate(), filter.toDate());
         int limit = validator.validateLimit(filter.limit());
         String userLike = AdminUserValidator.likePattern(filter.username());
-        OffsetDateTime fromTs = from == null ? null
-                : from.atStartOfDay(AdminUserValidator.ZONE).toOffsetDateTime();
-        OffsetDateTime toTs = to == null ? null
-                : to.plusDays(1).atStartOfDay(AdminUserValidator.ZONE).toOffsetDateTime();
+        OffsetDateTime fromTs = range[0];
+        OffsetDateTime toTs = range[1];
         return read("ADMIN_GLOBAL_LOGIN_HISTORY", c ->
                 dao.globalLoginHistory(c, userLike, fromTs, toTs, limit).stream().map(this::toDto).toList());
     }
@@ -283,21 +274,11 @@ public class AdminUserService {
     }
 
     private UserDTO toDto(AdminUserRow r) {
-        return new UserDTO(r.id(), r.username(), r.fullName(), r.address(),
-                r.dob() == null ? null : r.dob().toString(), r.gender(), r.email(), r.status(), r.role(),
-                isOnline.test(r.id()), iso(r.lastSeenAt()), iso(r.createdAt()));
+        return AdminMapping.userDto(r, isOnline.test(r.id()));
     }
 
     private LoginHistoryDTO toDto(LoginRow r) {
-        return new LoginHistoryDTO(r.id(), r.userId(), r.username(), r.fullName(), iso(r.loginTime()));
-    }
-
-    private static String iso(OffsetDateTime t) {
-        if (t == null) {
-            return null;
-        }
-        return t.atZoneSameInstant(AdminUserValidator.ZONE).toOffsetDateTime()
-                .truncatedTo(ChronoUnit.SECONDS)
-                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        return new LoginHistoryDTO(r.id(), r.userId(), r.username(), r.fullName(),
+                AdminMapping.iso(r.loginTime()));
     }
 }

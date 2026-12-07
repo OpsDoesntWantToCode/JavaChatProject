@@ -9,7 +9,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import server.admin.AdminHandlers;
+import server.admin.AdminRequestHandler;
 import server.dao.DbConnectionFactory;
 import server.dispatcher.Dispatcher;
 import server.network.ClientSession;
@@ -26,7 +26,7 @@ class AdminUserHandlersTest {
     @BeforeEach
     void setUp() {
         dispatcher = new Dispatcher();
-        AdminHandlers.registerAll(dispatcher,
+        AdminRequestHandler.registerAll(dispatcher,
                 new DbConnectionFactory("jdbc:postgresql://127.0.0.1:1/none", "u", "p"), new SessionManager());
         admin = new ClientSession();
         admin.bindUser(1L, "hai.admin", "ADMIN", "sid");

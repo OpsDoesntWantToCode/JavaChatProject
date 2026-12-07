@@ -3,6 +3,7 @@ package server.admin.service;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.DateTimeException;
 import java.util.Locale;
@@ -143,6 +144,21 @@ public final class AdminUserValidator {
             throw new AdminServiceException("Giới hạn số dòng phải từ 1 đến 1000.");
         }
         return limit;
+    }
+
+    /**
+     * Đổi cặp ngày lọc thành {@code [from, toExclusive]} theo giờ VN; mỗi đầu có thể {@code null}.
+     * Dùng chung cho H3 và H4 để định dạng và thông báo lỗi không lệch nhau.
+     */
+    public OffsetDateTime[] resolveRange(String fromDate, String toDate) {
+        LocalDate from = parseFilterDate(fromDate);
+        LocalDate to = parseFilterDate(toDate);
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new AdminServiceException("Ngày bắt đầu không được sau ngày kết thúc.");
+        }
+        return new OffsetDateTime[] {
+                from == null ? null : from.atStartOfDay(ZONE).toOffsetDateTime(),
+                to == null ? null : to.plusDays(1).atStartOfDay(ZONE).toOffsetDateTime()};
     }
 
     /** Parse ngày lọc {@code yyyy-MM-dd}; {@code null} nếu rỗng. */

@@ -9,7 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import server.admin.AdminHandlers;
+import server.admin.AdminRequestHandler;
 import server.config.ServerConfig;
 import server.dao.DbConnectionFactory;
 import server.dispatcher.Dispatcher;
@@ -48,8 +48,8 @@ public final class ServerApplication {
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
         DbConnectionFactory db = new DbConnectionFactory(config);
-        // H3: đăng ký 8 action ADMIN_USER_* / ADMIN_GLOBAL_LOGIN_HISTORY vào route table
-        AdminHandlers.registerAll(dispatcher, db, sessionManager);
+        // H3 + H4: đăng ký 17 action ADMIN_* vào route table
+        AdminRequestHandler.registerAll(dispatcher, db, sessionManager);
         // M2-M5: đăng ký 35 action User/Auth và presence listener
         UserRequestHandler.registerAll(dispatcher, config, db, sessionManager);
         ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);
