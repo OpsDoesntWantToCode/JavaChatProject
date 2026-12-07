@@ -57,6 +57,7 @@
 ### 2.3 Chat 1-1, Tìm kiếm, Báo cáo Spam & LLM (User)
 | Action | Chiều | Mô tả |
 | :--- | :---: | :--- |
+| `DM_CONVERSATION_LIST` | C → S | Danh sách hội thoại DM có tin nhắn hiển thị (gồm cả người lạ), kèm tin cuối & số tin chưa đọc |
 | `DM_SEND` | C → S | Gửi tin nhắn 1-1 (lưu DB + đẩy `PUSH_DM_NEW` nếu đối phương online) |
 | `DM_HISTORY` | C → S | Lấy lịch sử chat 1-1 (lọc theo `conversation_clears` và `message_hidden`) |
 | `DM_MARK_READ` | C → S | Đánh dấu đã đọc tin nhắn từ đối phương |
@@ -77,6 +78,7 @@
 | `GROUP_ADD_MEMBER` | C → S | Thêm thành viên vào nhóm |
 | `GROUP_ASSIGN_ADMIN` | C → S | Gán quyền admin nhóm cho thành viên |
 | `GROUP_REMOVE_MEMBER` | C → S | Xóa thành viên khỏi nhóm (chỉ Admin nhóm được phép) |
+| `GROUP_LEAVE` | C → S | Thành viên tự rời nhóm (tự chuyển quyền Admin nếu là Admin cuối) |
 | `GROUP_SEND_MESSAGE` | C → S | Gửi tin nhóm (mã hóa AES-GCM nếu nhóm bật mã hóa, đẩy `PUSH_GROUP_MSG_NEW`) |
 | `GROUP_HISTORY` | C → S | Tải lịch sử tin nhắn nhóm (Server giải mã nếu nhóm mã hóa) |
 
@@ -159,6 +161,55 @@ Payload request sai kiểu → `ERROR` "Dữ liệu yêu cầu không hợp lệ
 
 Quy ước: `year = null` → năm hiện tại (giờ VN), hợp lệ 1900–2100; `years` giảm dần; thành viên nhóm `DELETED` bị loại khỏi `members` và `memberCount`; thời điểm và khoảng ngày như §2.7.
 
+### 2.9 Payload User/Auth (M2 – M5)
+
+Mọi payload request là JSON object; thiếu payload bắt buộc hoặc sai kiểu → `ERROR` `"Dữ liệu yêu cầu không hợp lệ."`. Thời điểm quy đổi về `Asia/Ho_Chi_Minh` (`+07:00`).
+
+| Action | Payload Request | Payload `SUCCESS` |
+| :--- | :--- | :--- |
+| `AUTH_REGISTER` | `RegisterRequestDTO` | `{"user": UserDTO}` |
+| `AUTH_LOGIN` | `LoginRequestDTO` (kèm `session_id` UUID) | `{"user": UserDTO}` |
+| `AUTH_LOGOUT` | `{}` hoặc `null` | `{"loggedOut": true}` |
+| `AUTH_FORGOT_PASSWORD` | `ForgotPasswordRequestDTO` | `{"message": "..."}` |
+| `AUTH_CHANGE_PASSWORD` | `ChangePasswordRequestDTO` | `{"changed": true}` |
+| `USER_GET_PROFILE` | `{}` hoặc `null` | `{"user": UserDTO}` |
+| `USER_UPDATE_PROFILE` | `UpdateProfileRequestDTO` | `{"user": UserDTO}` |
+| `FRIEND_LIST` | `KeywordFilterDTO` (tùy chọn) | `{"friends": [UserDTO...]}` |
+| `FRIEND_ONLINE_LIST` | `KeywordFilterDTO` (tùy chọn) | `{"friends": [UserDTO...]}` |
+| `FRIEND_REQUEST_LIST` | `KeywordFilterDTO` (tùy chọn) | `{"requests": [FriendRequestDTO...]}` |
+| `FRIEND_SEARCH_USERS` | `KeywordFilterDTO` | `{"users": [UserDTO...]}` |
+| `FRIEND_SEND_REQUEST` | `UserTargetDTO` | `{"request": FriendRequestDTO}` |
+| `FRIEND_RESPOND_REQUEST` | `FriendRespondRequestDTO` | `{"request": FriendRequestDTO, "friendshipCreated": true/false}` |
+| `FRIEND_UNFRIEND` | `UserTargetDTO` | `{"removed": true/false}` |
+| `FRIEND_BLOCK` | `UserTargetDTO` | `{"blockedUserId": long}` |
+| `DM_CONVERSATION_LIST` | `{}` hoặc `null` | `{"conversations": [DirectConversationSummaryDTO...]}` |
+| `DM_SEND` | `SendDirectMessageRequestDTO` | `{"message": DirectMessageDTO}` |
+| `DM_HISTORY` | `DmHistoryRequestDTO` | `{"messages": [DirectMessageDTO...]}` |
+| `DM_MARK_READ` | `UserTargetDTO` | `{"updatedCount": int}` |
+| `DM_CLEAR_ALL` | `UserTargetDTO` | `{"partnerId": long, "lastClearedMessageId": long}` |
+| `DM_HIDE_MESSAGES` | `HideMessagesRequestDTO` | `{"hiddenCount": int}` |
+| `DM_SEARCH_LOCAL` | `DmSearchLocalRequestDTO` | `{"messages": [DirectMessageDTO...]}` |
+| `SEARCH_GLOBAL` | `GlobalSearchRequestDTO` | `{"hits": [GlobalSearchHitDTO...]}` |
+| `SPAM_REPORT_SUBMIT` | `SpamReportRequestDTO` | `{"report": SpamReportDTO}` |
+| `LLM_SUGGEST` | `LlmSuggestRequestDTO` | `LlmSuggestResponseDTO` |
+| `GROUP_LIST` | `{}` hoặc `null` | `{"groups": [GroupDTO...]}` |
+| `GROUP_CREATE` | `GroupCreateRequestDTO` | `{"group": GroupDTO, "members": [GroupMemberDTO...]}` |
+| `GROUP_RENAME` | `GroupRenameRequestDTO` | `{"group": GroupDTO}` |
+| `GROUP_DETAIL` | `GroupRefDTO` | `{"group": GroupDTO, "members": [GroupMemberDTO...]}` |
+| `GROUP_ADD_MEMBER` | `GroupAddMemberRequestDTO` | `{"member": GroupMemberDTO}` |
+| `GROUP_ASSIGN_ADMIN` | `GroupMemberActionDTO` | `{"member": GroupMemberDTO}` |
+| `GROUP_REMOVE_MEMBER` | `GroupMemberActionDTO` | `{"groupId": long, "removedUserId": long}` |
+| `GROUP_LEAVE` | `GroupRefDTO` | `{"groupId": long, "left": true, "promotedAdminUserId": Long}` |
+| `GROUP_SEND_MESSAGE` | `GroupSendMessageRequestDTO` | `{"message": GroupMessageDTO}` |
+| `GROUP_HISTORY` | `GroupRefDTO` | `{"messages": [GroupMessageDTO...]}` |
+
+Push realtime tới User:
+- `PUSH_DM_NEW`: `{"message": DirectMessageDTO}`
+- `PUSH_GROUP_MSG_NEW`: `{"message": GroupMessageDTO}`
+- `PUSH_FRIEND_REQUEST`: `{"request": FriendRequestDTO}`
+- `PUSH_FRIEND_STATUS`: `FriendStatusPushDTO`
+- `PUSH_GROUP_UPDATED`: `GroupUpdatedPushDTO`
+
 ---
 
 ## 3. Danh mục DTO (`src/shared/dto/`)
@@ -191,3 +242,24 @@ Quy ước: `year = null` → năm hiện tại (giờ VN), hợp lệ 1900–21
 - `AdminSpamLockDTO(reportId)`
 - `AdminYearDTO(year)`
 - `AccountLockedPushDTO(status, message)`
+- `ForgotPasswordRequestDTO(identity)`
+- `ChangePasswordRequestDTO(currentPassword, newPassword)`
+- `UpdateProfileRequestDTO(fullName, address, dobIso, gender)`
+- `KeywordFilterDTO(keyword)`
+- `UserTargetDTO(targetUserId)`
+- `FriendRespondRequestDTO(requestId, accept)`
+- `FriendStatusPushDTO(userId, username, online, lastSeenAtIso)`
+- `DirectConversationSummaryDTO(partner, lastMessage, unreadCount)`
+- `SendDirectMessageRequestDTO(receiverId, content)`
+- `DmHistoryRequestDTO(partnerId, limit, beforeMessageId)`
+- `HideMessagesRequestDTO(partnerId, messageIds)`
+- `DmSearchLocalRequestDTO(partnerId, keyword, limit)`
+- `GlobalSearchRequestDTO(keyword, limit)`
+- `SpamReportRequestDTO(reportedUserId, reason)`
+- `GroupCreateRequestDTO(groupName, encrypted, memberUsernames)`
+- `GroupRefDTO(groupId, limit, beforeMessageId)`
+- `GroupRenameRequestDTO(groupId, newName)`
+- `GroupAddMemberRequestDTO(groupId, username)`
+- `GroupMemberActionDTO(groupId, targetUserId)`
+- `GroupSendMessageRequestDTO(groupId, content)`
+- `GroupUpdatedPushDTO(eventType, group, affectedUserId, message)`

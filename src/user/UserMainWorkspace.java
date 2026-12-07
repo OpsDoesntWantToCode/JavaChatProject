@@ -1,7 +1,13 @@
 package user;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
-
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
@@ -20,37 +26,76 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
+import shared.dto.AccountLockedPushDTO;
+import shared.dto.DirectConversationSummaryDTO;
+import shared.dto.DirectMessageDTO;
+import shared.dto.FriendRequestDTO;
+import shared.dto.FriendStatusPushDTO;
+import shared.dto.GroupDTO;
+import shared.dto.GroupMessageDTO;
+import shared.dto.GroupUpdatedPushDTO;
+import shared.dto.UserDTO;
+import user.UserPushListener.ConnectionState;
+import user.UserUiModel.ConversationKey;
+import user.UserUiModel.ConversationSummary;
 
 /**
- * Khung Không gian Làm việc Chính của Phân hệ Người dùng (Task U3 — UserMainWorkspace)
- * Thiết kế công thái học Obsidian Dark Surface theo mô hình 4 Cột tiêu chuẩn:
- * - Cột 1: Navigation Rail (60px cố định, nền #0F1013)
- * - Cột 2: Sub-Sidebar (300px cố định, nền #1B1D22, viền hairline #2A2D35)
- * - Cột 3: Main View (Tự co giãn, nền #141619)
- * - Cột 4: Right Drawer (280px trượt đóng/mở mượt mà)
+ * Khung Không gian Làm việc Chính của Phân hệ Người dùng (Task U3, M6, M7 — UserMainWorkspace)
+ * Kết nối trực tiếp TCP Socket Server qua {@link UserSocketClient} và {@link UserServiceClient}.
  */
 public class UserMainWorkspace extends BorderPane {
 
     private final Stage primaryStage;
+    private UserDTO currentUser;
+    private final UserSocketClient socketClient;
+    private final UserServiceClient api;
     private final Runnable onLogout;
 
-    // Cột 1: Navigation Rail
-    private final VBox navRail = new VBox(16);
-    private final Button btnNavChat = new Button("💬");
-    private final Button btnNavFriends = new Button("👥");
-    private final Button btnNavSettings = new Button("⚙");
-    private final Button btnNavLogout = new Button("🚪");
-    private boolean isChatMode = true;
+    // Banner trạng thái kết nối
+    private final HBox connectionBanner = new HBox(10);
+    private final Label lblConnectionStatus = new Label();
+    private final Button btnReconnectNow = new Button("Thử lại ngay");
 
-    // Cột 2: Sub-Sidebar
-    private final VBox subSidebar = new VBox(12);
+    // Cột 1: Navigation Rail
+    private final VBox navRail = new VBox(12);
+    private final StackPane navAvatarBox = new StackPane();
+    private final Circle navAvatarCircle = new Circle(20, Color.web("#4E6BF2"));
+    private final Label lblNavInitials = new Label();
+    private final Button btnNavChat = new Button();
+    private final Button btnNavFriends = new Button();
+    private final javafx.scene.shape.Rectangle navChatIndicator = new javafx.scene.shape.Rectangle(3, 20);
+    private final javafx.scene.shape.Rectangle navFriendsIndicator = new javafx.scene.shape.Rectangle(3, 20);
+    private final Button btnNavSettings = new Button();
+    private final Button btnNavTheme = new Button();
+    private final Button btnNavLogout = new Button();
+    private boolean isChatMode = true;
+    private final VBox friendsShortcutCard = new VBox(4);
+    private boolean autoCollapsedDrawer = false;
+
+    // Cột 2: Sub-Sidebar + Khay bạn đang Online (hỗ trợ kéo chỉnh độ rộng 220..420px)
+    private static final double DEFAULT_SIDEBAR_WIDTH = 288.0;
+    private static final double MIN_SIDEBAR_WIDTH = 220.0;
+    private static final double MAX_SIDEBAR_WIDTH = 420.0;
+    private static final double DEFAULT_DRAWER_WIDTH = 280.0;
+    private static final double MIN_DRAWER_WIDTH = 240.0;
+    private static final double MAX_DRAWER_WIDTH = 400.0;
+    private static final double MIN_MAIN_WIDTH = 380.0;
+    private static final java.util.prefs.Preferences LAYOUT_PREFS =
+            java.util.prefs.Preferences.userRoot().node("com.chatapp.user.ui");
+
+    private final HBox workspaceRow = new HBox(0);
+    private javafx.scene.layout.StackPane leftResizeHandle;
+    private javafx.scene.layout.StackPane rightResizeHandle;
+
+    private final VBox subSidebar = new VBox(10);
+    private final HBox sidebarSearchContainer = new HBox(8);
     private final Label lblSidebarTitle = new Label("Đoạn chat");
     private final TextField txtSearch = new TextField();
-    private final Button btnClearSearch = new Button("✕");
-    private final Button btnNewGroup = new Button("➕");
+    private final Button btnClearSearch = new Button();
+    private final Button btnNewGroup = new Button();
+    private final VBox onlineTraySection = new VBox(6);
+    private final HBox onlineTrayBox = new HBox(10);
     private final VBox conversationListBox = new VBox(4);
     private final VBox friendsCategoryBox = new VBox(4);
     private final ScrollPane conversationScrollPane = new ScrollPane();
@@ -65,7 +110,6 @@ public class UserMainWorkspace extends BorderPane {
     private final BorderPane mainViewPane = new BorderPane();
     private ChatConversationView chatConversationView;
     private EmptyChatWelcomeView emptyWelcomeView;
-
     private boolean isSidebarOpen = true;
 
     // Cột 4: Right Drawer
@@ -74,54 +118,84 @@ public class UserMainWorkspace extends BorderPane {
     private UserDirectDrawer directUserDrawer;
     private boolean isDrawerOpen = true;
 
-    // View Quản lý Bạn bè chuyên dụng (Task U4, U5, U6, U7)
+    // View Quản lý Bạn bè
     private FriendsManagementView friendsManagementView;
 
-    // Dữ liệu cuộc hội thoại đang chọn
-    private String currentChatId = "group_project";
+    // Dữ liệu live từ Server
+    private final Map<Long, DirectConversationSummaryDTO> dmMap = new HashMap<>();
+    private final Map<Long, GroupDTO> groupMap = new HashMap<>();
+    private final Map<Long, String> groupLastSnippet = new HashMap<>();
+    private final Map<Long, String> groupLastTime = new HashMap<>();
+    private final Map<Long, Integer> groupUnread = new HashMap<>();
+    private final List<UserDTO> cachedFriends = new ArrayList<>();
+    private int cachedPendingCount = 0;
 
-    // Thanh tiêu đề tùy biến (Zalo PC & Fluent UI Style)
+    private ConversationKey currentKey;
     private CustomTitleBar customTitleBar;
 
-    public UserMainWorkspace(Stage primaryStage, Runnable onLogout) {
+    public UserMainWorkspace(
+            Stage primaryStage,
+            UserDTO currentUser,
+            UserSocketClient socketClient,
+            UserServiceClient api,
+            Runnable onLogout) {
         this.primaryStage = primaryStage;
+        this.currentUser = Objects.requireNonNull(currentUser, "currentUser");
+        this.socketClient = Objects.requireNonNull(socketClient, "socketClient");
+        this.api = Objects.requireNonNull(api, "api");
         this.onLogout = onLogout;
 
-        getStyleClass().add("ambient-canvas");
+        getStyleClass().add("island-shell");
+        setPadding(new Insets(0));
 
-        // 0. Dựng Custom Title Bar chuẩn Zalo PC
-        customTitleBar = new CustomTitleBar(primaryStage, "Java Chat System — Không gian làm việc (@tuanminh_2026)", onLogout);
-        setTop(customTitleBar);
+        customTitleBar = new CustomTitleBar(
+                primaryStage,
+                "Java Chat System — Không gian làm việc (@" + currentUser.username() + ")",
+                onLogout);
+        buildConnectionBanner();
+        VBox topBox = new VBox(customTitleBar, connectionBanner);
+        setTop(topBox);
 
-        // 1. Dựng Cột 1: Navigation Rail (60px)
         buildNavigationRail();
-
-        // 2. Dựng Cột 2: Sub-Sidebar (300px)
         buildSubSidebar();
-
-        // 3. Dựng Cột 3: Main View (Flexible)
         buildMainView();
-
-        // 4. Dựng Cột 4: Right Drawer (280px)
         buildRightDrawer();
 
-        // Lắp ráp bố cục tổng thể
-        setLeft(new HBox(navRail, subSidebar));
-        setCenter(mainViewPane);
-        setRight(rightDrawer);
+        Region navGap = new Region();
+        navGap.setPrefWidth(8);
+        navGap.setMinWidth(8);
+        navGap.setMaxWidth(8);
 
-        // Nạp dữ liệu hội thoại mặc định (Nhóm Đồ Án Java 2026 có mã hóa)
-        loadConversation("group_project");
+        leftResizeHandle = createColumnResizeHandle(true);
+        rightResizeHandle = createColumnResizeHandle(false);
+        leftResizeHandle.visibleProperty().bind(subSidebar.visibleProperty());
+        leftResizeHandle.managedProperty().bind(subSidebar.managedProperty());
+        rightResizeHandle.visibleProperty().bind(rightDrawer.visibleProperty());
+        rightResizeHandle.managedProperty().bind(rightDrawer.managedProperty());
 
-        // Lắng nghe phím tắt toàn cục Ctrl+Shift+F, Ctrl+K hoặc Ctrl+B (Mục 11.g)
+        HBox.setHgrow(mainViewPane, Priority.ALWAYS);
+        mainViewPane.setMinWidth(MIN_MAIN_WIDTH);
+
+        workspaceRow.setPadding(new Insets(8));
+        workspaceRow.getChildren().addAll(
+                navRail, navGap, subSidebar, leftResizeHandle, mainViewPane, rightResizeHandle, rightDrawer);
+        setCenter(workspaceRow);
+
+        // Kiểm chứng Min-Size (S07: < 1000px tự đóng RightDrawer giữ vùng chat >= 600px)
+        widthProperty().addListener((obs, ov, w) -> syncDrawerForViewportWidth(w.doubleValue()));
+
+        showEmptyWelcome();
+        registerPushListener();
+        loadInitialData();
+
         sceneProperty().addListener((obs, oldScene, newScene) -> {
             if (newScene != null) {
-                newScene.setOnKeyPressed(e -> {
+                newScene.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
                     if (e.isControlDown() && e.isShiftDown() && e.getCode() == KeyCode.F) {
                         openGlobalSearchDialog(txtSearch.getText());
                     } else if (e.isControlDown() && e.getCode() == KeyCode.K) {
                         openGlobalSearchDialog(txtSearch.getText());
-                    } else if (e.isControlDown() && e.getCode() == KeyCode.B) {
+                    } else if (e.isControlDown() && e.getCode() == KeyCode.BACK_SLASH) {
                         toggleSidebar();
                     } else if (e.isControlDown() && e.getCode() == KeyCode.F) {
                         txtSearch.requestFocus();
@@ -132,6 +206,271 @@ public class UserMainWorkspace extends BorderPane {
         });
     }
 
+    private javafx.scene.layout.StackPane createColumnResizeHandle(boolean leftColumn) {
+        javafx.scene.layout.StackPane handle = new javafx.scene.layout.StackPane();
+        handle.setPrefWidth(8);
+        handle.setMinWidth(8);
+        handle.setMaxWidth(8);
+        handle.getStyleClass().add("column-resize-handle");
+        javafx.scene.shape.Rectangle pill = new javafx.scene.shape.Rectangle(3, 36);
+        pill.setArcWidth(3);
+        pill.setArcHeight(3);
+        pill.getStyleClass().add("column-resize-pill");
+        handle.getChildren().add(pill);
+        Tooltip.install(handle, new Tooltip("Kéo để chỉnh độ rộng cột • Nhấp đúp để đặt lại mặc định"));
+
+        final double[] dragStart = new double[2];
+        Region target = leftColumn ? subSidebar : rightDrawer;
+
+        handle.setOnMousePressed(e -> {
+            dragStart[0] = e.getScreenX();
+            dragStart[1] = target.getWidth() > 0 ? target.getWidth() : target.getPrefWidth();
+            e.consume();
+        });
+        handle.setOnMouseDragged(e -> {
+            double delta = e.getScreenX() - dragStart[0];
+            double raw = leftColumn ? (dragStart[1] + delta) : (dragStart[1] - delta);
+            double otherWidth = leftColumn
+                    ? (rightDrawer.isVisible() ? rightDrawer.getWidth() : 0)
+                    : (subSidebar.isVisible() ? subSidebar.getWidth() : 0);
+            double availMax = workspaceRow.getWidth() - navRail.getWidth() - 24 - otherWidth - MIN_MAIN_WIDTH;
+            double minW = leftColumn ? MIN_SIDEBAR_WIDTH : MIN_DRAWER_WIDTH;
+            double maxW = Math.max(minW, Math.min(leftColumn ? MAX_SIDEBAR_WIDTH : MAX_DRAWER_WIDTH, availMax));
+            double clamped = Math.max(minW, Math.min(maxW, raw));
+            target.setPrefWidth(clamped);
+            target.setMinWidth(clamped);
+            target.setMaxWidth(clamped);
+            e.consume();
+        });
+        handle.setOnMouseReleased(e -> {
+            LAYOUT_PREFS.putDouble(leftColumn ? "layout.sidebarWidth" : "layout.drawerWidth", target.getPrefWidth());
+            e.consume();
+        });
+        handle.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) {
+                double def = leftColumn ? DEFAULT_SIDEBAR_WIDTH : DEFAULT_DRAWER_WIDTH;
+                target.setPrefWidth(def);
+                target.setMinWidth(def);
+                target.setMaxWidth(def);
+                LAYOUT_PREFS.putDouble(leftColumn ? "layout.sidebarWidth" : "layout.drawerWidth", def);
+            }
+        });
+        return handle;
+    }
+
+    private void syncDrawerForViewportWidth(double width) {
+        if (width <= 0 || !isChatMode || currentKey == null) return;
+        if (width < 1000 && isDrawerOpen && isSidebarOpen) {
+            isDrawerOpen = false;
+            autoCollapsedDrawer = true;
+            rightDrawer.setVisible(false);
+            rightDrawer.setManaged(false);
+            if (chatConversationView != null) {
+                chatConversationView.setDrawerActive(false);
+            }
+        } else if (width >= 1060 && autoCollapsedDrawer && !isDrawerOpen) {
+            isDrawerOpen = true;
+            autoCollapsedDrawer = false;
+            rightDrawer.setVisible(true);
+            rightDrawer.setManaged(true);
+            if (chatConversationView != null) {
+                chatConversationView.setDrawerActive(true);
+            }
+        }
+    }
+
+    private void buildConnectionBanner() {
+        connectionBanner.setAlignment(Pos.CENTER_LEFT);
+        connectionBanner.setPadding(new Insets(6, 14, 6, 14));
+        connectionBanner.setStyle("-fx-background-color: -accent-soft; -fx-border-color: -status-warning; -fx-border-width: 0 0 1px 0;");
+        javafx.scene.Node warnIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_REPORT, 15, JavaFXTheme.IconTone.WARNING);
+        lblConnectionStatus.setStyle("-fx-text-fill: -text-normal; -fx-font-size: 12px; -fx-font-weight: bold;");
+        Region sp = new Region();
+        HBox.setHgrow(sp, Priority.ALWAYS);
+        btnReconnectNow.getStyleClass().add("btn-primary");
+        btnReconnectNow.setStyle("-fx-font-size: 11.5px; -fx-pref-height: 26px; -fx-min-height: 26px; -fx-padding: 2 12; -fx-background-radius: 7px;");
+        btnReconnectNow.setOnAction(e -> socketClient.triggerReconnectNow());
+        connectionBanner.getChildren().addAll(warnIcon, lblConnectionStatus, sp, btnReconnectNow);
+        connectionBanner.setVisible(false);
+        connectionBanner.setManaged(false);
+    }
+
+    private void registerPushListener() {
+        socketClient.setPushListener(new UserPushListener() {
+            @Override
+            public void onDmNew(DirectMessageDTO message) {
+                Platform.runLater(() -> handleIncomingDm(message));
+            }
+
+            @Override
+            public void onGroupMessageNew(GroupMessageDTO message) {
+                Platform.runLater(() -> handleIncomingGroupMessage(message));
+            }
+
+            @Override
+            public void onFriendRequest(FriendRequestDTO request) {
+                Platform.runLater(() -> {
+                    cachedPendingCount++;
+                    if (friendsManagementView != null) {
+                        friendsManagementView.onIncomingFriendRequest(request);
+                        cachedPendingCount = friendsManagementView.getPendingRequestsCount();
+                    }
+                    if (!isChatMode) {
+                        buildFriendsSidebarList();
+                    }
+                });
+            }
+
+            @Override
+            public void onFriendStatus(FriendStatusPushDTO status) {
+                Platform.runLater(() -> handleFriendStatusPush(status));
+            }
+
+            @Override
+            public void onGroupUpdated(GroupUpdatedPushDTO update) {
+                Platform.runLater(() -> handleGroupUpdatedPush(update));
+            }
+
+            @Override
+            public void onAccountLocked(AccountLockedPushDTO locked) {
+                Platform.runLater(() -> {
+                    socketClient.setPushListener(null);
+                    JavaFXTheme.showInfoAlert(
+                            primaryStage,
+                            "Phiên làm việc bị ngắt",
+                            "Tài khoản đã bị khóa hoặc xóa",
+                            locked.message());
+                    if (onLogout != null) {
+                        onLogout.run();
+                    }
+                });
+            }
+
+            @Override
+            public void onConnectionStateChanged(ConnectionState state, String detail) {
+                Platform.runLater(() -> {
+                    boolean show = state == ConnectionState.RECONNECTING || state == ConnectionState.DISCONNECTED;
+                    connectionBanner.setVisible(show);
+                    connectionBanner.setManaged(show);
+                    if (show) {
+                        lblConnectionStatus.setText(detail != null && !detail.isBlank()
+                                ? detail : "Mất kết nối tới máy chủ.");
+                    }
+                });
+            }
+
+            @Override
+            public void onReconnected(UserDTO refreshedUser) {
+                Platform.runLater(() -> {
+                    if (refreshedUser != null) {
+                        applyCurrentUser(refreshedUser);
+                    }
+                    loadInitialData();
+                    if (currentKey != null) {
+                        reloadActiveConversation();
+                    }
+                });
+            }
+
+            @Override
+            public void onSessionExpired(String reason) {
+                Platform.runLater(() -> {
+                    socketClient.setPushListener(null);
+                    JavaFXTheme.showInfoAlert(primaryStage, "Phiên hết hạn", null, reason);
+                    if (onLogout != null) {
+                        onLogout.run();
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadInitialData() {
+        api.listDmConversations().thenAccept(list -> Platform.runLater(() -> {
+            dmMap.clear();
+            for (DirectConversationSummaryDTO s : list) {
+                dmMap.put(s.partner().id(), s);
+            }
+            if (isChatMode) {
+                buildConversationList();
+            }
+        }));
+
+        api.listGroups().thenAccept(groups -> Platform.runLater(() -> {
+            groupMap.clear();
+            for (GroupDTO g : groups) {
+                groupMap.put(g.id(), g);
+            }
+            if (isChatMode) {
+                buildConversationList();
+            }
+        }));
+
+        api.listFriends(null).thenAccept(friends -> Platform.runLater(() -> {
+            cachedFriends.clear();
+            cachedFriends.addAll(friends);
+            if (chatConversationView != null) {
+                for (UserDTO f : friends) {
+                    chatConversationView.updateUserOnlineStatus(f.id(), f.online());
+                }
+            }
+            rebuildOnlineTray();
+            if (!isChatMode) {
+                buildFriendsSidebarList();
+            }
+        }));
+
+        api.listFriendRequests(null).thenAccept(reqs -> Platform.runLater(() -> {
+            cachedPendingCount = reqs.size();
+            if (!isChatMode) {
+                buildFriendsSidebarList();
+            }
+        }));
+    }
+
+    private void applyCurrentUser(UserDTO user) {
+        this.currentUser = user;
+        String displayName = user.fullName() != null && !user.fullName().isBlank()
+                ? user.fullName() : "@" + user.username();
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
+        navAvatarCircle.setFill(Color.web(tone.bgHex()));
+        lblNavInitials.setText(UserUiModel.initials(displayName));
+        lblNavInitials.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+        Tooltip.install(navAvatarBox, new Tooltip("Hồ sơ & Cài đặt (@" + user.username() + ")"));
+        primaryStage.setTitle("Java Chat System — Không gian làm việc (@" + user.username() + ")");
+        if (chatConversationView != null) {
+            chatConversationView.setCurrentUser(user);
+        }
+    }
+
+    public void refreshTheme() {
+        applyCurrentUser(currentUser);
+        updateThemeButtonIcon();
+        rebuildOnlineTray();
+        if (isChatMode) {
+            String q = txtSearch.getText() != null ? txtSearch.getText().trim() : "";
+            if (!q.isEmpty()) {
+                renderSidebarSearchResults(q);
+            } else {
+                buildConversationList();
+            }
+        } else {
+            buildFriendsSidebarList();
+            if (friendsManagementView != null) {
+                friendsManagementView.refreshTheme();
+            }
+        }
+        if (chatConversationView != null) {
+            chatConversationView.refreshTheme();
+        }
+        if (directUserDrawer != null) {
+            directUserDrawer.refreshTheme();
+        }
+        if (groupManagementDrawer != null) {
+            groupManagementDrawer.refreshTheme();
+        }
+    }
+
     /* ==========================================================================
        CỘT 1: NAVIGATION RAIL (60px)
        ========================================================================== */
@@ -140,46 +479,64 @@ public class UserMainWorkspace extends BorderPane {
         navRail.setMinWidth(60);
         navRail.setMaxWidth(60);
         navRail.setAlignment(Pos.TOP_CENTER);
-        navRail.setPadding(new Insets(16, 0, 16, 0));
-        navRail.getStyleClass().add("nav-rail");
+        navRail.setPadding(new Insets(14, 0, 14, 0));
+        navRail.getStyleClass().addAll("nav-rail", "island-panel");
 
-        // Avatar người dùng hiện tại (Trần Nguyễn Tuấn Minh - tuanminh_2026)
-        StackPane avatarBox = new StackPane();
-        avatarBox.setPrefSize(42, 42);
-        avatarBox.getStyleClass().add("nav-avatar-btn");
+        navAvatarBox.setPrefSize(40, 40);
+        navAvatarBox.setMinSize(40, 40);
+        navAvatarBox.setMaxSize(40, 40);
+        navAvatarBox.getStyleClass().add("nav-avatar-btn");
+        lblNavInitials.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
 
-        Circle avatarCircle = new Circle(20, Color.web("#4E6BF2"));
-        Label lblInitials = new Label("TM");
-        lblInitials.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
-
-        Circle onlineDot = new Circle(4.5, Color.web("#23A55A"));
-        onlineDot.setStroke(Color.web("#0F1013"));
-        onlineDot.setStrokeWidth(2);
+        Circle onlineDot = new Circle(4.5, Color.web(JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E"));
+        onlineDot.setStyle("-fx-stroke: -bg-nav-rail; -fx-stroke-width: 2;");
         StackPane.setAlignment(onlineDot, Pos.BOTTOM_RIGHT);
-        StackPane.setMargin(onlineDot, new Insets(0, 2, 2, 0));
+        StackPane.setMargin(onlineDot, new Insets(0, 1, 1, 0));
 
-        avatarBox.getChildren().addAll(avatarCircle, lblInitials, onlineDot);
-        avatarBox.setOnMouseClicked(e -> openSettingsDialog());
-        Tooltip.install(avatarBox, new Tooltip("Hồ sơ & Cài đặt (tuanminh_2026)"));
+        navAvatarBox.getChildren().addAll(navAvatarCircle, lblNavInitials, onlineDot);
+        navAvatarBox.setOnMouseClicked(e -> openSettingsDialog());
+        applyCurrentUser(currentUser);
 
-        // Nút chuyển chế độ
+        Region avatarDivider = new Region();
+        avatarDivider.setPrefSize(32, 1);
+        avatarDivider.setMinSize(32, 1);
+        avatarDivider.setMaxSize(32, 1);
+        avatarDivider.setStyle("-fx-background-color: -border-subtle;");
+
+        btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.ACCENT));
         btnNavChat.getStyleClass().addAll("nav-item-btn", "nav-item-btn-active");
+        btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.DEFAULT));
         btnNavFriends.getStyleClass().add("nav-item-btn");
+        btnNavTheme.getStyleClass().add("nav-item-btn");
+        btnNavSettings.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SETTINGS, 20, JavaFXTheme.IconTone.DEFAULT));
         btnNavSettings.getStyleClass().add("nav-item-btn");
-        btnNavLogout.getStyleClass().add("nav-item-btn");
+        btnNavLogout.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOGOUT, 20, JavaFXTheme.IconTone.DANGER));
+        btnNavLogout.getStyleClass().addAll("nav-item-btn", "nav-item-btn-danger");
+
+        StackPane chatSlot = wrapNavItemWithIndicator(btnNavChat, navChatIndicator, true);
+        StackPane friendsSlot = wrapNavItemWithIndicator(btnNavFriends, navFriendsIndicator, false);
 
         JavaFXTheme.applyIconButton(btnNavChat);
         JavaFXTheme.applyIconButton(btnNavFriends);
+        JavaFXTheme.applyIconButton(btnNavTheme);
         JavaFXTheme.applyIconButton(btnNavSettings);
         JavaFXTheme.applyIconButton(btnNavLogout);
 
+        updateThemeButtonIcon();
         Tooltip.install(btnNavChat, new Tooltip("Đoạn chat & Nhóm"));
         Tooltip.install(btnNavFriends, new Tooltip("Danh bạ & Bạn bè"));
+        Tooltip.install(btnNavTheme, new Tooltip("Chuyển chế độ Sáng / Tối"));
         Tooltip.install(btnNavSettings, new Tooltip("Cài đặt hệ thống"));
         Tooltip.install(btnNavLogout, new Tooltip("Đăng xuất tài khoản"));
 
         btnNavChat.setOnAction(e -> switchMode(true));
         btnNavFriends.setOnAction(e -> switchMode(false));
+        btnNavTheme.setOnAction(e -> {
+            if (getScene() != null) {
+                JavaFXTheme.toggleDarkMode(getScene());
+                refreshTheme();
+            }
+        });
         btnNavSettings.setOnAction(e -> openSettingsDialog());
         btnNavLogout.setOnAction(e -> {
             if (onLogout != null) {
@@ -187,19 +544,43 @@ public class UserMainWorkspace extends BorderPane {
             }
         });
 
-        // Spacer đẩy Settings & Logout xuống đáy
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
         navRail.getChildren().addAll(
-            avatarBox,
-            new Separator(),
-            btnNavChat,
-            btnNavFriends,
-            spacer,
-            btnNavSettings,
-            btnNavLogout
+                navAvatarBox,
+                avatarDivider,
+                chatSlot,
+                friendsSlot,
+                spacer,
+                btnNavTheme,
+                btnNavSettings,
+                btnNavLogout
         );
+    }
+
+    private StackPane wrapNavItemWithIndicator(Button btn, javafx.scene.shape.Rectangle indicator, boolean active) {
+        indicator.setArcWidth(3);
+        indicator.setArcHeight(3);
+        indicator.getStyleClass().add("nav-active-pill");
+        indicator.setVisible(active);
+        StackPane slot = new StackPane(btn, indicator);
+        slot.setPrefWidth(60);
+        slot.setMinWidth(60);
+        slot.setMaxWidth(60);
+        StackPane.setAlignment(btn, Pos.CENTER);
+        StackPane.setAlignment(indicator, Pos.CENTER_LEFT);
+        StackPane.setMargin(indicator, new Insets(0, 0, 0, 2));
+        return slot;
+    }
+
+    private void updateThemeButtonIcon() {
+        boolean dark = JavaFXTheme.isDarkMode();
+        btnNavTheme.setText("");
+        btnNavTheme.setGraphic(JavaFXTheme.createVectorIcon(
+                dark ? JavaFXTheme.SVG_SUN : JavaFXTheme.SVG_MOON,
+                20,
+                JavaFXTheme.IconTone.DEFAULT));
     }
 
     private void switchMode(boolean chatMode) {
@@ -211,52 +592,78 @@ public class UserMainWorkspace extends BorderPane {
                 btnNavChat.getStyleClass().add("nav-item-btn-active");
             }
             btnNavFriends.getStyleClass().remove("nav-item-btn-active");
+            navChatIndicator.setVisible(true);
+            navFriendsIndicator.setVisible(false);
+            btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.ACCENT));
+            btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.DEFAULT));
 
             lblSidebarTitle.setText("Đoạn chat");
             btnNewGroup.setVisible(true);
             btnNewGroup.setManaged(true);
+            sidebarSearchContainer.setVisible(true);
+            sidebarSearchContainer.setManaged(true);
             pillFilterBar.setVisible(true);
             pillFilterBar.setManaged(true);
-            txtSearch.setPromptText("Tìm kiếm cuộc trò chuyện hoặc tin nhắn...");
+            friendsShortcutCard.setVisible(false);
+            friendsShortcutCard.setManaged(false);
+            txtSearch.setPromptText("Tìm kiếm cuộc trò chuyện...");
 
+            rebuildOnlineTray();
             buildConversationList();
             conversationScrollPane.setContent(conversationListBox);
 
-            mainViewPane.setCenter(chatConversationView);
-            mainViewPane.setBottom(null);
-            rightDrawer.setVisible(isDrawerOpen);
-            rightDrawer.setManaged(isDrawerOpen);
-            loadConversation(currentChatId);
-            JavaFXTheme.applyTabContentTransition(chatConversationView, false);
+            if (currentKey != null) {
+                mainViewPane.setCenter(chatConversationView);
+                rightDrawer.setVisible(isDrawerOpen);
+                rightDrawer.setManaged(isDrawerOpen);
+                syncDrawerForViewportWidth(getWidth());
+            } else {
+                showEmptyWelcome();
+            }
+            JavaFXTheme.applyTabContentTransition(mainViewPane.getCenter(), false);
         } else {
             if (!btnNavFriends.getStyleClass().contains("nav-item-btn-active")) {
                 btnNavFriends.getStyleClass().add("nav-item-btn-active");
             }
             btnNavChat.getStyleClass().remove("nav-item-btn-active");
+            navChatIndicator.setVisible(false);
+            navFriendsIndicator.setVisible(true);
+            btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.DEFAULT));
+            btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.ACCENT));
 
             lblSidebarTitle.setText("Danh bạ");
             btnNewGroup.setVisible(false);
             btnNewGroup.setManaged(false);
+            sidebarSearchContainer.setVisible(false);
+            sidebarSearchContainer.setManaged(false);
             pillFilterBar.setVisible(false);
             pillFilterBar.setManaged(false);
-            txtSearch.setPromptText("Tìm bạn bè theo tên...");
+            onlineTraySection.setVisible(false);
+            onlineTraySection.setManaged(false);
+            friendsShortcutCard.setVisible(true);
+            friendsShortcutCard.setManaged(true);
 
+            if (friendsManagementView == null) {
+                friendsManagementView = new FriendsManagementView(
+                        primaryStage,
+                        api,
+                        partner -> {
+                            switchMode(true);
+                            openDirectConversation(partner, null);
+                        },
+                        user -> openCreateGroupDialog(user),
+                        this::syncFriendCountsFromView
+                );
+                friendsManagementView.setEmbeddedTabsVisible(false);
+                friendsManagementView.getStyleClass().remove("island-panel");
+                JavaFXTheme.applyRoundedClip(friendsManagementView, 15);
+            } else {
+                friendsManagementView.refreshAll();
+            }
+            friendsManagementView.switchTab(currentFriendsCat);
             buildFriendsSidebarList();
             conversationScrollPane.setContent(friendsCategoryBox);
 
-            if (friendsManagementView == null) {
-                friendsManagementView = new FriendsManagementView(primaryStage, userId -> {
-                    switchMode(true);
-                    loadConversation(userId);
-                }, userId -> {
-                    JavaFXTheme.showInfoAlert(
-                        primaryStage,
-                        "Tạo nhóm mới",
-                        "Tạo nhóm trò chuyện",
-                        "Tính năng tạo nhóm chat với thành viên này sẽ kết nối Socket ở mốc 80%."
-                    );
-                });
-            }
             mainViewPane.setCenter(friendsManagementView);
             mainViewPane.setBottom(null);
             rightDrawer.setVisible(false);
@@ -265,95 +672,111 @@ public class UserMainWorkspace extends BorderPane {
         }
     }
 
+    private void syncFriendCountsFromView() {
+        if (friendsManagementView != null) {
+            cachedPendingCount = friendsManagementView.getPendingRequestsCount();
+        }
+        api.listFriends(null).thenAccept(friends -> Platform.runLater(() -> {
+            cachedFriends.clear();
+            cachedFriends.addAll(friends);
+            if (chatConversationView != null) {
+                for (UserDTO f : friends) {
+                    chatConversationView.updateUserOnlineStatus(f.id(), f.online());
+                }
+            }
+            rebuildOnlineTray();
+            if (!isChatMode) {
+                buildFriendsSidebarList();
+            }
+        }));
+    }
+
     private void openSettingsDialog() {
-        UserSettingsDialog dialog = new UserSettingsDialog(primaryStage);
+        UserSettingsDialog dialog = new UserSettingsDialog(primaryStage, api, currentUser, this::applyCurrentUser);
         dialog.showAndWait();
+        refreshTheme();
+    }
+
+    private void openCreateGroupDialog(UserDTO preselectedUser) {
+        new GroupCreateDialog(primaryStage, cachedFriends, preselectedUser, api, detail -> {
+            GroupDTO g = detail.group();
+            groupMap.put(g.id(), g);
+            switchMode(true);
+            openGroupConversation(g, null);
+            buildConversationList();
+        }).show();
     }
 
     /* ==========================================================================
        CỘT 2: SUB-SIDEBAR (300px)
        ========================================================================== */
     private void buildSubSidebar() {
-        subSidebar.setPrefWidth(300);
-        subSidebar.setMinWidth(300);
-        subSidebar.setMaxWidth(300);
-        subSidebar.setPadding(new Insets(16, 12, 16, 12));
-        subSidebar.getStyleClass().add("sub-sidebar");
+        double savedSbW = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.sidebarWidth", DEFAULT_SIDEBAR_WIDTH)));
+        subSidebar.setPrefWidth(savedSbW);
+        subSidebar.setMinWidth(savedSbW);
+        subSidebar.setMaxWidth(savedSbW);
+        subSidebar.setPadding(new Insets(14, 12, 14, 12));
+        subSidebar.getStyleClass().addAll("sub-sidebar", "island-panel");
 
         HBox topBox = new HBox(8);
         topBox.setAlignment(Pos.CENTER_LEFT);
-        lblSidebarTitle.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
+        lblSidebarTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
         Region sp = new Region();
         HBox.setHgrow(sp, Priority.ALWAYS);
 
+        btnNewGroup.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_PLUS, 17, JavaFXTheme.IconTone.DEFAULT));
         btnNewGroup.getStyleClass().add("btn-icon-subtle");
-        Tooltip.install(btnNewGroup, new Tooltip("Tạo nhóm trò chuyện mới (Mục 12.a)"));
+        btnNewGroup.setPrefSize(30, 30);
+        btnNewGroup.setMinSize(30, 30);
+        btnNewGroup.setMaxSize(30, 30);
+        Tooltip.install(btnNewGroup, new Tooltip("Tạo nhóm trò chuyện mới"));
         JavaFXTheme.applyIconButton(btnNewGroup);
-        btnNewGroup.setOnAction(e -> {
-            new GroupCreateDialog(primaryStage, result -> {
-                conversationListBox.getChildren().add(0, createConversationItem(
-                    "group_" + System.currentTimeMillis(), result.getGroupName(),
-                    result.isEncrypted() ? "🔒 Nhóm mã hóa E2EE vừa tạo..." : "Nhóm mới tạo...",
-                    "Vừa xong", result.isEncrypted(), 0, true, "#3F51B5", "GP"
-                ));
-                loadConversation("group_project");
-            }).show();
-        });
+        btnNewGroup.setOnAction(e -> openCreateGroupDialog(null));
 
         Button btnCollapseSidebar = new Button();
-        btnCollapseSidebar.setGraphic(JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 0.75));
+        btnCollapseSidebar.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CHEVRON_LEFT, 17, JavaFXTheme.IconTone.DEFAULT));
         btnCollapseSidebar.getStyleClass().add("btn-icon-subtle");
-        btnCollapseSidebar.setPrefSize(28, 28);
-        btnCollapseSidebar.setMinSize(28, 28);
-        btnCollapseSidebar.setMaxSize(28, 28);
-        Tooltip.install(btnCollapseSidebar, new Tooltip("Thu gọn danh sách đoạn chat (Ctrl+B)"));
+        btnCollapseSidebar.setPrefSize(30, 30);
+        btnCollapseSidebar.setMinSize(30, 30);
+        btnCollapseSidebar.setMaxSize(30, 30);
+        Tooltip.install(btnCollapseSidebar, new Tooltip("Thu gọn danh sách đoạn chat (Ctrl+\\)"));
         JavaFXTheme.applyIconButton(btnCollapseSidebar);
         btnCollapseSidebar.setOnAction(e -> toggleSidebar());
 
         topBox.getChildren().addAll(lblSidebarTitle, sp, btnNewGroup, btnCollapseSidebar);
 
-        // Thanh Tìm kiếm Hội thoại thu nhỏ tinh gọn chuẩn Messenger/Telegram
-        HBox searchContainer = new HBox(6);
-        searchContainer.setAlignment(Pos.CENTER_LEFT);
-        searchContainer.setMinHeight(28);
-        searchContainer.setPrefHeight(28);
-        searchContainer.setMaxHeight(28);
-        searchContainer.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 2px 8px;");
+        sidebarSearchContainer.setAlignment(Pos.CENTER_LEFT);
+        sidebarSearchContainer.setMinHeight(34);
+        sidebarSearchContainer.setPrefHeight(34);
+        sidebarSearchContainer.setMaxHeight(34);
+        sidebarSearchContainer.setPadding(new Insets(2, 10, 2, 10));
+        sidebarSearchContainer.getStyleClass().add("search-bar-container");
 
-        Label lblSearchIcon = new Label("🔍");
-        lblSearchIcon.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
+        javafx.scene.Node lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 15, JavaFXTheme.IconTone.DEFAULT);
 
         txtSearch.setPromptText("Tìm kiếm cuộc trò chuyện...");
-        txtSearch.setStyle(
-            "-fx-background-color: transparent; " +
-            "-fx-background-insets: 0; " +
-            "-fx-border-color: transparent; " +
-            "-fx-border-width: 0; " +
-            "-fx-focus-color: transparent; " +
-            "-fx-faint-focus-color: transparent; " +
-            "-fx-text-fill: -text-normal; " +
-            "-fx-font-size: 11.5px; " +
-            "-fx-padding: 0;"
-        );
+        txtSearch.getStyleClass().add("search-inner-input");
+        txtSearch.setStyle("-fx-font-size: 12px;");
         HBox.setHgrow(txtSearch, Priority.ALWAYS);
 
         txtSearch.focusedProperty().addListener((obs, ov, focused) -> {
+            sidebarSearchContainer.getStyleClass().remove("search-bar-container-focused");
             if (focused) {
-                searchContainer.setStyle("-fx-background-color: -bg-input; -fx-border-color: -accent-primary; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 2px 8px;");
-            } else {
-                searchContainer.setStyle("-fx-background-color: -bg-input; -fx-border-color: -border-subtle; -fx-border-radius: 6px; -fx-background-radius: 6px; -fx-padding: 2px 8px;");
+                sidebarSearchContainer.getStyleClass().add("search-bar-container-focused");
             }
         });
 
+        btnClearSearch.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_CLOSE, 13, JavaFXTheme.IconTone.DEFAULT));
         btnClearSearch.getStyleClass().add("btn-icon-subtle");
-        btnClearSearch.setStyle("-fx-font-size: 11px; -fx-padding: 2 4;");
+        btnClearSearch.setStyle("-fx-padding: 2;");
         btnClearSearch.setVisible(false);
         btnClearSearch.setOnAction(e -> {
             txtSearch.clear();
             txtSearch.requestFocus();
         });
 
-        searchContainer.getChildren().addAll(lblSearchIcon, txtSearch, btnClearSearch);
+        sidebarSearchContainer.getChildren().setAll(lblSearchIcon, txtSearch, btnClearSearch);
 
         txtSearch.textProperty().addListener((obs, oldV, newV) -> {
             boolean hasText = newV != null && !newV.trim().isEmpty();
@@ -364,20 +787,107 @@ public class UserMainWorkspace extends BorderPane {
                 } else {
                     buildConversationList();
                 }
+            } else if (friendsManagementView != null) {
+                friendsManagementView.setExternalFilterText(newV != null ? newV.trim() : "");
             }
         });
 
-        // Hàng bộ lọc Pill kiểu Telegram (Tất cả / Chưa đọc / Nhóm)
         setupChatPills();
+
+        // Khay bạn bè đang Online (gọn gàng chuẩn ws_light/ws_dark Figma)
+        onlineTrayBox.setAlignment(Pos.CENTER_LEFT);
+        onlineTrayBox.setPadding(new Insets(2, 2, 2, 2));
+        ScrollPane trayScroll = new ScrollPane(onlineTrayBox);
+        trayScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        trayScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        trayScroll.setFitToHeight(true);
+        trayScroll.setPrefHeight(66);
+        trayScroll.setMinHeight(66);
+        trayScroll.getStyleClass().add("transparent-scroll");
+        onlineTraySection.getChildren().add(trayScroll);
+        onlineTraySection.setVisible(false);
+        onlineTraySection.setManaged(false);
 
         conversationScrollPane.setFitToWidth(true);
         conversationScrollPane.getStyleClass().add("transparent-scroll");
         VBox.setVgrow(conversationScrollPane, Priority.ALWAYS);
 
+        // Thẻ gợi ý phím tắt nhanh ở đáy SubSidebar Danh bạ (chuẩn S04 Figma)
+        friendsShortcutCard.getStyleClass().add("shortcut-hint-card");
+        Label lblShortcutTitle = new Label("Phím tắt nhanh");
+        lblShortcutTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -accent-primary;");
+        Label lblShortcutDesc = new Label("Nhấn Ctrl+K để tìm tin nhắn & bạn bè trên toàn hệ thống ngay lập tức.");
+        lblShortcutDesc.setWrapText(true);
+        lblShortcutDesc.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-line-spacing: 2px;");
+        friendsShortcutCard.getChildren().addAll(lblShortcutTitle, lblShortcutDesc);
+        friendsShortcutCard.setFocusTraversable(true);
+        friendsShortcutCard.setOnMouseClicked(e -> openGlobalSearchDialog(""));
+        friendsShortcutCard.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
+                openGlobalSearchDialog("");
+                e.consume();
+            }
+        });
+        friendsShortcutCard.setVisible(false);
+        friendsShortcutCard.setManaged(false);
+
         buildConversationList();
         conversationScrollPane.setContent(conversationListBox);
 
-        subSidebar.getChildren().addAll(topBox, searchContainer, pillFilterBar, conversationScrollPane);
+        subSidebar.getChildren().addAll(
+                topBox, sidebarSearchContainer, onlineTraySection, pillFilterBar, conversationScrollPane, friendsShortcutCard);
+    }
+
+    private void rebuildOnlineTray() {
+        onlineTrayBox.getChildren().clear();
+        List<UserDTO> onlineFriends = cachedFriends.stream().filter(UserDTO::online).toList();
+        boolean show = isChatMode && !onlineFriends.isEmpty();
+        onlineTraySection.setVisible(show);
+        onlineTraySection.setManaged(show);
+        if (!show) return;
+
+        for (UserDTO f : onlineFriends) {
+            String displayName = f.fullName() != null && !f.fullName().isBlank() ? f.fullName() : f.username();
+            UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(displayName);
+
+            VBox item = new VBox(4);
+            item.setAlignment(Pos.CENTER);
+            item.getStyleClass().add("online-tray-item");
+            item.setPrefWidth(54);
+
+            StackPane avt = new StackPane();
+            avt.setPrefSize(40, 40);
+            avt.setMinSize(40, 40);
+            avt.setMaxSize(40, 40);
+            Circle c = new Circle(19.5, Color.web(tone.bgHex()));
+            c.setStyle("-fx-stroke: -border-subtle; -fx-stroke-width: 1;");
+            Label lblInit = new Label(UserUiModel.initials(displayName));
+            lblInit.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
+            Circle dot = new Circle(4.5, Color.web(JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E"));
+            dot.setStyle("-fx-stroke: -bg-sidebar; -fx-stroke-width: 2;");
+            StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
+            avt.getChildren().addAll(c, lblInit, dot);
+
+            String firstWord = displayName.trim().contains(" ")
+                    ? displayName.trim().substring(displayName.trim().lastIndexOf(' ') + 1)
+                    : displayName.trim();
+            Label lblShortName = new Label(firstWord);
+            lblShortName.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-secondary;");
+            lblShortName.setMaxWidth(50);
+            lblShortName.setAlignment(Pos.CENTER);
+            lblShortName.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+            item.getChildren().addAll(avt, lblShortName);
+            item.setFocusTraversable(true);
+            item.setOnMouseClicked(e -> openDirectConversation(f, null));
+            item.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
+                    openDirectConversation(f, null);
+                    e.consume();
+                }
+            });
+            onlineTrayBox.getChildren().add(item);
+        }
     }
 
     private void setupChatPills() {
@@ -393,6 +903,7 @@ public class UserMainWorkspace extends BorderPane {
     }
 
     private void configurePill(Button pill, String filterType) {
+        pill.getStyleClass().add("pill-filter-btn");
         pill.setOnAction(e -> {
             this.currentChatFilter = filterType;
             updateChatPillStyles();
@@ -402,37 +913,44 @@ public class UserMainWorkspace extends BorderPane {
     }
 
     private void updateChatPillStyles() {
-        String activeStyle = "-fx-background-color: #2D313D; -fx-text-fill: #FFFFFF; -fx-font-weight: bold; -fx-font-size: 11.5px; -fx-background-radius: 12px; -fx-padding: 3 10; -fx-cursor: hand;";
-        String inactiveStyle = "-fx-background-color: transparent; -fx-text-fill: -text-muted; -fx-font-size: 11.5px; -fx-background-radius: 12px; -fx-padding: 3 10; -fx-cursor: hand;";
+        pillAll.getStyleClass().remove("pill-filter-btn-active");
+        pillUnread.getStyleClass().remove("pill-filter-btn-active");
+        pillGroups.getStyleClass().remove("pill-filter-btn-active");
+        if ("all".equals(currentChatFilter)) pillAll.getStyleClass().add("pill-filter-btn-active");
+        if ("unread".equals(currentChatFilter)) pillUnread.getStyleClass().add("pill-filter-btn-active");
+        if ("groups".equals(currentChatFilter)) pillGroups.getStyleClass().add("pill-filter-btn-active");
+    }
 
-        pillAll.setStyle("all".equals(currentChatFilter) ? activeStyle : inactiveStyle);
-        pillUnread.setStyle("unread".equals(currentChatFilter) ? activeStyle : inactiveStyle);
-        pillGroups.setStyle("groups".equals(currentChatFilter) ? activeStyle : inactiveStyle);
+    private List<ConversationSummary> buildMergedConversations() {
+        List<ConversationSummary> all = new ArrayList<>();
+        for (DirectConversationSummaryDTO dm : dmMap.values()) {
+            all.add(ConversationSummary.fromDirect(dm));
+        }
+        for (GroupDTO g : groupMap.values()) {
+            all.add(ConversationSummary.fromGroup(
+                    g,
+                    groupLastSnippet.get(g.id()),
+                    groupLastTime.getOrDefault(g.id(), g.createdAtIso()),
+                    groupUnread.getOrDefault(g.id(), 0)));
+        }
+        all.sort(Comparator.comparing((ConversationSummary c) -> UserUiModel.parseInstantOrEpoch(c.lastTimeIso()))
+                .reversed());
+        return all;
     }
 
     private void buildConversationList() {
         conversationListBox.getChildren().clear();
 
         int displayedCount = 0;
-        for (ChatMockRepository.ConversationMeta conv : ChatMockRepository.getAllConversations()) {
-            if ("unread".equals(currentChatFilter) && conv.getUnreadCount() <= 0) {
+        for (ConversationSummary conv : buildMergedConversations()) {
+            if ("unread".equals(currentChatFilter) && conv.unreadCount() <= 0) {
                 continue;
             }
-            if ("groups".equals(currentChatFilter) && !conv.isGroup()) {
+            if ("groups".equals(currentChatFilter) && !conv.key().group()) {
                 continue;
             }
             displayedCount++;
-            conversationListBox.getChildren().add(createConversationItem(
-                conv.getId(),
-                conv.getTitle(),
-                conv.getSnippet(),
-                conv.getLastTime(),
-                conv.isEncrypted(),
-                conv.getUnreadCount(),
-                conv.isOnline(),
-                conv.getAvatarColor(),
-                conv.getInitials()
-            ));
+            conversationListBox.getChildren().add(createConversationItem(conv));
         }
 
         if (displayedCount == 0) {
@@ -448,257 +966,256 @@ public class UserMainWorkspace extends BorderPane {
 
     private void renderSidebarSearchResults(String query) {
         conversationListBox.getChildren().clear();
+        String lower = query.toLowerCase(Locale.ROOT);
+        List<ConversationSummary> matches = buildMergedConversations().stream()
+                .filter(c -> c.title().toLowerCase(Locale.ROOT).contains(lower)
+                        || c.snippet().toLowerCase(Locale.ROOT).contains(lower))
+                .toList();
 
-        List<ChatMockRepository.ConversationMeta> chatMatches = ChatMockRepository.searchConversations(query);
-
-        if (!chatMatches.isEmpty()) {
-            Label lblSection = new Label("CUỘC TRÒ CHUYỆN (" + chatMatches.size() + ")");
+        if (!matches.isEmpty()) {
+            Label lblSection = new Label("CUỘC TRÒ CHUYỆN (" + matches.size() + ")");
             lblSection.setStyle("-fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: -text-muted; -fx-padding: 4 6 2 6;");
             conversationListBox.getChildren().add(lblSection);
 
-            for (ChatMockRepository.ConversationMeta conv : chatMatches) {
-                conversationListBox.getChildren().add(createConversationItem(
-                    conv.getId(), conv.getTitle(), conv.getSnippet(), conv.getLastTime(),
-                    conv.isEncrypted(), conv.getUnreadCount(), conv.isOnline(),
-                    conv.getAvatarColor(), conv.getInitials()
-                ));
+            for (ConversationSummary conv : matches) {
+                conversationListBox.getChildren().add(createConversationItem(conv));
             }
         } else {
-            VBox emptyBox = new VBox(6);
+            VBox emptyBox = new VBox(4);
             emptyBox.setAlignment(Pos.CENTER);
-            emptyBox.setPadding(new Insets(20, 10, 12, 10));
+            emptyBox.setPadding(new Insets(16, 12, 16, 12));
+            emptyBox.getStyleClass().add("drawer-section-box");
             Label lblNone = new Label("Không tìm thấy cuộc trò chuyện phù hợp");
-            lblNone.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
-            emptyBox.getChildren().add(lblNone);
+            lblNone.setWrapText(true);
+            lblNone.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -text-secondary;");
+            Label lblSubNone = new Label("Ấn nút xanh bên dưới để quét toàn bộ tin nhắn");
+            lblSubNone.setWrapText(true);
+            lblSubNone.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
+            emptyBox.getChildren().addAll(lblNone, lblSubNone);
             conversationListBox.getChildren().add(emptyBox);
         }
 
-        // Tùy chọn chuyển sang tìm kiếm tin nhắn toàn cục (Mục 11.g) dạng nút bấm gọn gàng
-        Button btnSearchGlobal = new Button("🌐 Tìm tin nhắn chứa \"" + (query.length() > 18 ? query.substring(0, 15) + "..." : query) + "\"...");
-        btnSearchGlobal.setStyle(
-            "-fx-background-color: rgba(78, 107, 242, 0.12); " +
-            "-fx-border-color: rgba(78, 107, 242, 0.35); " +
-            "-fx-border-radius: 8px; " +
-            "-fx-background-radius: 8px; " +
-            "-fx-text-fill: -text-link; " +
-            "-fx-font-size: 12px; " +
-            "-fx-padding: 8px 12px; " +
-            "-fx-cursor: hand; " +
-            "-fx-max-width: infinity;"
-        );
+        String shortQuery = query.length() > 16 ? query.substring(0, 14) + "..." : query;
+        Button btnSearchGlobal = new Button("Tìm tin nhắn chứa \"" + shortQuery + "\"...");
+        btnSearchGlobal.setGraphicTextGap(6);
+        btnSearchGlobal.setMaxWidth(Double.MAX_VALUE);
+        if (matches.isEmpty()) {
+            btnSearchGlobal.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 14, JavaFXTheme.IconTone.ON_ACCENT));
+            btnSearchGlobal.getStyleClass().add("btn-primary");
+            btnSearchGlobal.setStyle("-fx-font-size: 12px; -fx-pref-height: 36px; -fx-min-height: 36px; -fx-padding: 6 12;");
+        } else {
+            btnSearchGlobal.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 14, JavaFXTheme.IconTone.ACCENT));
+            btnSearchGlobal.setStyle(
+                    "-fx-background-color: -accent-soft; " +
+                    "-fx-border-color: -accent-primary; " +
+                    "-fx-border-width: 1px; " +
+                    "-fx-border-radius: 8px; " +
+                    "-fx-background-radius: 8px; " +
+                    "-fx-text-fill: -accent-primary; " +
+                    "-fx-font-size: 12px; " +
+                    "-fx-font-weight: bold; " +
+                    "-fx-padding: 8px 12px; " +
+                    "-fx-cursor: hand;");
+        }
         btnSearchGlobal.setOnAction(e -> openGlobalSearchDialog(query));
         JavaFXTheme.applyTactileButton(btnSearchGlobal);
+        VBox.setMargin(btnSearchGlobal, new Insets(6, 0, 0, 0));
         conversationListBox.getChildren().add(btnSearchGlobal);
     }
 
-    private VBox createSidebarMessageResultItem(ChatMockRepository.GlobalMessageMatch match, String query) {
-        VBox item = new VBox(4);
-        item.getStyleClass().add("conversation-item");
-        item.setPadding(new Insets(8, 10, 8, 10));
-
-        HBox topRow = new HBox(6);
-        topRow.setAlignment(Pos.CENTER_LEFT);
-
-        Circle dot = new Circle(3.5, Color.web(match.getAvatarColor()));
-        Label lblChat = new Label(match.getChatTitle());
-        lblChat.setStyle("-fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: #A0C0FF;");
-        Region sp = new Region();
-        HBox.setHgrow(sp, Priority.ALWAYS);
-
-        Label lblTime = new Label(match.getMessage().getTimestamp());
-        lblTime.setStyle("-fx-font-size: 10px; -fx-text-fill: -text-muted;");
-
-        topRow.getChildren().addAll(dot, lblChat, sp, lblTime);
-
-        HBox snippetRow = new HBox(4);
-        snippetRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label lblSender = new Label((match.getMessage().isOutgoing() ? "Bạn: " : (match.getMessage().getSenderName() + ": ")));
-        lblSender.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
-
-        TextFlow textFlow = createSnippetFlow(match.getMessage().getContent(), query);
-        HBox.setHgrow(textFlow, Priority.ALWAYS);
-
-        snippetRow.getChildren().addAll(lblSender, textFlow);
-        item.getChildren().addAll(topRow, snippetRow);
-
-        item.setOnMouseClicked(e -> {
-            this.currentChatId = match.getChatId();
-            loadConversation(match.getChatId());
-            chatConversationView.highlightAndScrollToMessage(match.getMessage().getId());
-        });
-
-        return item;
-    }
-
-    private TextFlow createSnippetFlow(String fullText, String keyword) {
-        TextFlow flow = new TextFlow();
-        if (fullText == null || keyword == null || keyword.isEmpty()) {
-            Text t = new Text(fullText != null ? fullText : "");
-            t.setStyle("-fx-fill: #8E929B; -fx-font-size: 11px;");
-            flow.getChildren().add(t);
-            return flow;
-        }
-
-        String lowerFull = fullText.toLowerCase();
-        String lowerKey = keyword.toLowerCase();
-
-        int start = 0;
-        int idx = lowerFull.indexOf(lowerKey, start);
-
-        while (idx != -1) {
-            if (idx > start) {
-                Text normal = new Text(fullText.substring(start, idx));
-                normal.setStyle("-fx-fill: #8E929B; -fx-font-size: 11px;");
-                flow.getChildren().add(normal);
-            }
-
-            Text highlighted = new Text(fullText.substring(idx, idx + keyword.length()));
-            Label badge = new Label(highlighted.getText());
-            badge.setStyle("-fx-background-color: #F0B232; -fx-text-fill: #0F1013; -fx-font-weight: bold; -fx-padding: 0 2; -fx-background-radius: 2px; -fx-font-size: 11px;");
-            flow.getChildren().add(badge);
-
-            start = idx + keyword.length();
-            idx = lowerFull.indexOf(lowerKey, start);
-        }
-
-        if (start < fullText.length()) {
-            Text tail = new Text(fullText.substring(start));
-            tail.setStyle("-fx-fill: #8E929B; -fx-font-size: 11px;");
-            flow.getChildren().add(tail);
-        }
-
-        return flow;
-    }
-
     public void openGlobalSearchDialog(String initialQuery) {
-        GlobalSearchDialog dialog = new GlobalSearchDialog(primaryStage, initialQuery, (chatId, messageId) -> {
-            switchMode(true);
-            loadConversation(chatId);
-            if (messageId != null) {
-                chatConversationView.highlightAndScrollToMessage(messageId);
-            }
-        });
+        GlobalSearchDialog dialog = new GlobalSearchDialog(
+                primaryStage,
+                initialQuery,
+                buildMergedConversations(),
+                api,
+                (key, messageId) -> {
+                    switchMode(true);
+                    navigateToConversationKey(key, messageId);
+                });
         dialog.showAndWait();
     }
 
-    private HBox createConversationItem(String id, String title, String snippet, String time,
-                                       boolean isEncrypted, int unreadCount, boolean isOnline,
-                                       String avatarColor, String initials) {
+    private HBox createConversationItem(ConversationSummary conv) {
         HBox item = new HBox(10);
         item.setAlignment(Pos.CENTER_LEFT);
         item.getStyleClass().add("conversation-item");
-        if (id.equals(currentChatId)) {
+        if (conv.key().equals(currentKey)) {
             item.getStyleClass().add("conversation-item-selected");
         }
 
-        // Avatar Box (42px tiêu chuẩn căn chính giữa tuyệt đối)
         StackPane avtBox = new StackPane();
         avtBox.setPrefSize(42, 42);
         avtBox.setMinSize(42, 42);
         avtBox.setMaxSize(42, 42);
         avtBox.setAlignment(Pos.CENTER);
-        Circle c = new Circle(21, Color.web(avatarColor));
-        Label lblI = new Label(initials);
-        lblI.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #FFFFFF;");
+        UserUiModel.AvatarTone tone = JavaFXTheme.avatarTone(conv.title());
+        Circle c = new Circle(21, Color.web(tone.bgHex()));
+        Label lblI = new Label(conv.initials());
+        lblI.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + tone.fgHex() + ";");
         lblI.setAlignment(Pos.CENTER);
-        lblI.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
         StackPane.setAlignment(c, Pos.CENTER);
         StackPane.setAlignment(lblI, Pos.CENTER);
         avtBox.getChildren().addAll(c, lblI);
 
-        if (isOnline) {
-            Circle dot = new Circle(4.5, Color.web("#23A55A"));
-            dot.setStroke(Color.web("#1B1D22"));
-            dot.setStrokeWidth(2);
+        if (!conv.key().group() && conv.online()) {
+            Circle dot = new Circle(4.5, Color.web(JavaFXTheme.isDarkMode() ? "#49B882" : "#2FA86E"));
+            dot.setStyle("-fx-stroke: -bg-sidebar; -fx-stroke-width: 2;");
             StackPane.setAlignment(dot, Pos.BOTTOM_RIGHT);
             avtBox.getChildren().add(dot);
         }
 
-        // Text Meta
         VBox meta = new VBox(2);
-        HBox titleRow = new HBox(6);
+        meta.setMinWidth(0);
+        HBox titleRow = new HBox(5);
+        titleRow.setMinWidth(0);
         titleRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label lblT = new Label(title);
+        Label lblT = new Label(conv.title());
         lblT.getStyleClass().add("conversation-item-title");
+        lblT.setMinWidth(0);
+        lblT.setMaxWidth(Double.MAX_VALUE);
+        lblT.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        HBox.setHgrow(lblT, Priority.ALWAYS);
 
-        if (isEncrypted) {
-            Label lblLock = new Label("🔒");
-            lblLock.setStyle("-fx-font-size: 11px;");
-            titleRow.getChildren().addAll(lblT, lblLock);
+        if (conv.encrypted()) {
+            javafx.scene.Node lblLock = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_LOCK, 12, JavaFXTheme.IconTone.ACCENT);
+            titleRow.getChildren().addAll(lblLock, lblT);
         } else {
             titleRow.getChildren().add(lblT);
         }
 
-        Label lblS = new Label(snippet);
-        lblS.getStyleClass().add("conversation-item-snippet");
-
-        meta.getChildren().addAll(titleRow, lblS);
+        javafx.scene.Node snippetNode = buildConversationSnippetNode(conv.snippet());
+        meta.getChildren().addAll(titleRow, snippetNode);
         HBox.setHgrow(meta, Priority.ALWAYS);
 
-        // Right side (Time + Unread Badge)
         VBox rightBox = new VBox(4);
         rightBox.setAlignment(Pos.CENTER_RIGHT);
+        rightBox.setMinWidth(Region.USE_PREF_SIZE);
 
-        Label lblTime = new Label(time);
+        Label lblTime = new Label(UserUiModel.formatTimeShort(conv.lastTimeIso()));
+        lblTime.setMinWidth(Region.USE_PREF_SIZE);
         lblTime.setStyle("-fx-font-size: 11px; -fx-text-fill: -text-muted;");
         rightBox.getChildren().add(lblTime);
 
-        if (unreadCount > 0) {
-            Label lblBadge = new Label(String.valueOf(unreadCount));
+        if (conv.unreadCount() > 0) {
+            Label lblBadge = new Label(String.valueOf(conv.unreadCount()));
             lblBadge.getStyleClass().add("unread-badge");
             rightBox.getChildren().add(lblBadge);
         }
 
         item.getChildren().addAll(avtBox, meta, rightBox);
 
-        item.setOnMouseClicked(e -> {
-            this.currentChatId = id;
-            buildConversationList();
-            loadConversation(id);
+        Runnable openAction = () -> {
+            if (conv.key().group() && conv.group() != null) {
+                openGroupConversation(conv.group(), null);
+            } else if (conv.partner() != null) {
+                openDirectConversation(conv.partner(), null);
+            }
+        };
+        item.setFocusTraversable(true);
+        item.setOnMouseClicked(e -> openAction.run());
+        item.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
+                openAction.run();
+                e.consume();
+            }
         });
 
         return item;
     }
 
+    private javafx.scene.Node buildConversationSnippetNode(String snippet) {
+        String text = snippet != null ? snippet : "";
+        List<ColorEmojiFactory.Token> tokens = ColorEmojiFactory.tokenize(text);
+        boolean hasColorEmoji = tokens.stream().anyMatch(ColorEmojiFactory.Token::emoji);
+        if (!hasColorEmoji) {
+            Label lblS = new Label(text);
+            lblS.getStyleClass().add("conversation-item-snippet");
+            lblS.setMinWidth(0);
+            lblS.setMaxWidth(Double.MAX_VALUE);
+            lblS.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+            return lblS;
+        }
+        HBox row = new HBox(2);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setMinWidth(0);
+        row.setMaxWidth(Double.MAX_VALUE);
+        int count = 0;
+        for (ColorEmojiFactory.Token tok : tokens) {
+            if (count >= 12) break;
+            if (tok.emoji()) {
+                row.getChildren().add(ColorEmojiFactory.create(tok.text(), 14));
+                count++;
+            } else if (!tok.text().isEmpty()) {
+                Label part = new Label(tok.text());
+                part.getStyleClass().add("conversation-item-snippet");
+                part.setMinWidth(0);
+                part.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+                row.getChildren().add(part);
+                count++;
+            }
+        }
+        return row;
+    }
+
     private void buildFriendsSidebarList() {
         friendsCategoryBox.getChildren().clear();
+        int allCount = cachedFriends.size();
+        int onlineCount = (int) cachedFriends.stream().filter(UserDTO::online).count();
 
         friendsCategoryBox.getChildren().addAll(
-            createFriendsCategoryItem("all", "👥 Tất cả bạn bè", 5),
-            createFriendsCategoryItem("online", "🟢 Đang trực tuyến", 3),
-            createFriendsCategoryItem("pending", "📩 Lời mời kết bạn", 2),
-            createFriendsCategoryItem("blocked", "⛔ Đã chặn", 1),
-            createFriendsCategoryItem("add", "➕ Thêm bạn / Tìm kiếm", 0)
+                createFriendsCategoryItem("all", JavaFXTheme.SVG_USERS, "Tất cả bạn bè", allCount),
+                createFriendsCategoryItem("online", JavaFXTheme.SVG_USER, "Đang trực tuyến", onlineCount),
+                createFriendsCategoryItem("pending", JavaFXTheme.SVG_MAIL, "Lời mời kết bạn", cachedPendingCount),
+                createFriendsCategoryItem("add", JavaFXTheme.SVG_USER_PLUS, "Thêm bạn / Tìm kiếm", 0)
         );
     }
 
-    private HBox createFriendsCategoryItem(String catId, String title, int count) {
+    private HBox createFriendsCategoryItem(String catId, String iconSvg, String title, int count) {
         HBox item = new HBox(10);
         item.setAlignment(Pos.CENTER_LEFT);
         item.getStyleClass().add("conversation-item");
-        if (catId.equals(currentFriendsCat)) {
+        boolean active = catId.equals(currentFriendsCat);
+        if (active) {
             item.getStyleClass().add("conversation-item-selected");
         }
 
+        javafx.scene.Node ic = JavaFXTheme.createVectorIcon(
+                iconSvg, 16, active ? JavaFXTheme.IconTone.ACCENT : JavaFXTheme.IconTone.DEFAULT);
         Label lbl = new Label(title);
         lbl.getStyleClass().add("conversation-item-title");
+        if (active) {
+            lbl.setStyle("-fx-text-fill: -accent-primary;");
+        }
         HBox.setHgrow(lbl, Priority.ALWAYS);
-
-        item.getChildren().add(lbl);
+        item.getChildren().addAll(ic, lbl);
 
         if (count > 0) {
             Label cnt = new Label(String.valueOf(count));
-            cnt.setStyle("-fx-font-size: 11.5px; -fx-text-fill: -text-muted; -fx-background-color: #262932; -fx-padding: 2 6; -fx-background-radius: 10px;");
+            if ("pending".equals(catId)) {
+                cnt.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -accent-text; -fx-background-color: -accent-primary; -fx-padding: 2 8; -fx-background-radius: 999px;");
+            } else if (active) {
+                cnt.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -accent-primary; -fx-background-color: -bg-elevated; -fx-padding: 2 8; -fx-background-radius: 999px;");
+            } else {
+                cnt.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -text-muted; -fx-background-color: -bg-subtle; -fx-padding: 2 8; -fx-background-radius: 999px;");
+            }
             item.getChildren().add(cnt);
         }
 
-        item.setOnMouseClicked(e -> {
+        Runnable selectCat = () -> {
             this.currentFriendsCat = catId;
             buildFriendsSidebarList();
             if (friendsManagementView != null) {
                 friendsManagementView.switchTab(catId);
+            }
+        };
+        item.setFocusTraversable(true);
+        item.setOnMouseClicked(e -> selectCat.run());
+        item.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
+                selectCat.run();
+                e.consume();
             }
         });
         return item;
@@ -708,141 +1225,468 @@ public class UserMainWorkspace extends BorderPane {
        CỘT 3: MAIN VIEW (Flexible)
        ========================================================================== */
     private void buildMainView() {
-        emptyWelcomeView = new EmptyChatWelcomeView(() -> loadConversation("group_project"));
-        chatConversationView = new ChatConversationView(primaryStage, this::handleReportSpam, this::toggleRightDrawer, this::toggleSidebar);
+        mainViewPane.getStyleClass().add("island-panel");
+        mainViewPane.setPadding(new Insets(1));
+        emptyWelcomeView = new EmptyChatWelcomeView(() -> switchMode(false));
+        JavaFXTheme.applyRoundedClip(emptyWelcomeView, 15);
+        chatConversationView = new ChatConversationView(
+                primaryStage, api, currentUser,
+                this::handleReportSpam,
+                this::toggleRightDrawer,
+                this::toggleSidebar);
+        JavaFXTheme.applyRoundedClip(chatConversationView, 15);
         chatConversationView.setOnTriggerGlobalSearch(this::openGlobalSearchDialog);
-        mainViewPane.setCenter(chatConversationView);
+        chatConversationView.setOnOpenDirectByUserId(this::openDirectByUserId);
+        chatConversationView.setOnBlockUserById(this::blockUserById);
+        chatConversationView.setOnDirectMessagesChanged(partnerId -> refreshDmSummaryList());
+        chatConversationView.setOnSharedMediaChanged(items -> {
+            if (directUserDrawer != null) {
+                directUserDrawer.setSharedMedia(items);
+            }
+            if (groupManagementDrawer != null) {
+                groupManagementDrawer.setSharedMedia(items);
+            }
+        });
+        mainViewPane.setCenter(emptyWelcomeView);
+    }
+
+    private void openDirectByUserId(long userId) {
+        if (userId <= 0 || userId == currentUser.id()) return;
+        DirectConversationSummaryDTO dm = dmMap.get(userId);
+        UserDTO target = dm != null ? dm.partner() : cachedFriends.stream()
+                .filter(f -> f.id() == userId).findFirst().orElse(null);
+        if (target != null) {
+            switchMode(true);
+            openDirectConversation(target, null);
+        }
+    }
+
+    private void blockUserById(long userId) {
+        if (userId <= 0 || userId == currentUser.id()) return;
+        api.blockUser(userId).whenComplete((blockedId, ex) -> Platform.runLater(() -> {
+            if (ex != null) {
+                showErrorAlert(ex);
+                return;
+            }
+            dmMap.remove(userId);
+            cachedFriends.removeIf(f -> f.id() == userId);
+            if (currentKey != null && !currentKey.group() && currentKey.id() == userId) {
+                showEmptyWelcome();
+            }
+            rebuildOnlineTray();
+            buildConversationList();
+        }));
+    }
+
+    private void showEmptyWelcome() {
+        this.currentKey = null;
+        mainViewPane.setCenter(emptyWelcomeView);
+        rightDrawer.setVisible(false);
+        rightDrawer.setManaged(false);
     }
 
     private void handleReportSpam() {
-        String targetName = "Lưu Chí Hải";
-        String targetUsername = "@chihai_2026";
-        if ("group_project".equals(currentChatId)) {
-            targetName = "Nhóm Đồ Án Java 2026";
-            targetUsername = "@group_project";
+        if (currentKey == null || currentKey.group()) {
+            return;
         }
-        new SpamReportDialog(primaryStage, targetName, targetUsername, reason -> {
-            // Callback đã hiển thị thông báo ghi nhận
-        }).show();
+        DirectConversationSummaryDTO summary = dmMap.get(currentKey.id());
+        UserDTO partner = summary != null ? summary.partner() : null;
+        if (partner == null) {
+            return;
+        }
+        String displayName = partner.fullName() != null && !partner.fullName().isBlank()
+                ? partner.fullName() : "@" + partner.username();
+        new SpamReportDialog(
+                primaryStage,
+                partner.id(),
+                displayName,
+                "@" + partner.username(),
+                api,
+                report -> {
+                }).show();
     }
 
-    private void loadConversation(String chatId) {
-        this.currentChatId = chatId;
-        if (chatId == null || chatId.isEmpty()) {
-            mainViewPane.setCenter(emptyWelcomeView);
-            rightDrawer.setVisible(false);
-            rightDrawer.setManaged(false);
-            return;
+    private void openDirectConversation(UserDTO partner, Long jumpToMsgId) {
+        if (partner == null) return;
+        this.currentKey = ConversationKey.direct(partner.id());
+        DirectConversationSummaryDTO existing = dmMap.get(partner.id());
+        if (existing != null && existing.unreadCount() > 0) {
+            dmMap.put(partner.id(), new DirectConversationSummaryDTO(
+                    existing.partner(), existing.lastMessage(), 0));
+        } else if (existing == null) {
+            dmMap.put(partner.id(), new DirectConversationSummaryDTO(partner, null, 0));
         }
 
         if (mainViewPane.getCenter() != chatConversationView) {
             mainViewPane.setCenter(chatConversationView);
         }
-        if (chatConversationView != null) {
-            chatConversationView.loadConversation(chatId);
-        }
+        chatConversationView.loadDirectConversation(partner, jumpToMsgId);
+        chatConversationView.updateUserOnlineStatus(partner.id(), partner.online());
         rightDrawer.setVisible(isDrawerOpen);
         rightDrawer.setManaged(isDrawerOpen);
-        updateRightDrawerContent();
+        directUserDrawer.setUser(partner);
+        rightDrawer.getChildren().setAll(directUserDrawer);
+        syncDrawerForViewportWidth(getWidth());
+        buildConversationList();
+    }
+
+    private void openGroupConversation(GroupDTO group, Long jumpToMsgId) {
+        if (group == null) return;
+        this.currentKey = ConversationKey.group(group.id());
+        groupUnread.put(group.id(), 0);
+
+        if (mainViewPane.getCenter() != chatConversationView) {
+            mainViewPane.setCenter(chatConversationView);
+        }
+        chatConversationView.loadGroupConversation(group, jumpToMsgId);
+        rightDrawer.setVisible(isDrawerOpen);
+        rightDrawer.setManaged(isDrawerOpen);
+        rightDrawer.getChildren().setAll(groupManagementDrawer);
+        syncDrawerForViewportWidth(getWidth());
+        loadGroupDetailIntoDrawer(group.id());
+        buildConversationList();
+    }
+
+    private void navigateToConversationKey(ConversationKey key, Long jumpToMsgId) {
+        if (key == null) return;
+        if (key.group()) {
+            GroupDTO g = groupMap.get(key.id());
+            if (g != null) {
+                openGroupConversation(g, jumpToMsgId);
+            } else {
+                api.getGroupDetail(key.id()).thenAccept(detail -> Platform.runLater(() -> {
+                    groupMap.put(detail.group().id(), detail.group());
+                    openGroupConversation(detail.group(), jumpToMsgId);
+                }));
+            }
+        } else {
+            DirectConversationSummaryDTO dm = dmMap.get(key.id());
+            UserDTO partner = dm != null ? dm.partner() : cachedFriends.stream()
+                    .filter(f -> f.id() == key.id()).findFirst().orElse(null);
+            if (partner != null) {
+                openDirectConversation(partner, jumpToMsgId);
+            }
+        }
+    }
+
+    private void reloadActiveConversation() {
+        navigateToConversationKey(currentKey, null);
+    }
+
+    private void loadGroupDetailIntoDrawer(long groupId) {
+        api.getGroupDetail(groupId).thenAccept(detail -> Platform.runLater(() -> {
+            groupMap.put(detail.group().id(), detail.group());
+            if (currentKey != null && currentKey.group() && currentKey.id() == groupId) {
+                groupManagementDrawer.setGroupDetail(detail.group(), detail.members(), currentUser.id());
+                chatConversationView.updateGroupHeader(detail.group());
+                if (detail.members() != null) {
+                    for (shared.dto.GroupMemberDTO m : detail.members()) {
+                        chatConversationView.updateUserOnlineStatus(m.userId(), m.online());
+                    }
+                }
+            }
+        }));
     }
 
     /* ==========================================================================
        CỘT 4: RIGHT DRAWER (280px)
        ========================================================================== */
     private void buildRightDrawer() {
-        rightDrawer.setPrefWidth(280);
-        rightDrawer.setMinWidth(280);
-        rightDrawer.setMaxWidth(280);
-        rightDrawer.getStyleClass().add("right-drawer");
+        double savedDrW = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
+        rightDrawer.setPrefWidth(savedDrW);
+        rightDrawer.setMinWidth(savedDrW);
+        rightDrawer.setMaxWidth(savedDrW);
+        rightDrawer.setStyle("-fx-background-color: transparent; -fx-border-width: 0;");
 
-        updateRightDrawerContent();
-    }
-
-    private void updateRightDrawerContent() {
-        if (groupManagementDrawer == null) {
-            groupManagementDrawer = new GroupManagementDrawer(
+        groupManagementDrawer = new GroupManagementDrawer(
                 primaryStage,
                 this::toggleRightDrawer,
                 newName -> {
-                    if (chatConversationView != null) {
-                        chatConversationView.loadConversation(currentChatId);
-                    }
-                },
-                () -> {
-                    MemberAddDialog.show(primaryStage).ifPresent(u -> {
-                        String trimmed = u.trim();
-                        if (!trimmed.isEmpty()) {
-                            groupManagementDrawer.addMember("u_" + System.currentTimeMillis(), trimmed, "@" + trimmed.toLowerCase().replace(" ", "_"));
+                    if (currentKey == null || !currentKey.group()) return;
+                    long gid = currentKey.id();
+                    api.renameGroup(gid, newName).whenComplete((updated, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
                         }
-                    });
+                        groupMap.put(gid, updated);
+                        chatConversationView.updateGroupHeader(updated);
+                        buildConversationList();
+                    }));
                 },
                 () -> {
-                    if (chatConversationView != null) {
-                        chatConversationView.clearHistory();
-                    }
+                    if (currentKey == null || !currentKey.group()) return;
+                    long gid = currentKey.id();
+                    MemberAddDialog.show(primaryStage, gid, api, added -> loadGroupDetailIntoDrawer(gid));
+                },
+                targetUserId -> {
+                    if (currentKey == null || !currentKey.group()) return;
+                    long gid = currentKey.id();
+                    api.assignGroupAdmin(gid, targetUserId).whenComplete((member, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
+                        }
+                        loadGroupDetailIntoDrawer(gid);
+                    }));
+                },
+                targetUserId -> {
+                    if (currentKey == null || !currentKey.group()) return;
+                    long gid = currentKey.id();
+                    api.removeGroupMember(gid, targetUserId).whenComplete((v, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
+                        }
+                        loadGroupDetailIntoDrawer(gid);
+                    }));
+                },
+                () -> {
+                    if (currentKey == null || !currentKey.group()) return;
+                    long gid = currentKey.id();
+                    api.leaveGroup(gid).whenComplete((res, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
+                        }
+                        groupMap.remove(gid);
+                        showEmptyWelcome();
+                        buildConversationList();
+                    }));
                 }
-            );
-        }
+        );
 
-        if (directUserDrawer == null) {
-            directUserDrawer = new UserDirectDrawer(
+        groupManagementDrawer.setOnOpenDirectByUserId(this::openDirectByUserId);
+        groupManagementDrawer.setOnBlockUserById(this::blockUserById);
+
+        directUserDrawer = new UserDirectDrawer(
                 primaryStage,
                 this::toggleRightDrawer,
                 this::handleReportSpam,
                 () -> {
-                    if (chatConversationView != null) {
+                    if (currentKey == null || currentKey.group()) return;
+                    long partnerId = currentKey.id();
+                    api.clearDmHistory(partnerId).whenComplete((cutoff, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
+                        }
                         chatConversationView.clearHistory();
-                    }
+                        refreshDmSummaryList();
+                    }));
                 },
                 () -> {
-                    Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                    JavaFXTheme.applyDialogTheme(alert);
-                    alert.setTitle("Đã chặn");
-                    alert.setHeaderText(null);
-                    alert.setContentText("Đã đưa người dùng vào danh sách chặn thành công (Mục 8.d).");
-                    alert.showAndWait();
-                    loadConversation("group_project");
+                    if (currentKey == null || currentKey.group()) return;
+                    long partnerId = currentKey.id();
+                    api.blockUser(partnerId).whenComplete((blockedId, ex) -> Platform.runLater(() -> {
+                        if (ex != null) {
+                            showErrorAlert(ex);
+                            return;
+                        }
+                        dmMap.remove(partnerId);
+                        cachedFriends.removeIf(f -> f.id() == partnerId);
+                        showEmptyWelcome();
+                        buildConversationList();
+                    }));
                 }
-            );
+        );
+        VBox.setVgrow(groupManagementDrawer, Priority.ALWAYS);
+        VBox.setVgrow(directUserDrawer, Priority.ALWAYS);
+    }
+
+    /* ==========================================================================
+       XỬ LÝ PUSH REALTIME
+       ========================================================================== */
+    private void handleIncomingDm(DirectMessageDTO msg) {
+        if (msg == null) return;
+        long partnerId = msg.senderId() == currentUser.id() ? msg.receiverId() : msg.senderId();
+        boolean isActive = isChatMode && currentKey != null && !currentKey.group() && currentKey.id() == partnerId;
+        if (isActive) {
+            chatConversationView.appendIncomingDm(msg);
+        }
+        refreshDmSummaryList();
+    }
+
+    private void refreshDmSummaryList() {
+        api.listDmConversations().thenAccept(list -> Platform.runLater(() -> {
+            dmMap.clear();
+            for (DirectConversationSummaryDTO s : list) {
+                if (isChatMode && currentKey != null && !currentKey.group()
+                        && currentKey.id() == s.partner().id()) {
+                    dmMap.put(s.partner().id(), new DirectConversationSummaryDTO(
+                            s.partner(), s.lastMessage(), 0));
+                } else {
+                    dmMap.put(s.partner().id(), s);
+                }
+            }
+            if (isChatMode && txtSearch.getText().trim().isEmpty()) {
+                buildConversationList();
+            }
+        }));
+    }
+
+    private void handleIncomingGroupMessage(GroupMessageDTO msg) {
+        if (msg == null) return;
+        long gid = msg.groupId();
+        String sender = msg.senderFullName() != null && !msg.senderFullName().isBlank()
+                ? msg.senderFullName() : "@" + msg.senderUsername();
+        groupLastSnippet.put(gid, sender + ": " + msg.content());
+        groupLastTime.put(gid, msg.createdAtIso());
+
+        boolean isActive = isChatMode && currentKey != null && currentKey.group() && currentKey.id() == gid;
+        if (isActive) {
+            chatConversationView.appendIncomingGroupMessage(msg);
+            groupUnread.put(gid, 0);
+        } else if (msg.senderId() != currentUser.id()) {
+            groupUnread.merge(gid, 1, Integer::sum);
+        }
+        if (isChatMode && txtSearch.getText().trim().isEmpty()) {
+            buildConversationList();
+        }
+    }
+
+    private void handleFriendStatusPush(FriendStatusPushDTO status) {
+        if (status == null) return;
+        DirectConversationSummaryDTO dm = dmMap.get(status.userId());
+        if (dm != null) {
+            UserDTO p = dm.partner();
+            UserDTO updatedPartner = new UserDTO(
+                    p.id(), p.username(), p.fullName(), p.address(), p.dobIso(),
+                    p.gender(), p.email(), p.status(), p.role(),
+                    status.online(),
+                    status.lastSeenAtIso() != null ? status.lastSeenAtIso() : p.lastSeenAtIso(),
+                    p.createdAtIso());
+            dmMap.put(status.userId(), new DirectConversationSummaryDTO(
+                    updatedPartner, dm.lastMessage(), dm.unreadCount()));
+            if (currentKey != null && !currentKey.group() && currentKey.id() == status.userId()) {
+                chatConversationView.updatePartnerStatus(status);
+                directUserDrawer.setUser(updatedPartner);
+            }
+        }
+        if (chatConversationView != null) {
+            chatConversationView.updateUserOnlineStatus(status.userId(), status.online());
+        }
+        if (friendsManagementView != null) {
+            friendsManagementView.applyFriendStatus(status);
+        }
+        if (isChatMode && txtSearch.getText().trim().isEmpty()) {
+            buildConversationList();
+        }
+    }
+
+    private void handleGroupUpdatedPush(GroupUpdatedPushDTO update) {
+        if (update == null || update.group() == null) return;
+        long gid = update.group().id();
+        if ("MEMBER_REMOVED".equals(update.eventType())
+                && update.affectedUserId() != null
+                && update.affectedUserId() == currentUser.id()) {
+            groupMap.remove(gid);
+            if (currentKey != null && currentKey.group() && currentKey.id() == gid) {
+                showEmptyWelcome();
+                JavaFXTheme.showInfoAlert(primaryStage, "Thông báo nhóm", null,
+                        "Bạn đã bị xóa khỏi nhóm \"" + update.group().groupName() + "\".");
+            }
+            if (isChatMode) {
+                buildConversationList();
+            }
+            return;
         }
 
-        if (currentChatId != null && currentChatId.startsWith("group")) {
-            groupManagementDrawer.setGroupName("group_project".equals(currentChatId) ? "Nhóm Đồ Án Java 2026" : "Nhóm Thể Thao Cuối Tuần");
-            rightDrawer.getChildren().setAll(groupManagementDrawer);
-        } else if (currentChatId != null && currentChatId.startsWith("user")) {
-            if ("user_chihai".equals(currentChatId)) {
-                directUserDrawer.setUser("Lưu Chí Hải", "@chihai_2026", "chihai@student.fit.hcmus.edu.vn", "Thành viên A (Admin DB)", true, "#10B981", "CH");
-            } else if ("user_lananh".equals(currentChatId)) {
-                directUserDrawer.setUser("Nguyễn Lan Anh", "@lananh_it", "lananh@student.fit.hcmus.edu.vn", "Thành viên đồ án", false, "#EC4899", "LA");
-            } else if ("user_hoangnam".equals(currentChatId)) {
-                directUserDrawer.setUser("Lê Hoàng Nam", "@hoangnam_coder", "hoangnam@student.fit.hcmus.edu.vn", "Thành viên đồ án", true, "#8B5CF6", "HN");
-            } else {
-                directUserDrawer.setUser("Phạm Đức Huy", "@duchuy_dev", "duchuy@student.fit.hcmus.edu.vn", "Thành viên đồ án", true, "#F59E0B", "DH");
-            }
-            rightDrawer.getChildren().setAll(directUserDrawer);
-        } else {
-            rightDrawer.getChildren().setAll(groupManagementDrawer);
+        groupMap.put(gid, update.group());
+        if (currentKey != null && currentKey.group() && currentKey.id() == gid) {
+            loadGroupDetailIntoDrawer(gid);
         }
+        if (isChatMode && txtSearch.getText().trim().isEmpty()) {
+            buildConversationList();
+        }
+    }
+
+    private void showErrorAlert(Throwable ex) {
+        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+        JavaFXTheme.showInfoAlert(primaryStage, "Thông báo", null, cause.getMessage());
     }
 
     public void toggleSidebar() {
         isSidebarOpen = !isSidebarOpen;
+        if (chatConversationView != null) {
+            chatConversationView.setSidebarActive(isSidebarOpen);
+        }
+        double targetW = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.sidebarWidth", DEFAULT_SIDEBAR_WIDTH)));
         if (isSidebarOpen) {
-            JavaFXTheme.animateLeftDrawerOpen(subSidebar, 300);
+            JavaFXTheme.animateLeftDrawerOpen(subSidebar, targetW);
         } else {
-            JavaFXTheme.animateLeftDrawerClose(subSidebar, 300, () -> {
+            JavaFXTheme.animateLeftDrawerClose(subSidebar, targetW, () -> {
                 subSidebar.setVisible(false);
                 subSidebar.setManaged(false);
             });
         }
     }
 
+    void previewDirectWorkspace(
+            List<DirectConversationSummaryDTO> dms,
+            List<GroupDTO> groups,
+            List<UserDTO> friends,
+            UserDTO activePartner,
+            List<ChatConversationView.MessageItem> messages,
+            List<ChatConversationView.SharedMediaItem> sharedMedia) {
+        dmMap.clear();
+        if (dms != null) {
+            for (DirectConversationSummaryDTO s : dms) {
+                dmMap.put(s.partner().id(), s);
+            }
+        }
+        groupMap.clear();
+        if (groups != null) {
+            for (GroupDTO g : groups) {
+                groupMap.put(g.id(), g);
+            }
+        }
+        cachedFriends.clear();
+        if (friends != null) {
+            cachedFriends.addAll(friends);
+        }
+        rebuildOnlineTray();
+        buildConversationList();
+        if (activePartner != null) {
+            this.currentKey = ConversationKey.direct(activePartner.id());
+            if (mainViewPane.getCenter() != chatConversationView) {
+                mainViewPane.setCenter(chatConversationView);
+            }
+            String displayName = activePartner.fullName() != null && !activePartner.fullName().isBlank()
+                    ? activePartner.fullName() : "@" + activePartner.username();
+            chatConversationView.setPreviewHeader(
+                    displayName,
+                    activePartner.online() ? "Đang trực tuyến · @" + activePartner.username() : "Ngoại tuyến",
+                    UserUiModel.initials(displayName),
+                    activePartner.online());
+            if (messages != null) {
+                chatConversationView.getMessagesList().setAll(messages);
+            }
+            directUserDrawer.setUser(activePartner);
+            if (sharedMedia != null) {
+                directUserDrawer.setSharedMedia(sharedMedia);
+            }
+            rightDrawer.setVisible(true);
+            rightDrawer.setManaged(true);
+            rightDrawer.getChildren().setAll(directUserDrawer);
+            buildConversationList();
+        }
+    }
+
     private void toggleRightDrawer() {
+        autoCollapsedDrawer = false;
         isDrawerOpen = !isDrawerOpen;
+        if (chatConversationView != null) {
+            chatConversationView.setDrawerActive(isDrawerOpen);
+        }
+        double targetW = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
         if (isDrawerOpen) {
-            JavaFXTheme.animateDrawerOpen(rightDrawer, 280);
+            JavaFXTheme.animateDrawerOpen(rightDrawer, targetW);
         } else {
-            JavaFXTheme.animateDrawerClose(rightDrawer, 280, null);
+            JavaFXTheme.animateDrawerClose(rightDrawer, targetW, null);
         }
     }
 }

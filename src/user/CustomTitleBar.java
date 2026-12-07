@@ -57,28 +57,31 @@ public class CustomTitleBar extends HBox {
         this.stage = stage;
         this.onLockAction = onLockAction;
 
-        setPrefHeight(32);
-        setMinHeight(32);
-        setMaxHeight(32);
+        setPrefHeight(34);
+        setMinHeight(34);
+        setMaxHeight(34);
         setAlignment(Pos.CENTER_LEFT);
         setStyle(
             "-fx-background-color: -bg-nav-rail; " +
             "-fx-border-color: transparent transparent -border-subtle transparent; " +
             "-fx-border-width: 0 0 1px 0; " +
-            "-fx-padding: 0 0 0 12px;"
+            "-fx-padding: 0 0 0 14px;"
         );
 
-        // 1. Icon & Tiêu đề ứng dụng bên trái
+        // 1. Icon vuông bo góc 6px & Tiêu đề ứng dụng bên trái chuẩn Figma
         HBox titleBox = new HBox(8);
         titleBox.setAlignment(Pos.CENTER_LEFT);
 
         StackPane iconBadge = new StackPane();
-        Circle c = new Circle(9, Color.web("#4E6BF2"));
-        SVGPath svgIcon = JavaFXTheme.createSvgIcon(JavaFXTheme.SVG_MESSAGE, 0.55, "#FFFFFF");
-        iconBadge.getChildren().addAll(c, svgIcon);
+        iconBadge.setPrefSize(20, 20);
+        iconBadge.setMinSize(20, 20);
+        iconBadge.setMaxSize(20, 20);
+        iconBadge.setStyle("-fx-background-color: -accent-primary; -fx-background-radius: 6px;");
+        Node svgIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 11, JavaFXTheme.IconTone.ON_ACCENT);
+        iconBadge.getChildren().add(svgIcon);
 
         lblTitle.setText(titleText);
-        lblTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: -text-muted;");
+        lblTitle.setStyle("-fx-font-size: 12px; -fx-font-weight: 500; -fx-text-fill: -text-secondary;");
 
         titleBox.getChildren().addAll(iconBadge, lblTitle);
 
@@ -110,18 +113,18 @@ public class CustomTitleBar extends HBox {
         configureControlBtn(btnMax, isCustomMaximized ? "Khôi phục" : "Phóng to", this::toggleMaximize);
         btnMax.setStyle("-fx-background-color: transparent; -fx-pref-width: 44px; -fx-pref-height: 32px; -fx-cursor: hand; -fx-padding: 0;");
 
-        btnClose.setGraphic(createCloseGraphic(Color.web("#C4C7D0")));
+        btnClose.setGraphic(createCloseGraphic(null));
         configureControlBtn(btnClose, "Đóng (Alt+F4)", stage::close);
         btnClose.setStyle("-fx-background-color: transparent; -fx-pref-width: 44px; -fx-pref-height: 32px; -fx-cursor: hand; -fx-padding: 0;");
 
-        // Hover effect cho nút Đóng (Đỏ rực chuẩn Windows / Discord)
+        // Hover effect cho nút Đóng (Đỏ rực chuẩn Windows)
         btnClose.setOnMouseEntered(e -> {
             btnClose.setStyle("-fx-background-color: #E81123; -fx-pref-width: 44px; -fx-pref-height: 32px; -fx-cursor: hand; -fx-padding: 0;");
             btnClose.setGraphic(createCloseGraphic(Color.WHITE));
         });
         btnClose.setOnMouseExited(e -> {
             btnClose.setStyle("-fx-background-color: transparent; -fx-pref-width: 44px; -fx-pref-height: 32px; -fx-cursor: hand; -fx-padding: 0;");
-            btnClose.setGraphic(createCloseGraphic(Color.web("#C4C7D0")));
+            btnClose.setGraphic(createCloseGraphic(null));
         });
 
         // Hover effect cho các nút thông thường
@@ -274,15 +277,15 @@ public class CustomTitleBar extends HBox {
 
     private Node createMinimizeGraphic() {
         Rectangle line = new Rectangle(10, 1.2);
-        line.setFill(Color.web("#C4C7D0"));
+        line.getStyleClass().add("titlebar-icon-fill");
         return line;
     }
 
     private Node createMaximizeGraphic() {
         Rectangle rect = new Rectangle(10, 10);
         rect.setFill(Color.TRANSPARENT);
-        rect.setStroke(Color.web("#C4C7D0"));
-        rect.setStrokeWidth(1.0);
+        rect.getStyleClass().add("titlebar-icon-stroke");
+        rect.setStrokeWidth(1.1);
         return rect;
     }
 
@@ -290,8 +293,8 @@ public class CustomTitleBar extends HBox {
         SVGPath path = new SVGPath();
         path.setContent("M 2.5 2.5 V 0.5 H 9.5 V 7.5 H 7.5 M 0.5 2.5 H 7.5 V 9.5 H 0.5 Z");
         path.setFill(Color.TRANSPARENT);
-        path.setStroke(Color.web("#C4C7D0"));
-        path.setStrokeWidth(1.0);
+        path.getStyleClass().add("titlebar-icon-stroke");
+        path.setStrokeWidth(1.1);
         return path;
     }
 
@@ -299,15 +302,19 @@ public class CustomTitleBar extends HBox {
         SVGPath path = new SVGPath();
         path.setContent("M 0.5 0.5 L 9.5 9.5 M 9.5 0.5 L 0.5 9.5");
         path.setFill(Color.TRANSPARENT);
-        path.setStroke(strokeColor);
-        path.setStrokeWidth(1.15);
+        if (strokeColor != null) {
+            path.setStroke(strokeColor);
+        } else {
+            path.getStyleClass().add("titlebar-icon-stroke");
+        }
+        path.setStrokeWidth(1.2);
         return path;
     }
 
     private Node createLockGraphic() {
         SVGPath path = new SVGPath();
         path.setContent("M 2 4.5 V 2.5 C 2 1.1 3.1 0 4.5 0 C 5.9 0 7 1.1 7 2.5 V 4.5 H 8 C 8.6 4.5 9 4.9 9 5.5 V 10 C 9 10.6 8.6 11 8 11 H 1 C 0.4 11 0 10.6 0 10 V 5.5 C 0 4.9 0.4 4.5 1 4.5 H 2 Z M 3 4.5 H 6 V 2.5 C 6 1.7 5.3 1 4.5 1 C 3.7 1 3 1.7 3 2.5 V 4.5 Z");
-        path.setFill(Color.web("#8E929B"));
+        path.getStyleClass().add("titlebar-icon-fill");
         return path;
     }
 
@@ -318,7 +325,7 @@ public class CustomTitleBar extends HBox {
 
     private void applyControlHover(Button btn) {
         btn.setOnMouseEntered(e -> btn.setStyle(
-            "-fx-background-color: rgba(255, 255, 255, 0.08); " +
+            "-fx-background-color: -bg-hover; " +
             "-fx-pref-width: " + (btn == btnLock ? "38px" : "44px") + "; " +
             "-fx-pref-height: 32px; " +
             "-fx-cursor: hand; " +
