@@ -141,6 +141,24 @@ Ví dụ:
 {"action":"ADMIN_USER_CHANGE_STATUS","status":"SUCCESS","error":null,"payload":{"user":{"id":7,"username":"ngoc.vo","status":"LOCKED","online":false},"sessionRevoked":true}}
 ```
 
+### 2.8 Payload Admin H4 (Nhóm, Spam, Thống kê)
+
+Payload request sai kiểu → `ERROR` "Dữ liệu yêu cầu không hợp lệ."; "tùy chọn" nghĩa là chấp nhận `null` hoặc `{}`. Server chỉ nhận tham số làm đổi phép tính hoặc tập dữ liệu (khoảng ngày, năm, `groupId`, `reportId`); **lọc chuỗi, lọc số `=`/`<`/`>` và sắp xếp theo cột do Client thực hiện**.
+
+| Action | Payload request | Payload `SUCCESS` | Thứ tự mặc định |
+| :--- | :--- | :--- | :--- |
+| `ADMIN_GROUP_LIST` | không dùng | `{"groups": [GroupDTO...]}` | `created_at DESC, id DESC` |
+| `ADMIN_GROUP_DETAIL` | `AdminGroupRefDTO` | `{"group": GroupDTO, "members": [GroupMemberDTO...]}` | Admin nhóm trước, rồi `lower(full_name), user_id` |
+| `ADMIN_SPAM_LIST` | `AdminDateRangeDTO` (tùy chọn) | `{"reports": [SpamReportDTO...]}` | `created_at DESC, id DESC` |
+| `ADMIN_SPAM_LOCK_USER` | `AdminSpamLockDTO` | `{"reportId": 3, "user": UserDTO, "sessionRevoked": true/false}` | — |
+| `ADMIN_NEW_USERS_STATS` | `AdminDateRangeDTO` (tùy chọn) | `{"users": [UserDTO...]}` | `created_at DESC, id DESC` |
+| `ADMIN_FRIEND_STATS` | không dùng | `{"stats": [FriendStatsDTO...]}` | `lower(full_name), id` |
+| `ADMIN_ACTIVE_USERS_STATS` | `AdminDateRangeDTO` (tùy chọn) | `{"stats": [ActiveUserStatsDTO...]}` | `lower(full_name), id` |
+| `ADMIN_CHART_REGISTRATIONS` | `AdminYearDTO` (tùy chọn) | `{"year": 2026, "months": [MonthCountDTO x 12], "years": [2026, 2025]}` | tháng 1 → 12 |
+| `ADMIN_CHART_ACTIVITY` | `AdminYearDTO` (tùy chọn) | như trên | tháng 1 → 12 |
+
+Quy ước: `year = null` → năm hiện tại (giờ VN), hợp lệ 1900–2100; `years` giảm dần; thành viên nhóm `DELETED` bị loại khỏi `members` và `memberCount`; thời điểm và khoảng ngày như §2.7.
+
 ---
 
 ## 3. Danh mục DTO (`src/shared/dto/`)
@@ -168,4 +186,8 @@ Ví dụ:
 - `AdminPasswordResetDTO(userId, newPassword)`
 - `AdminUserRefDTO(userId, limit)`
 - `AdminLoginHistoryFilterDTO(username, fromDate, toDate, limit)`
+- `AdminDateRangeDTO(fromDate, toDate)`
+- `AdminGroupRefDTO(groupId)`
+- `AdminSpamLockDTO(reportId)`
+- `AdminYearDTO(year)`
 - `AccountLockedPushDTO(status, message)`

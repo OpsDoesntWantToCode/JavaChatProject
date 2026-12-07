@@ -201,7 +201,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 
 ### 4.3 Giai đoạn 2 — Nghiệp vụ Backend DAO & Service (Ngày 4–7)
 - [x] **Task H3 (Hải):** `AdminUserDAO`, `AdminUserService` (lọc/sắp xếp, CRUD, soft delete, khóa/mở khóa + `pg_advisory_xact_lock(-1)`, reset password, lịch sử đăng nhập & bạn bè) + `AdminUserServiceTest`.
-- [ ] **Task H4 (Hải):** `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler` (nhóm chat/thành viên/admin, spam + khóa nhanh ngắt phiên, thống kê đăng ký mới, FOF, người dùng hoạt động, 2 biểu đồ 12 tháng) + `AdminStatsServiceTest`.
+- [x] **Task H4 (Hải):** `AdminStatsDAO`, `AdminStatsService`, `AdminRequestHandler` (nhóm chat/thành viên/admin, spam + khóa nhanh ngắt phiên, thống kê đăng ký mới, FOF, người dùng hoạt động, 2 biểu đồ 12 tháng) + `AdminStatsServiceTest`.
 - [ ] **Task M2 (Minh):** `UserDAO`, `MailService` (Jakarta Mail SMTP), `AuthService` (đăng ký, đăng nhập phân quyền `USER`/`ADMIN`, `OPEN_APP` UUID idempotent, đổi mật khẩu, quên mật khẩu, cập nhật hồ sơ) + `AuthServiceTest`.
 - [ ] **Task M3 (Minh):** `FriendDAO`, `FriendService` (bạn bè/online, kết bạn, đồng ý/từ chối transaction, hủy kết bạn, block transaction + chặn tìm/kết bạn lại, push lời mời) + `FriendServiceTest`.
 - [ ] **Task M4 (Minh):** `DirectChatDAO`, `SpamReportDAO`, `LlmService` (`HttpClient` chuẩn OpenAI), `DirectChatService` (1-1 realtime/offline, watermark xóa 1 phía, tìm kiếm cục bộ & toàn cục, spam) + `DirectChatServiceTest`.

@@ -344,12 +344,12 @@ mvn -q test
 
 ## 10. Tiêu chí hoàn thành
 
-- [ ] `AdminHandlers` đã đổi tên thành `AdminRequestHandler`; 17 action Admin (8 H3 + 9 H4) đăng ký qua `AdminRequestHandler.registerAll`, H4 trả đúng payload mục 4; test H3 vẫn xanh.
-- [ ] Toàn bộ SQL trong `AdminStatsDAO`, chỉ `PreparedStatement` với `?`; không đọc khóa mã hóa hay nội dung tin nhắn.
-- [ ] Khóa từ báo cáo spam đi qua `AdminUserService.changeStatus`: không khóa nhầm người báo cáo, giữ bảo vệ Admin cuối cùng, user đang online bị ngắt phiên và nhận `PUSH_ACCOUNT_LOCKED`.
-- [ ] FOF loại bản thân, bạn trực tiếp và `DELETED` ở mọi nút; biểu đồ luôn đủ 12 tháng; `OPEN_APP` không đếm trùng cùng `session_id`.
-- [ ] Hai lớp test ở mục 9 xanh trên `java_chat_test`; `mvn -q test` toàn dự án không đỏ.
-- [ ] Đã làm 8.1, 8.2 và 8.5 (Minh đã đồng ý 04/12/2026). `schema.md` §4.5 đã cập nhật ở `26de86d`.
+- [x] `AdminHandlers` đã đổi tên thành `AdminRequestHandler`; 17 action Admin (8 H3 + 9 H4) đăng ký qua `AdminRequestHandler.registerAll`, H4 trả đúng payload mục 4; test H3 vẫn xanh.
+- [x] Toàn bộ SQL trong `AdminStatsDAO`, chỉ `PreparedStatement` với `?`; không đọc khóa mã hóa hay nội dung tin nhắn.
+- [x] Khóa từ báo cáo spam đi qua `AdminUserService.changeStatus`: không khóa nhầm người báo cáo, giữ bảo vệ Admin cuối cùng, user đang online bị ngắt phiên và nhận `PUSH_ACCOUNT_LOCKED`.
+- [x] FOF loại bản thân, bạn trực tiếp và `DELETED` ở mọi nút; biểu đồ luôn đủ 12 tháng; `OPEN_APP` không đếm trùng cùng `session_id`.
+- [x] Hai lớp test ở mục 9 xanh trên `java_chat_test`; `mvn -q test` toàn dự án không đỏ.
+- [x] Đã làm 8.1, 8.2 và 8.5 (Minh đã đồng ý 04/12/2026). `schema.md` §4.5 đã cập nhật ở `26de86d`.
 
 ## 11. Rủi ro và giới hạn đã biết
 
