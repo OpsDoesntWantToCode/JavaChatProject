@@ -86,7 +86,7 @@ public final class AdminNavigation extends VBox {
         }
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
-        Label footer = new Label("Java Chat System\nBản xem trước giao diện");
+        Label footer = new Label("Java Chat System\nPhân hệ quản trị");
         footer.getStyleClass().add("sidebar-footer");
         getChildren().addAll(spacer, footer);
 

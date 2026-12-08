@@ -223,3 +223,22 @@
 .admin-root .scroll-bar .thumb, .admin-dialog .scroll-bar .thumb { -fx-background-color: -admin-control-border; -fx-background-radius: 5; }
 .admin-root .scroll-bar .increment-arrow, .admin-root .scroll-bar .decrement-arrow,
 .admin-dialog .scroll-bar .increment-arrow, .admin-dialog .scroll-bar .decrement-arrow { -fx-background-color: -admin-muted; }
+
+/* Màn đăng nhập quản trị (H5) */
+.login-root { -fx-background-color: -admin-bg; -fx-alignment: center; }
+.login-card { -fx-background-color: -admin-surface; -fx-background-radius: 12; -fx-border-color: -admin-border; -fx-border-radius: 12; -fx-padding: 32; }
+.login-title { -fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: -admin-text; }
+.login-root .text-field, .login-root .password-field {
+    -fx-background-color: -admin-surface;
+    -fx-text-fill: -admin-text;
+    -fx-prompt-text-fill: -admin-muted;
+    -fx-border-color: -admin-control-border;
+    -fx-border-width: 2;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-min-height: 32;
+}
+.login-root .text-field:focused, .login-root .password-field:focused { -fx-border-color: -admin-accent; }
+.login-root .label { -fx-text-fill: -admin-text; }
+.login-root .muted, .login-root .page-description, .login-root .breadcrumb { -fx-text-fill: -admin-muted; }
+.login-root .validation-message { -fx-text-fill: -admin-danger; }

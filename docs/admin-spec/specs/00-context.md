@@ -63,3 +63,13 @@
 14. **Biểu đồ:** phản hồi `{year, months[12], years}`; `year = null` → năm hiện tại.
 15. **Thành viên nhóm `DELETED`:** loại khỏi chi tiết nhóm và `memberCount`; giữ `LOCKED`.
 16. **Tên handler (04/12/2026, Minh đồng ý):** theo `plan.md`, `AdminRequestHandler` là cổng vào duy nhất của phân hệ Admin (đổi tên từ `AdminHandlers`), đối xứng `UserRequestHandler`; handler theo nhóm: `AdminUserHandlers` (H3), `AdminStatsHandlers` (H4).
+
+**Đã chốt khi viết spec H5 (07/12/2026, chi tiết ở [h5-admin-socket-client.md](h5-admin-socket-client.md) §1):**
+17. **Lớp kết nối:** `admin.AdminSocketClient` riêng theo khuôn `UserSocketClient` nhưng gọn hơn; không import `user.*`, `javafx.*`.
+18. **API:** `admin.AdminServiceClient` có 17 hàm `ADMIN_*` + `login`/`logout`, trả `CompletableFuture`; H6 chỉ nối UI.
+19. **Mất kết nối:** không tự kết nối lại, không giữ mật khẩu; quay về màn đăng nhập với thông báo, giữ username.
+20. **Màn đăng nhập:** một Stage 1000×700, đổi root giữa `AdminLoginDialog` và `AdminMainView`.
+21. **Kiểm thử:** Server giả trong `test/admin/` + checklist thủ công với Server thật ngay trong H5.
+22. **`OPEN_APP`:** `AuthService.login` chỉ ghi `OPEN_APP` khi `clientType = "USER"`; Admin vẫn ghi `login_history` (Hải sửa, Minh review).
+23. **Chạy Admin:** không sửa `pom.xml`; `java -jar target/Admin.jar` hoặc Run `AdminLauncher`.
+24. **UI H5:** header danh tính thật, Đăng xuất thật; bỏ chữ "mẫu"/"xem trước"; 9 màn giữ `AdminDemoData` tới H6.
