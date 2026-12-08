@@ -209,7 +209,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 
 ### 4.4 Giai đoạn 3 — Nối Giao diện Client ↔ TCP Server (Ngày 8–10)
 - [x] **Task H5 (Hải):** `AdminSocketClient`, `AdminLoginDialog` (`role = 'ADMIN'`), `AdminLauncher`, cập nhật `AdminApplication` & `AdminMainView`.
-- [ ] **Task H6 (Hải):** Nối toàn bộ 9 màn hình Admin (`src/admin/`) từ `AdminDemoData` sang `AdminSocketClient`.
+- [x] **Task H6 (Hải):** Nối toàn bộ 9 màn hình Admin (`src/admin/`) từ `AdminDemoData` sang `AdminSocketClient`.
 - [x] **Task M6 (Minh):** `UserSocketClient` (background push listener + giữ `session_id` UUID khi reconnect), nối Auth/Hồ sơ/Quên mật khẩu (`src/user/`).
 - [x] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
 
