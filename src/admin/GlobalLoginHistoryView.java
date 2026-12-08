@@ -3,14 +3,12 @@ package admin;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -19,52 +17,54 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import shared.dto.AdminLoginHistoryFilterDTO;
 
-/** A4 và bảng lịch sử theo user ở A3; cùng nguồn sự kiện, chỉ khác phạm vi. */
-final class GlobalLoginHistoryView extends VBox implements AutoCloseable
+/** A4 và bảng lịch sử theo user ở A3; cùng nguồn dữ liệu, chỉ khác phạm vi. */
+final class GlobalLoginHistoryView extends VBox implements AdminPage
 {
-    private final AdminDemoData data;
+    private static final String NOTE_TRUNCATED =
+            " · Đang hiển thị %d lượt mới nhất; thu hẹp bộ lọc hoặc tăng số dòng để xem cũ hơn.";
+
+    private final AdminServiceClient service;
     private final Long userId;
-    private final ObservableList<AdminDemoData.LoginEvent> rows = FXCollections.observableArrayList();
-    private final FilteredList<AdminDemoData.LoginEvent> filtered = new FilteredList<>(rows);
+    private final ObservableList<AdminRows.LoginRow> rows = FXCollections.observableArrayList();
     private final TextField username = new TextField();
-    private final DatePicker from = AdminDateRange.picker("login-from");
-    private final DatePicker to = AdminDateRange.picker("login-to");
+    private final DatePicker from = AdminTableSupport.picker("login-from");
+    private final DatePicker to = AdminTableSupport.picker("login-to");
+    private final ComboBox<Integer> limit;
     private final Label error = new Label();
     private final Label count = new Label();
-    private final ListChangeListener<UserRow> userListener = change -> reload();
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
+    private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
+    private String lastKey;
 
-    GlobalLoginHistoryView(AdminDemoData data)
+    GlobalLoginHistoryView(AdminServiceClient service)
     {
-        this(data, null);
+        this(service, null);
     }
 
-    GlobalLoginHistoryView(AdminDemoData data, Long userId)
+    GlobalLoginHistoryView(AdminServiceClient service, Long userId)
     {
-        this.data = data;
+        this.service = service;
         this.userId = userId;
-        if (userId != null)
-        {
-            data.user(userId);
-        }
+        limit = AdminTableSupport.limitBox(userId == null ? "login-limit" : "user-login-limit");
         setId("login-history");
         getStyleClass().add("admin-data-view");
         setSpacing(12);
         setMinSize(0, 0);
-        TableView<AdminDemoData.LoginEvent> table = new TableView<>();
+        TableView<AdminRows.LoginRow> table = new TableView<>();
         AdminTableSupport.prepare(table, "login-history-table", "Lịch sử đăng nhập",
                 "Không có lịch sử đăng nhập phù hợp.");
-        TableColumn<AdminDemoData.LoginEvent, OffsetDateTime> time = AdminTableSupport.column(
-                "Thời gian đăng nhập", AdminDemoData.LoginEvent::occurredAt, 210,
-                UserManagementView::formatDate);
-        TableColumn<AdminDemoData.LoginEvent, String> account = AdminTableSupport.column(
-                "Tên đăng nhập", event -> data.user(event.userId()).username(), 180, value -> value);
-        TableColumn<AdminDemoData.LoginEvent, String> name = AdminTableSupport.column(
-                "Họ tên", event -> data.user(event.userId()).fullName(), 210, value -> value);
+        TableColumn<AdminRows.LoginRow, OffsetDateTime> time = AdminTableSupport.column(
+                "Thời gian đăng nhập", AdminRows.LoginRow::loginTime, 210, AdminFormat::dateTime);
+        TableColumn<AdminRows.LoginRow, String> account = AdminTableSupport.column(
+                "Tên đăng nhập", AdminRows.LoginRow::username, 180, value -> value);
+        TableColumn<AdminRows.LoginRow, String> name = AdminTableSupport.column(
+                "Họ tên", AdminRows.LoginRow::fullName, 210, value -> value);
         table.getColumns().setAll(List.of(time, account, name));
         time.setSortType(TableColumn.SortType.DESCENDING);
         table.getSortOrder().add(time);
-        SortedList<AdminDemoData.LoginEvent> sorted = new SortedList<>(filtered);
+        SortedList<AdminRows.LoginRow> sorted = new SortedList<>(rows);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
 
@@ -74,78 +74,97 @@ final class GlobalLoginHistoryView extends VBox implements AutoCloseable
         clear.setId("login-clear");
         clear.getStyleClass().add("secondary-button");
         clear.setOnAction(event -> clearFilters());
-        FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Tên đăng nhập", username),
-                AdminTableSupport.field("Từ ngày", from), AdminTableSupport.field("Đến ngày", to), clear);
+        FlowPane filters = userId == null
+                ? new FlowPane(10, 8, AdminTableSupport.field("Tên đăng nhập", username),
+                        AdminTableSupport.field("Từ ngày", from), AdminTableSupport.field("Đến ngày", to),
+                        AdminTableSupport.field("Số dòng tối đa", limit), clear)
+                : new FlowPane(10, 8, AdminTableSupport.field("Số dòng tối đa", limit));
         filters.setAlignment(Pos.BOTTOM_LEFT);
-        if (userId == null)
-        {
-            getChildren().add(filters);
-        }
         error.setId("login-error");
         error.getStyleClass().add("validation-message");
         error.setWrapText(true);
         error.setAccessibleText("Lỗi bộ lọc lịch sử đăng nhập");
+        AdminTableSupport.showError(error, null);
         count.setId("login-count");
         count.getStyleClass().add("muted");
-        Label note = new Label("Lịch sử mẫu · Giữ cả dữ liệu của tài khoản đã khóa/xóa.");
+        count.setWrapText(true);
+        Label note = new Label("Giữ cả lịch sử của tài khoản đã khóa/xóa. Mới nhất trước.");
         note.setWrapText(true);
-        note.getStyleClass().add("demo-note");
-        getChildren().addAll(error, count, table, note);
+        note.getStyleClass().add("muted");
+        getChildren().addAll(filters, error, count, table, note);
         VBox.setVgrow(table, Priority.ALWAYS);
-        username.textProperty().addListener((observable, old, value) -> applyFilters());
-        from.getEditor().textProperty().addListener((observable, old, value) -> applyFilters());
-        to.getEditor().textProperty().addListener((observable, old, value) -> applyFilters());
-        data.userStore().users().addListener(userListener);
-        reload();
+        username.textProperty().addListener((observable, old, value) -> debounce.trigger());
+        from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        from.valueProperty().addListener((observable, old, value) -> debounce.now());
+        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        limit.valueProperty().addListener((observable, old, value) -> debounce.now());
     }
 
-    private void reload()
+    private void autoReload()
     {
-        rows.setAll(data.records().logins().stream()
-                .filter(event -> userId == null || event.userId() == userId).toList());
-        applyFilters();
+        fetch(false);
     }
 
-    private void applyFilters()
+    @Override
+    public void reload()
     {
+        fetch(true);
+    }
+
+    private void fetch(boolean force)
+    {
+        AdminDateRange range;
         try
         {
-            AdminDateRange range = AdminDateRange.read(from, to);
-            String query = username.getText().strip().toLowerCase(Locale.ROOT);
-            filtered.setPredicate(event ->
-            {
-                return range.contains(event.occurredAt())
-                        && data.user(event.userId()).username().toLowerCase(Locale.ROOT).contains(query);
-            });
-            error.setText("");
-            error.setVisible(false);
-            error.setManaged(false);
-            count.setText(filtered.size() + " / " + rows.size() + " lượt đăng nhập");
+            range = AdminDateRange.parse(from.getEditor().getText(), to.getEditor().getText());
         }
         catch (DateTimeException | IllegalArgumentException exception)
         {
-            filtered.setPredicate(event -> false);
-            error.setText(exception instanceof DateTimeException
+            load.cancel();
+            lastKey = null;
+            rows.clear();
+            AdminTableSupport.showError(error, exception instanceof DateTimeException
                     ? "Ngày không hợp lệ. Nhập đúng dd/MM/yyyy hoặc chọn bằng lịch." : exception.getMessage());
-            error.setVisible(true);
-            error.setManaged(true);
             count.setText("Bộ lọc chưa hợp lệ");
+            return;
         }
+        int max = limit.getValue() == null ? 200 : limit.getValue();
+        String name = AdminFilters.blankToNull(username.getText());
+        String key = name + "|" + range.fromIso() + "|" + range.toIso() + "|" + max;
+        if (!force && key.equals(lastKey))
+        {
+            return;
+        }
+        lastKey = key;
+        AdminTableSupport.showError(error, null);
+        count.setText("Đang tải…");
+        load.run(() -> (userId == null
+                        ? service.globalLoginHistory(new AdminLoginHistoryFilterDTO(name, range.fromIso(),
+                                range.toIso(), max))
+                        : service.userLoginHistory(userId, max))
+                .thenApply(list -> AdminRows.map(list, AdminRows.LoginRow::from)),
+                result ->
+                {
+                    rows.setAll(result);
+                    AdminTableSupport.showError(error, null);
+                    String text = result.size() + " lượt đăng nhập";
+                    count.setText(result.size() >= max ? text + NOTE_TRUNCATED.formatted(result.size()) : text);
+                },
+                message ->
+                {
+                    lastKey = null;
+                    rows.clear();
+                    AdminTableSupport.showError(error, message);
+                    count.setText("Không tải được dữ liệu");
+                });
     }
 
     private void clearFilters()
     {
         username.clear();
-        from.setValue(null);
-        to.setValue(null);
-        from.getEditor().clear();
-        to.getEditor().clear();
-        applyFilters();
-    }
-
-    @Override
-    public void close()
-    {
-        data.userStore().users().removeListener(userListener);
+        AdminTableSupport.clearDate(from);
+        AdminTableSupport.clearDate(to);
+        debounce.now();
     }
 }

@@ -1,14 +1,16 @@
 package admin;
 
+import java.text.Collator;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import javafx.beans.property.ReadOnlyObjectWrapper;
-import javafx.collections.transformation.FilteredList;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.collections.transformation.SortedList;
 import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -18,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -27,13 +30,15 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import shared.dto.AdminUserFilterDTO;
 
-/** Bảng quản trị A2 với dữ liệu mẫu; thao tác không gọi Server hoặc Database. */
-public final class UserManagementView extends VBox {
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-            .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
-    private final AdminUserStore store;
-    private final AdminDemoData demoData;
+/** Bảng quản trị A2: lọc ở Server, thao tác qua {@link AdminServiceClient}. */
+public final class UserManagementView extends VBox implements AdminPage {
+    private static final String ALL_STATUSES = "Tất cả trạng thái";
+
+    private final AdminServiceClient service;
+    private final shared.dto.UserDTO currentAdmin;
+    private final ObservableList<UserRow> rows = FXCollections.observableArrayList();
     private final TableView<UserRow> table = new TableView<>();
     private final TextField nameFilter = new TextField();
     private final TextField usernameFilter = new TextField();
@@ -41,7 +46,8 @@ public final class UserManagementView extends VBox {
     private final Label summary = new Label();
     private final Label resultCount = new Label();
     private final Label selectionHint = new Label("Chọn một người dùng để xem hoặc thao tác.");
-    private final Label feedback = new Label("Dữ liệu mẫu · Chỉ lưu trong bộ nhớ, khởi động lại sẽ trở về dữ liệu ban đầu.");
+    private final Label error = new Label();
+    private final Label feedback = new Label();
     private final Button detail = button("Chi tiết", "user-detail");
     private final Button edit = button("Cập nhật", "user-edit");
     private final Button remove = button("Xóa mềm", "user-delete");
@@ -49,49 +55,36 @@ public final class UserManagementView extends VBox {
     private final Button password = button("Cập nhật mật khẩu", "user-password");
     private final Button loginHistory = button("Lịch sử đăng nhập", "user-login-history");
     private final Button friends = button("Bạn bè", "user-friends");
-    private final FilteredList<UserRow> filtered;
-    private Long selectedUserIdBeforeStoreChange;
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
+    private final AdminAsync.Latest action = new AdminAsync.Latest(this);
+    private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
+    private boolean busy;
+    private String lastKey;
 
-    public UserManagementView(AdminUserStore store)
-    {
-        this(new AdminDemoData(store));
-    }
-
-    UserManagementView(AdminDemoData demoData)
-    {
-        this.demoData = java.util.Objects.requireNonNull(demoData);
-        this.store = demoData.userStore();
-        AdminUserStore store = this.store;
+    UserManagementView(AdminServiceClient service, shared.dto.UserDTO currentAdmin) {
+        this.service = java.util.Objects.requireNonNull(service);
+        this.currentAdmin = java.util.Objects.requireNonNull(currentAdmin);
         setId("user-management");
         getStyleClass().add("user-management");
         getStyleClass().add("admin-data-view");
         setSpacing(12);
         setMinSize(0, 0);
-        // Ghi ID trước khi FilteredList/SortedList thay bản ghi và có thể xóa selection.
-        store.users().addListener((javafx.collections.ListChangeListener<UserRow>) change ->
-        {
-            UserRow selected = table.getSelectionModel().getSelectedItem();
-            selectedUserIdBeforeStoreChange = selected == null ? null : selected.id();
-        });
-        filtered = new FilteredList<>(store.users());
-        SortedList<UserRow> sorted = new SortedList<>(filtered);
+        SortedList<UserRow> sorted = new SortedList<>(rows);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
         buildTable();
 
-        Label badge = new Label("DỮ LIỆU MẪU");
-        badge.getStyleClass().add("preview-badge");
         summary.getStyleClass().add("muted");
         summary.setId("user-summary");
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox top = new HBox(12, badge, gap, summary);
+        HBox top = new HBox(12, gap, summary);
         top.setAlignment(Pos.CENTER_LEFT);
         nameFilter.setPromptText("Nhập họ tên…");
         nameFilter.setId("filter-full-name");
         usernameFilter.setPromptText("Nhập username…");
         usernameFilter.setId("filter-username");
-        statusFilter.getItems().add("Tất cả trạng thái");
+        statusFilter.getItems().add(ALL_STATUSES);
         for (UserRow.Status value : UserRow.Status.values()) { statusFilter.getItems().add(value.label()); }
         statusFilter.getSelectionModel().selectFirst();
         statusFilter.setId("filter-status");
@@ -101,19 +94,19 @@ public final class UserManagementView extends VBox {
         HBox filters = new HBox(10, filterField("Họ tên", nameFilter),
                 filterField("Tên đăng nhập", usernameFilter), filterField("Trạng thái", statusFilter), clear);
         filters.setAlignment(Pos.BOTTOM_LEFT);
-        nameFilter.textProperty().addListener((observable, old, value) -> applyFilters());
-        usernameFilter.textProperty().addListener((observable, old, value) -> applyFilters());
-        statusFilter.valueProperty().addListener((observable, old, value) -> applyFilters());
+        nameFilter.textProperty().addListener((observable, old, value) -> debounce.trigger());
+        usernameFilter.textProperty().addListener((observable, old, value) -> debounce.trigger());
+        statusFilter.valueProperty().addListener((observable, old, value) -> debounce.now());
 
         Button add = button("+ Thêm người dùng", "user-add");
         add.getStyleClass().add("primary-button");
-        add.setOnAction(event -> new UserEditDialog(this, store, null, false).showAndWait()
-                .ifPresent(row -> afterMutation(row, "Đã thêm hồ sơ mẫu: " + row.username())));
+        add.setOnAction(event -> new UserEditDialog(this, service, null, false).showAndWait()
+                .ifPresent(user -> afterSave(user, "Đã thêm người dùng " + user.username() + ".")));
         detail.setOnAction(event -> openProfile(true));
         edit.setOnAction(event -> openProfile(false));
         lock.setOnAction(event -> changeStatus(false));
         remove.setOnAction(event -> changeStatus(true));
-        password.setOnAction(event -> previewPassword());
+        password.setOnAction(event -> openPasswordDialog());
         loginHistory.setOnAction(event -> openRelatedDialog(true));
         friends.setOnAction(event -> openRelatedDialog(false));
         FlowPane actions = new FlowPane(8, 8, add, detail, edit, lock, remove, password, loginHistory, friends);
@@ -125,19 +118,29 @@ public final class UserManagementView extends VBox {
         Region sortGap = new Region();
         HBox.setHgrow(sortGap, Priority.ALWAYS);
         HBox counts = new HBox(12, resultCount, sortGap, sortHint);
+        error.setId("user-error");
+        error.getStyleClass().add("validation-message");
+        error.setWrapText(true);
+        AdminTableSupport.showError(error, null);
         selectionHint.setId("user-selection-hint");
         selectionHint.setWrapText(true);
         selectionHint.getStyleClass().add("muted");
         feedback.setId("user-feedback");
         feedback.setWrapText(true);
-        feedback.getStyleClass().add("demo-note");
-        getChildren().addAll(top, filters, actions, counts, table, selectionHint, feedback);
+        feedback.getStyleClass().add("muted");
+        getChildren().addAll(top, filters, actions, error, counts, table, selectionHint, feedback);
         VBox.setVgrow(table, Priority.ALWAYS);
         table.getSelectionModel().selectedItemProperty().addListener((observable, old, row) -> updateActions());
-        table.setOnMouseClicked(event -> {
-            if (event.getClickCount() == 2 && table.getSelectionModel().getSelectedItem() != null) {
-                openProfile(true);
-            }
+        // Chỉ nhấp đúp lên dòng có dữ liệu; nhấp đúp tiêu đề cột (sắp xếp) không mở chi tiết.
+        table.setRowFactory(ignored -> {
+            TableRow<UserRow> tableRow = new TableRow<>();
+            tableRow.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !tableRow.isEmpty()) {
+                    table.getSelectionModel().select(tableRow.getItem());
+                    openProfile(true);
+                }
+            });
+            return tableRow;
         });
         table.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.ENTER && !event.isAltDown()
@@ -146,32 +149,8 @@ public final class UserManagementView extends VBox {
                 event.consume();
             }
         });
-        store.users().addListener((javafx.collections.ListChangeListener<UserRow>) change -> {
-            refreshSelectedUser();
-            updateCounts();
-            updateActions();
-        });
         updateCounts();
         updateActions();
-    }
-
-    /** Hồ sơ là record bất biến: thay bản ghi trong store phải cập nhật cả selectedItem. */
-    private void refreshSelectedUser()
-    {
-        if (selectedUserIdBeforeStoreChange == null)
-        {
-            return;
-        }
-        UserRow current = table.getItems().stream().filter(row -> row.id() == selectedUserIdBeforeStoreChange)
-                .findFirst().orElse(null);
-        if (current != table.getSelectionModel().getSelectedItem())
-        {
-            table.getSelectionModel().clearSelection();
-            if (current != null)
-            {
-                table.getSelectionModel().select(current);
-            }
-        }
     }
 
     private void buildTable() {
@@ -192,9 +171,9 @@ public final class UserManagementView extends VBox {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         TableColumn<UserRow, Long> id = column("ID", UserRow::id, 40);
         id.setMaxWidth(56);
-        TableColumn<UserRow, String> username = column("Tên đăng nhập", UserRow::username, 115);
-        TableColumn<UserRow, String> name = column("Họ tên", UserRow::fullName, 145);
-        TableColumn<UserRow, String> email = column("Email", UserRow::email, 165);
+        TableColumn<UserRow, String> username = column("Tên đăng nhập", UserRow::username, 105);
+        TableColumn<UserRow, String> name = column("Họ tên", UserRow::fullName, 110);
+        TableColumn<UserRow, String> email = column("Email", UserRow::email, 130);
         TableColumn<UserRow, UserRow.Status> status = column("Trạng thái", UserRow::status, 96);
         status.setMaxWidth(112);
         status.setCellFactory(ignored -> new TableCell<>() {
@@ -212,18 +191,26 @@ public final class UserManagementView extends VBox {
                 }
             }
         });
-        TableColumn<UserRow, OffsetDateTime> created = column("Ngày tạo", UserRow::createdAt, 132);
+        TableColumn<UserRow, Boolean> online = column("Trực tuyến", UserRow::online, 90);
+        online.setMaxWidth(100);
+        online.setCellFactory(ignored -> new TableCell<>() {
+            @Override protected void updateItem(Boolean value, boolean empty) {
+                super.updateItem(value, empty);
+                setText(empty || value == null ? null : value ? "Online" : "—");
+            }
+        });
+        TableColumn<UserRow, OffsetDateTime> created = column("Ngày tạo", UserRow::createdAt, 125);
         created.setMaxWidth(160);
         created.setCellFactory(ignored -> new TableCell<>() {
             @Override protected void updateItem(OffsetDateTime value, boolean empty) {
                 super.updateItem(value, empty);
-                setText(empty || value == null ? null : formatDate(value));
+                setText(empty || value == null ? null : AdminFormat.dateTime(value));
             }
         });
         // So sánh ngày bằng kiểu thời gian, không sắp xếp chuỗi dd/MM/yyyy.
         created.setSortType(TableColumn.SortType.DESCENDING);
-        name.setComparator(java.text.Collator.getInstance(Locale.forLanguageTag("vi-VN"))::compare);
-        table.getColumns().addAll(java.util.List.of(id, username, name, email, status, created));
+        name.setComparator(Collator.getInstance(Locale.forLanguageTag("vi-VN"))::compare);
+        table.getColumns().addAll(List.of(id, username, name, email, status, online, created));
         table.getSortOrder().add(created);
     }
 
@@ -247,154 +234,235 @@ public final class UserManagementView extends VBox {
         return column;
     }
 
+    // ---- Tải dữ liệu ----
+
+    private void autoReload() {
+        fetch(false, selectedId(), null);
+    }
+
+    @Override
+    public void reload() {
+        fetch(true, selectedId(), null);
+    }
+
+    private Long selectedId() {
+        UserRow selected = table.getSelectionModel().getSelectedItem();
+        return selected == null ? null : selected.id();
+    }
+
+    /**
+     * Tải lại danh sách từ Server và chọn lại dòng theo {@code reselectId}.
+     * {@code notShownNote} được nối vào phản hồi nếu dòng không còn khớp bộ lọc.
+     */
+    private void fetch(boolean force, Long reselectId, String notShownNote) {
+        String fullName = AdminFilters.blankToNull(nameFilter.getText());
+        String username = AdminFilters.blankToNull(usernameFilter.getText());
+        int statusIndex = statusFilter.getSelectionModel().getSelectedIndex() - 1;
+        String status = statusIndex < 0 ? null : UserRow.Status.values()[statusIndex].name();
+        String key = fullName + "|" + username + "|" + status;
+        if (!force && key.equals(lastKey)) {
+            return;
+        }
+        lastKey = key;
+        resultCount.setText("Đang tải…");
+        load.run(() -> service.listUsers(new AdminUserFilterDTO(fullName, username, status, "CREATED_AT", "DESC"))
+                        .thenApply(list -> AdminRows.map(list, UserRow::from)),
+                result -> {
+                    rows.setAll(result);
+                    AdminTableSupport.showError(error, null);
+                    updateCounts();
+                    boolean selected = false;
+                    if (reselectId != null) {
+                        UserRow match = rows.stream().filter(row -> row.id() == reselectId).findFirst().orElse(null);
+                        if (match != null) {
+                            table.getSelectionModel().select(match);
+                            table.scrollTo(match);
+                            selected = true;
+                        }
+                    }
+                    if (!selected && notShownNote != null) {
+                        feedback.setText(feedback.getText() + notShownNote);
+                    }
+                    updateActions();
+                },
+                message -> {
+                    lastKey = null;
+                    rows.clear();
+                    AdminTableSupport.showError(error, message);
+                    summary.setText("");
+                    resultCount.setText("Không tải được dữ liệu");
+                    updateActions();
+                });
+    }
+
     private void clearFilters() {
         nameFilter.clear();
         usernameFilter.clear();
         statusFilter.getSelectionModel().selectFirst();
-    }
-
-    private void applyFilters() {
-        String name = nameFilter.getText().strip().toLowerCase(Locale.ROOT);
-        String username = usernameFilter.getText().strip().toLowerCase(Locale.ROOT);
-        int statusIndex = statusFilter.getSelectionModel().getSelectedIndex() - 1;
-        UserRow.Status status = statusIndex < 0 ? null : UserRow.Status.values()[statusIndex];
-        table.getSelectionModel().clearSelection();
-        filtered.setPredicate(row -> row.fullName().toLowerCase(Locale.ROOT).contains(name)
-                && row.username().toLowerCase(Locale.ROOT).contains(username)
-                && (status == null || row.status() == status));
-        updateCounts();
+        debounce.now();
     }
 
     private void updateCounts() {
-        long active = store.users().stream().filter(row -> row.status() == UserRow.Status.ACTIVE).count();
-        long locked = store.users().stream().filter(row -> row.status() == UserRow.Status.LOCKED).count();
-        summary.setText("%d hồ sơ · %d hoạt động · %d đã khóa · %d đã xóa".formatted(
-                store.users().size(), active, locked, store.users().size() - active - locked));
-        resultCount.setText("%d / %d người dùng".formatted(filtered.size(), store.users().size()));
+        long active = rows.stream().filter(row -> row.status() == UserRow.Status.ACTIVE).count();
+        long locked = rows.stream().filter(row -> row.status() == UserRow.Status.LOCKED).count();
+        summary.setText("%d kết quả · %d hoạt động · %d đã khóa · %d đã xóa".formatted(
+                rows.size(), active, locked, rows.size() - active - locked));
+        resultCount.setText("%d người dùng khớp bộ lọc".formatted(rows.size()));
+    }
+
+    private boolean isSelf(UserRow row) {
+        return row.id() == currentAdmin.id();
     }
 
     private void updateActions() {
         UserRow row = table.getSelectionModel().getSelectedItem();
         boolean missing = row == null;
         boolean deleted = !missing && row.status() == UserRow.Status.DELETED;
-        boolean protectedAdmin = !missing && store.isLastActiveAdmin(row);
+        boolean self = !missing && isSelf(row);
         detail.setDisable(missing);
         loginHistory.setDisable(missing);
         friends.setDisable(missing);
-        edit.setDisable(missing || deleted);
-        password.setDisable(missing || deleted);
-        lock.setDisable(missing || deleted || protectedAdmin);
-        remove.setDisable(missing || deleted || protectedAdmin);
+        edit.setDisable(missing || deleted || busy);
+        password.setDisable(missing || deleted || busy);
+        lock.setDisable(missing || deleted || self || busy);
+        remove.setDisable(missing || deleted || self || busy);
         lock.setText(!missing && row.status() == UserRow.Status.LOCKED ? "Mở khóa" : "Khóa");
         String reason = missing ? "Chọn một người dùng để xem hoặc thao tác."
                 : deleted ? row.username() + " · Tài khoản đã xóa chỉ được xem, không thể khôi phục."
-                : protectedAdmin ? row.username() + " · Admin hoạt động cuối cùng: không thể khóa hoặc xóa."
-                : row.username() + " · " + row.fullName() + " · Thay đổi chỉ có hiệu lực trong bản demo.";
+                : self ? row.username() + " · Không thể tự khóa hoặc tự xóa tài khoản đang đăng nhập."
+                : row.username() + " · " + row.fullName();
         selectionHint.setText(reason);
         lock.setTooltip(new Tooltip(reason));
         remove.setTooltip(new Tooltip(reason));
     }
 
+    // ---- Thao tác ----
+
     private void openProfile(boolean readOnly) {
         UserRow row = table.getSelectionModel().getSelectedItem();
         if (row == null) { return; }
-        new UserEditDialog(this, store, row, readOnly).showAndWait()
-                .ifPresent(saved -> afterMutation(saved, "Đã cập nhật hồ sơ mẫu: " + saved.username()));
+        new UserEditDialog(this, service, row, readOnly).showAndWait()
+                .ifPresent(saved -> afterSave(saved, "Đã cập nhật hồ sơ " + saved.username() + "."));
     }
 
-    private void openRelatedDialog(boolean history)
-    {
+    private void afterSave(shared.dto.UserDTO saved, String message) {
+        feedback.setText(message);
+        fetch(true, saved.id(), " Người dùng này không khớp bộ lọc hiện tại.");
+    }
+
+    private void openRelatedDialog(boolean history) {
         UserRow row = table.getSelectionModel().getSelectedItem();
-        if (row == null)
-        {
+        if (row == null) {
             return;
         }
-        if (history)
-        {
-            new UserLoginHistoryDialog(this, demoData, row.id()).showAndWait();
-        }
-        else
-        {
-            new UserFriendsDialog(this, demoData, row.id()).showAndWait();
+        if (history) {
+            new UserLoginHistoryDialog(this, service, row).showAndWait();
+        } else {
+            new UserFriendsDialog(this, service, row).showAndWait();
         }
     }
 
     private void changeStatus(boolean deleting) {
         UserRow row = table.getSelectionModel().getSelectedItem();
-        if (row == null) { return; }
+        if (row == null || busy || isSelf(row)) { return; }
         UserRow.Status next = deleting ? UserRow.Status.DELETED
                 : row.status() == UserRow.Status.LOCKED ? UserRow.Status.ACTIVE : UserRow.Status.LOCKED;
-        String action = deleting ? "Xóa mềm" : next == UserRow.Status.LOCKED ? "Khóa tài khoản" : "Mở khóa tài khoản";
-        if (!AdminDialogs.confirm(this, action + " mẫu", action + " “" + row.username()
-                + "”? Chỉ thay đổi dữ liệu trong bộ nhớ, không lưu lên hệ thống.")) { return; }
-        try {
-            afterMutation(store.changeStatus(row.id(), next), action + " mẫu: " + row.username());
-        } catch (IllegalArgumentException exception) {
-            AdminDialogs.information(this, "Không thể thực hiện", exception.getMessage());
-        }
-    }
-
-    private void afterMutation(UserRow row, String message) {
-        if (table.getItems().contains(row)) {
-            table.getSelectionModel().select(row);
-            table.scrollTo(row);
-        } else {
-            table.getSelectionModel().clearSelection();
-        }
-        updateCounts();
+        String title = deleting ? "Xóa mềm" : next == UserRow.Status.LOCKED ? "Khóa tài khoản" : "Mở khóa tài khoản";
+        String question = deleting
+                ? "Xóa mềm “" + row.username() + "”? Tài khoản đã xóa không thể sửa hoặc khôi phục; "
+                        + "người dùng đang trực tuyến sẽ bị đăng xuất ngay."
+                : next == UserRow.Status.LOCKED
+                        ? "Khóa tài khoản “" + row.username() + "”? Người dùng đang trực tuyến sẽ bị đăng xuất ngay."
+                        : "Mở khóa tài khoản “" + row.username() + "”?";
+        if (!AdminDialogs.confirm(this, title, question)) { return; }
+        busy = true;
         updateActions();
-        feedback.setText(message + ". Chưa có thay đổi trên Server/Database.");
+        action.run(() -> service.changeUserStatus(row.id(), next.name()),
+                result -> {
+                    busy = false;
+                    String done = deleting ? "Đã xóa mềm tài khoản " : next == UserRow.Status.LOCKED
+                            ? "Đã khóa tài khoản " : "Đã mở khóa tài khoản ";
+                    feedback.setText(done + row.username() + "."
+                            + (result.sessionRevoked() ? " Phiên đang mở của người dùng đã bị ngắt." : ""));
+                    fetch(true, row.id(), null);
+                },
+                message -> {
+                    busy = false;
+                    updateActions();
+                    AdminDialogs.information(this, "Không thể thực hiện", message);
+                });
     }
 
-    private void previewPassword() {
+    private void openPasswordDialog() {
         UserRow row = table.getSelectionModel().getSelectedItem();
-        if (row == null) { return; }
+        if (row == null || busy) { return; }
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Cập nhật mật khẩu · Bản mẫu");
+        dialog.setTitle("Cập nhật mật khẩu");
         dialog.setHeaderText(row.username());
         AdminDialogs.prepare(dialog, this);
         PasswordField first = new PasswordField();
         PasswordField second = new PasswordField();
         first.setId("password-new");
         second.setId("password-confirm");
-        Label error = new Label();
-        error.getStyleClass().add("validation-message");
-        error.setWrapText(true);
-        error.setMaxWidth(380);
-        error.setFocusTraversable(true);
-        error.setVisible(false);
-        error.setManaged(false);
-        Label note = new Label("Chưa kết nối Server. Form này không lưu hoặc cập nhật mật khẩu.");
+        Label dialogError = new Label();
+        dialogError.getStyleClass().add("validation-message");
+        dialogError.setWrapText(true);
+        dialogError.setMaxWidth(380);
+        dialogError.setFocusTraversable(true);
+        AdminTableSupport.showError(dialogError, null);
+        Label note = new Label("Mật khẩu từ 6 ký tự, tối đa 72 byte. Phiên đang mở của người dùng không bị ngắt.");
         note.setWrapText(true);
-        note.getStyleClass().add("demo-note");
-        dialog.getDialogPane().setContent(new VBox(10, filterField("Mật khẩu mới", first),
-                filterField("Xác nhận mật khẩu", second), error, note));
+        note.getStyleClass().add("muted");
+        VBox body = new VBox(10, filterField("Mật khẩu mới", first),
+                filterField("Xác nhận mật khẩu", second), dialogError, note);
+        dialog.getDialogPane().setContent(body);
         ButtonType cancel = new ButtonType("Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
-        ButtonType check = new ButtonType("Kiểm tra bản mẫu", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(cancel, check);
-        ((Button) dialog.getDialogPane().lookupButton(check)).addEventFilter(ActionEvent.ACTION, event -> {
-            if (first.getText().isBlank() || !first.getText().equals(second.getText())) {
-                error.setText("Mật khẩu không được trống và hai ô phải giống nhau.");
-                error.setVisible(true);
-                error.setManaged(true);
-                dialog.getDialogPane().getScene().getWindow().sizeToScene();
-                error.requestFocus();
-                event.consume();
-            }
-        });
-        try {
-            if (dialog.showAndWait().filter(check::equals).isPresent()) {
-                feedback.setText("Form mật khẩu hợp lệ. Chưa cập nhật mật khẩu cho " + row.username() + ".");
-            }
-        } finally {
+        ButtonType submit = new ButtonType("Cập nhật", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(cancel, submit);
+        Button submitButton = (Button) dialog.getDialogPane().lookupButton(submit);
+        AdminAsync.Latest update = new AdminAsync.Latest(body);
+        dialog.setOnHidden(event -> {
+            update.cancel();
             first.clear();
             second.clear();
-        }
+        });
+        boolean[] working = {false};
+        submitButton.addEventFilter(ActionEvent.ACTION, event -> {
+            event.consume();
+            if (working[0]) { return; }
+            if (first.getText().isEmpty() || !first.getText().equals(second.getText())) {
+                AdminTableSupport.showError(dialogError, "Mật khẩu không được trống và hai ô phải giống nhau.");
+                dialog.getDialogPane().getScene().getWindow().sizeToScene();
+                dialogError.requestFocus();
+                return;
+            }
+            working[0] = true;
+            AdminTableSupport.showError(dialogError, null);
+            first.setDisable(true);
+            second.setDisable(true);
+            submitButton.setDisable(true);
+            submitButton.setText("Đang cập nhật…");
+            String newPassword = first.getText();
+            action.run(() -> service.resetPassword(row.id(), newPassword),
+                    ignored -> {
+                        working[0] = false;
+                        feedback.setText("Đã cập nhật mật khẩu cho " + row.username() + ".");
+                        dialog.close();
+                    },
+                    message -> {
+                        working[0] = false;
+                        first.setDisable(false);
+                        second.setDisable(false);
+                        submitButton.setDisable(false);
+                        submitButton.setText("Cập nhật");
+                        AdminTableSupport.showError(dialogError, message);
+                        dialog.getDialogPane().getScene().getWindow().sizeToScene();
+                    });
+        });
+        dialog.showAndWait();
     }
 
-    public static String formatDate(OffsetDateTime value) { return DATE_FORMAT.format(value); }
-
-    private static VBox filterField(String labelText, javafx.scene.Node control) {
+    private static VBox filterField(String labelText, Node control) {
         Label label = new Label(labelText);
         label.setLabelFor(control);
         label.getStyleClass().add("filter-label");

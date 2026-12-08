@@ -9,7 +9,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```powershell
 psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/seed_demo.sql
 psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/tests/schema-smoke.sql   # also email-uniqueness.sql
-powershell -File src/admin/check-users.ps1   # headless Admin in-memory checks (also check-statistics.ps1, check-demo-data.ps1)
 ```
 
 The `mvn compile exec:java -Dexec.mainClass=...` commands for Admin/Server in `AGENTS.md` are unverified: `pom.xml` only declares `javafx-maven-plugin` (mainClass `user.UserLoginApp`), no `exec-maven-plugin`. Check before relying on them; `pom.xml` is shared with Minh.
@@ -20,7 +19,7 @@ Runtime config: copy `server.properties.example` → `server.properties` (overri
 
 - Non-standard dirs: `<sourceDirectory>src</sourceDirectory>` and `<testSourceDirectory>test</testSourceDirectory>`. Packages are top-level (`admin`, `user`, `server.*`, `shared.*`); there is no `com.chatapp` path.
 - CSS/FXML/images under `src/` are copied as resources and load as classpath resources (`/admin/admin.css`, `/user/theme.css`).
-- One module builds three fat JARs via three `maven-shade-plugin` executions with Main-Class `server.ServerLauncher`, `admin.AdminLauncher`, `user.UserLauncher`. The `*Launcher` classes avoid "JavaFX runtime components are missing". `admin.AdminLauncher` is referenced in `pom.xml` but not written yet (Task H5).
+- One module builds three fat JARs via three `maven-shade-plugin` executions with Main-Class `server.ServerLauncher`, `admin.AdminLauncher`, `user.UserLauncher`. The `*Launcher` classes avoid "JavaFX runtime components are missing". `admin.AdminLauncher` exists (Task H5).
 
 ## Architecture
 

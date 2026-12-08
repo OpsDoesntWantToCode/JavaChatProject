@@ -1,10 +1,6 @@
 package admin;
 
-import java.time.Clock;
-import java.time.Year;
-import java.time.ZoneId;
 import java.util.List;
-import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
@@ -17,34 +13,28 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import shared.dto.MonthCountDTO;
 
-/** A10/A11: biểu đồ tháng và giá trị bằng chữ từ cùng nguồn với A7/A9. */
-final class MonthlyStatisticsView extends VBox implements AutoCloseable
+/** A10/A11: biểu đồ 12 tháng và giá trị bằng chữ lấy từ Server. */
+final class MonthlyStatisticsView extends VBox implements AdminPage
 {
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private final AdminDemoData data;
-    private final AdminStatistics statistics;
+    private final AdminServiceClient service;
     private final boolean registrations;
-    private final Clock clock;
     private final ComboBox<String> year = new ComboBox<>();
     private final Label error = new Label();
     private final Label summary = new Label();
     private final FlowPane values = new FlowPane(16, 6);
     private final BarChart<String, Number> chart;
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
+    private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
     private boolean updatingYears;
-    private final ListChangeListener<UserRow> listener = change -> reload();
+    private boolean firstLoad = true;
+    private String lastKey;
 
-    MonthlyStatisticsView(AdminDemoData data, boolean registrations)
+    MonthlyStatisticsView(AdminServiceClient service, boolean registrations)
     {
-        this(data, registrations, Clock.system(ZONE));
-    }
-
-    MonthlyStatisticsView(AdminDemoData data, boolean registrations, Clock clock)
-    {
-        this.data = data;
+        this.service = service;
         this.registrations = registrations;
-        this.clock = clock.withZone(ZONE);
-        statistics = new AdminStatistics(data);
         String id = registrations ? "registration-chart" : "activity-chart";
         setId(id);
         getStyleClass().addAll("admin-data-view", "monthly-statistics");
@@ -69,11 +59,6 @@ final class MonthlyStatisticsView extends VBox implements AutoCloseable
         year.setPrefWidth(160);
         year.getEditor().setPromptText("Nhập năm, ví dụ 2026");
         year.setAccessibleHelp("Chọn năm có dữ liệu hoặc nhập năm khác để tra cứu.");
-        String currentYear = Integer.toString(Year.now(this.clock).getValue());
-        year.getItems().setAll(statistics.chartYears(registrations, Year.now(this.clock).getValue()).stream()
-                .map(Object::toString).toList());
-        year.setValue(currentYear);
-        year.getEditor().setText(currentYear);
         Label hint = new Label("Chọn hoặc nhập năm khác để tra cứu.");
         hint.getStyleClass().add("muted");
         FlowPane filters = new FlowPane(12, 8, AdminTableSupport.field("Năm", year), hint);
@@ -82,6 +67,7 @@ final class MonthlyStatisticsView extends VBox implements AutoCloseable
         error.setWrapText(true);
         error.setMinHeight(Region.USE_PREF_SIZE);
         error.getStyleClass().add("validation-message");
+        AdminTableSupport.showError(error, null);
         summary.setId(id + "-summary");
         summary.setWrapText(true);
         summary.setMinHeight(Region.USE_PREF_SIZE);
@@ -89,76 +75,101 @@ final class MonthlyStatisticsView extends VBox implements AutoCloseable
         values.setId(id + "-values");
         values.setMinHeight(Region.USE_PREF_SIZE);
         Label note = new Label(registrations
-                ? "Dữ liệu mẫu · Tính theo ngày tạo, gồm tài khoản hiện đã khóa/xóa."
-                : "Dữ liệu mẫu · Mỗi người mở ứng dụng chỉ tính một lần trong từng tháng; giữ lịch sử tài khoản đã khóa/xóa.");
+                ? "Tính theo ngày tạo, gồm tài khoản hiện đã khóa/xóa."
+                : "Mỗi người mở ứng dụng chỉ tính một lần trong từng tháng; giữ lịch sử tài khoản đã khóa/xóa.");
         note.setWrapText(true);
         note.setMinHeight(Region.USE_PREF_SIZE);
-        note.getStyleClass().add("demo-note");
+        note.getStyleClass().add("muted");
         getChildren().addAll(filters, error, summary, chart, values, note);
         VBox.setVgrow(chart, Priority.ALWAYS);
+        // Chọn từ danh sách: gửi ngay. Gõ chữ: debounce.
         year.valueProperty().addListener((observable, old, value) ->
         {
-            if (!updatingYears)
+            if (!updatingYears && value != null)
             {
-                year.getEditor().setText(value == null ? "" : value);
-                reload();
+                debounce.now();
             }
         });
         year.getEditor().textProperty().addListener((observable, old, value) ->
         {
             if (!updatingYears)
             {
-                updatingYears = true;
-                try
-                {
-                    year.setValue(value);
-                }
-                finally
-                {
-                    updatingYears = false;
-                }
-                reload();
+                debounce.trigger();
             }
         });
-        data.userStore().users().addListener(listener);
-        reload();
     }
 
-    private void reload()
+    private void autoReload()
     {
-        String input = year.getEditor().getText();
-        List<String> options = statistics.chartYears(registrations, Year.now(clock).getValue()).stream()
-                .map(Object::toString).toList();
-        if (!year.getItems().equals(options))
+        fetch(false);
+    }
+
+    @Override
+    public void reload()
+    {
+        fetch(true);
+    }
+
+    private void fetch(boolean force)
+    {
+        String input = year.getEditor().getText() == null ? "" : year.getEditor().getText().strip();
+        Integer requested = null;
+        if (!input.isEmpty() && !firstLoad)
         {
-            updatingYears = true;
-            try
+            if (!input.matches("[0-9]{4}"))
             {
-                year.getItems().setAll(options);
-                year.setValue(input);
-                year.getEditor().setText(input);
+                load.cancel();
+                lastKey = null;
+                chart.getData().clear();
+                values.getChildren().clear();
+                AdminTableSupport.showError(error, "Năm phải gồm 4 chữ số. Chọn hoặc nhập lại năm.");
+                summary.setText("Năm chưa hợp lệ");
+                return;
             }
-            finally
-            {
-                updatingYears = false;
-            }
+            requested = Integer.parseInt(input);
         }
-        if (input == null || !input.strip().matches("[0-9]{1,4}") || Integer.parseInt(input.strip()) == 0)
+        String key = String.valueOf(requested);
+        if (!force && key.equals(lastKey))
         {
-            chart.getData().clear();
-            values.getChildren().clear();
-            error.setText("Năm phải là số nguyên từ 1 đến 9999. Chọn hoặc nhập lại năm.");
-            error.setVisible(true);
-            error.setManaged(true);
-            summary.setText("Năm chưa hợp lệ");
             return;
         }
-        int selectedYear = Integer.parseInt(input.strip());
-        List<AdminStatistics.MonthCount> months = registrations ? statistics.registrationsByMonth(selectedYear)
-                : statistics.activeUsersByMonth(selectedYear);
+        lastKey = key;
+        summary.setText("Đang tải…");
+        Integer yearToSend = requested;
+        load.run(() -> registrations ? service.registrationChart(yearToSend) : service.activityChart(yearToSend),
+                result ->
+                {
+                    firstLoad = false;
+                    updatingYears = true;
+                    try
+                    {
+                        year.getItems().setAll(result.years().stream().map(Object::toString).toList());
+                        year.setValue(Integer.toString(result.year()));
+                        year.getEditor().setText(Integer.toString(result.year()));
+                    }
+                    finally
+                    {
+                        updatingYears = false;
+                    }
+                    lastKey = String.valueOf(result.year());
+                    AdminTableSupport.showError(error, null);
+                    draw(result.year(), result.months());
+                },
+                message ->
+                {
+                    lastKey = null;
+                    chart.getData().clear();
+                    values.getChildren().clear();
+                    AdminTableSupport.showError(error, message);
+                    summary.setText("Không tải được dữ liệu");
+                });
+    }
+
+    private void draw(int selectedYear, List<MonthCountDTO> months)
+    {
         XYChart.Series<String, Number> series = new XYChart.Series<>();
         values.getChildren().clear();
-        for (AdminStatistics.MonthCount month : months)
+        for (MonthCountDTO month : months)
         {
             String text = "Tháng " + month.month() + ": " + month.count();
             XYChart.Data<String, Number> bar = new XYChart.Data<>(Integer.toString(month.month()), month.count());
@@ -176,25 +187,16 @@ final class MonthlyStatisticsView extends VBox implements AutoCloseable
         }
         chart.getData().setAll(List.of(series));
         NumberAxis axis = (NumberAxis) chart.getYAxis();
-        long peak = months.stream().mapToLong(AdminStatistics.MonthCount::count).max().orElse(0);
+        long peak = months.stream().mapToLong(MonthCountDTO::count).max().orElse(0);
         double tick = Math.max(1, Math.ceil(peak / 5.0));
         axis.setAutoRanging(false);
         axis.setLowerBound(0);
         axis.setTickUnit(tick);
         axis.setUpperBound(Math.max(tick, Math.ceil(peak / tick) * tick));
-        error.setText("");
-        error.setVisible(false);
-        error.setManaged(false);
-        long total = months.stream().mapToLong(AdminStatistics.MonthCount::count).sum();
+        long total = months.stream().mapToLong(MonthCountDTO::count).sum();
         summary.setText(total == 0 ? "Không có dữ liệu năm " + selectedYear + ". Vẫn hiển thị đủ 12 tháng."
                 : registrations ? "Năm " + selectedYear + " · " + total + " tài khoản đăng ký"
                 : "Năm " + selectedYear + " · " + months.stream().filter(month -> month.count() > 0).count()
                         + " tháng có người mở ứng dụng");
-    }
-
-    @Override
-    public void close()
-    {
-        data.userStore().users().removeListener(listener);
     }
 }
