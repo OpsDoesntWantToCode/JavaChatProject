@@ -5,10 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
@@ -18,6 +15,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import shared.dto.UserDTO;
 
 /** Khung Admin: user, lịch sử, nhóm và spam mẫu; các trang còn lại là bản xem trước. */
 public final class AdminMainView extends BorderPane {
@@ -28,29 +26,48 @@ public final class AdminMainView extends BorderPane {
     private final Map<AdminNavigation.Page, Node> pages =
             new EnumMap<>(AdminNavigation.Page.class);
 
+    private static final UserDTO PREVIEW_ADMIN = new UserDTO(1L, "hai.admin", "Lưu Chí Hải",
+            null, null, null, null, "ACTIVE", "ADMIN", true, null, null);
+
+    public AdminMainView(UserDTO admin, Runnable onLogout)
+    {
+        this(admin, onLogout, new AdminDemoData(new AdminUserStore()));
+    }
+
+    /** Dành cho các script check-*.ps1: dùng danh tính Admin mẫu. */
     public AdminMainView(Runnable onExit)
     {
-        this(onExit, new AdminDemoData(new AdminUserStore()));
+        this(PREVIEW_ADMIN, onExit);
     }
 
     AdminMainView(Runnable onExit, AdminDemoData demoData)
     {
-        Objects.requireNonNull(onExit);
+        this(PREVIEW_ADMIN, onExit, demoData);
+    }
+
+    AdminMainView(UserDTO admin, Runnable onLogout, AdminDemoData demoData)
+    {
+        Objects.requireNonNull(admin);
+        Objects.requireNonNull(onLogout);
         this.demoData = Objects.requireNonNull(demoData);
         getStyleClass().add("admin-root");
         setId("admin-root");
-        setCenter(createWorkspace(onExit));
+        setCenter(createWorkspace(admin, onLogout));
         setLeft(new AdminNavigation(this::showPage));
     }
 
-    private BorderPane createWorkspace(Runnable onExit) {
+    private BorderPane createWorkspace(UserDTO admin, Runnable onLogout) {
         Label breadcrumb = new Label("QUẢN TRỊ  /  JAVA CHAT SYSTEM");
         breadcrumb.getStyleClass().add("breadcrumb");
-        Label avatar = new Label("H");
+        String fullName = admin.fullName() == null ? "" : admin.fullName().strip();
+        String displayName = fullName.isEmpty() ? admin.username() : fullName;
+        String lastWord = displayName.substring(displayName.lastIndexOf(' ') + 1);
+        Label avatar = new Label(lastWord.isEmpty() ? "?"
+                : lastWord.substring(0, lastWord.offsetByCodePoints(0, 1)).toUpperCase(java.util.Locale.ROOT));
         avatar.getStyleClass().add("avatar");
-        Label name = new Label("Lưu Chí Hải");
+        Label name = new Label(displayName);
         name.getStyleClass().add("identity-name");
-        Label role = new Label("Quản trị viên · Tài khoản mẫu");
+        Label role = new Label("Quản trị viên · @" + admin.username());
         role.getStyleClass().add("muted");
         HBox identity = new HBox(10, avatar, new VBox(2, name, role));
         identity.setAlignment(Pos.CENTER_LEFT);
@@ -59,7 +76,12 @@ public final class AdminMainView extends BorderPane {
         Button logout = new Button("Đăng xuất");
         logout.setId("logout-button");
         logout.getStyleClass().add("secondary-button");
-        logout.setOnAction(event -> confirmExit(onExit));
+        logout.setOnAction(event -> {
+            if (AdminDialogs.confirm(this, "Đăng xuất",
+                    "Phiên quản trị trên máy này sẽ kết thúc. Bạn có thể đăng nhập lại bất cứ lúc nào.")) {
+                onLogout.run();
+            }
+        });
         HBox header = new HBox(16, breadcrumb, gap, identity, logout);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("admin-header");
@@ -145,21 +167,5 @@ public final class AdminMainView extends BorderPane {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.getStyleClass().add("content-scroll");
         return scroll;
-    }
-
-    private void confirmExit(Runnable onExit) {
-        ButtonType cancel = new ButtonType("Ở lại", ButtonBar.ButtonData.CANCEL_CLOSE);
-        ButtonType exit = new ButtonType("Đóng bản xem trước", ButtonBar.ButtonData.OK_DONE);
-        Alert dialog = new Alert(Alert.AlertType.CONFIRMATION, "", cancel, exit);
-        dialog.initOwner(getScene().getWindow());
-        dialog.setTitle("Đăng xuất bản xem trước");
-        dialog.setHeaderText("Bạn muốn đóng cửa sổ Admin?");
-        dialog.setContentText("Đây là tài khoản mẫu. Không có phiên đăng nhập thực tế cần đăng xuất.");
-        dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
-        dialog.getDialogPane().getStyleClass().add("admin-dialog");
-        if (getStyleClass().contains("theme-dark")) {
-            dialog.getDialogPane().getStyleClass().add("theme-dark");
-        }
-        dialog.showAndWait().filter(exit::equals).ifPresent(result -> onExit.run());
     }
 }

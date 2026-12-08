@@ -137,4 +137,37 @@ class AuthServiceTest {
         service.login(new LoginRequestDTO("m2t_bob", newPass, "USER"), UUID.randomUUID().toString(), new ClientSession());
         assertEquals(reg.id(), service.getProfile(reg.id()).id());
     }
+
+    @Test
+    void adminLoginRecordsHistoryButNotOpenApp() throws SQLException {
+        UserDTO reg = service.register(new RegisterRequestDTO(
+                "m2t_root", "Root Test", null, null, null, "m2t_root@example.test", "User@123"));
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?")) {
+            ps.setLong(1, reg.id());
+            ps.executeUpdate();
+        }
+        String adminSession = UUID.randomUUID().toString();
+        service.login(new LoginRequestDTO("m2t_root", "User@123", "ADMIN"), adminSession, new ClientSession());
+        assertEquals(1, countRows("SELECT COUNT(*) FROM login_history WHERE user_id = ?", reg.id(), null));
+        assertEquals(0, countRows("SELECT COUNT(*) FROM activity_logs WHERE session_id = ?", 0, adminSession));
+
+        String userSession = UUID.randomUUID().toString();
+        service.login(new LoginRequestDTO("m2t_root", "User@123", "USER"), userSession, new ClientSession());
+        assertEquals(1, countRows("SELECT COUNT(*) FROM activity_logs WHERE session_id = ?", 0, userSession));
+    }
+
+    private static int countRows(String sql, long userId, String sessionUuid) throws SQLException {
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (sessionUuid != null) {
+                ps.setObject(1, UUID.fromString(sessionUuid));
+            } else {
+                ps.setLong(1, userId);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
 }

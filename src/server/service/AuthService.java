@@ -114,7 +114,10 @@ public final class AuthService {
                 }
 
                 dao.insertLoginHistory(conn, user.id());
-                dao.insertOpenAppActivity(conn, user.id(), sessionUuid);
+                if ("USER".equals(clientType)) {
+                    // Admin.jar không tính là lượt mở ứng dụng chat (A9/A11)
+                    dao.insertOpenAppActivity(conn, user.id(), sessionUuid);
+                }
                 dao.updateLastSeenAt(conn, user.id());
                 UserRow refreshed = dao.findById(conn, user.id()).orElse(user);
                 conn.commit();

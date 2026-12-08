@@ -19,6 +19,7 @@ Hệ thống cần: (1) lưu mật khẩu an toàn; (2) phân tách quyền truy
 
 ### B. Chống trùng `OPEN_APP` & Bảo vệ Admin cuối cùng
 - **Khóa phiên `session_id` (UUID v4):** Client sinh 1 `UUID` duy nhất khi mở ứng dụng và giữ nguyên khi reconnect; Server chèn `activity_logs` với `ON CONFLICT (session_id) DO NOTHING` thay vì đếm mỗi lần Socket kết nối lại.
+  Đăng nhập từ `Admin.jar` (`clientType = "ADMIN"`) chỉ ghi `login_history`, không ghi `OPEN_APP` (07/12/2026).
 - **Khóa giao dịch `pg_advisory_xact_lock(-1::bigint)`:** Khi cập nhật trạng thái/vai trò Admin, Server lấy advisory lock toàn cục để tránh 2 Admin đồng thời khóa lẫn nhau khiến hệ thống không còn Admin `ACTIVE`.
 
 ### C. Thuật toán băm mật khẩu (`BCrypt` vs `Argon2id` / `PBKDF2`)

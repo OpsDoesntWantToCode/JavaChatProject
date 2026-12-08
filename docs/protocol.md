@@ -35,7 +35,7 @@
 | Action | Chiều | Yêu cầu Auth | Mô tả |
 | :--- | :---: | :---: | :--- |
 | `AUTH_REGISTER` | C → S | Không | Đăng ký tài khoản mới (`role = 'USER'`) |
-| `AUTH_LOGIN` | C → S | Không | Đăng nhập (`clientType`: `"USER"` hoặc `"ADMIN"`), ghi `login_history` & `OPEN_APP` theo `session_id` |
+| `AUTH_LOGIN` | C → S | Không | Đăng nhập (`clientType`: `"USER"` hoặc `"ADMIN"`), ghi `login_history`; ghi `OPEN_APP` theo `session_id` chỉ khi `clientType = "USER"` |
 | `AUTH_LOGOUT` | C → S | Có | Đăng xuất, giải phóng session online & broadcast offline |
 | `AUTH_FORGOT_PASSWORD` | C → S | Không | Tạo mật khẩu ngẫu nhiên cho tài khoản `ACTIVE` và gửi qua Jakarta Mail |
 | `AUTH_CHANGE_PASSWORD` | C → S | Có | Đổi mật khẩu (kiểm tra mật khẩu cũ) |
