@@ -20,7 +20,7 @@
 
 ## 2. Bản đồ Thư mục (Repo Map)
 
-- `src/admin/`: Phân hệ Giao diện Quản trị JavaFX 21 + CSS (Thành viên A - Hải quản lý).
+- `src/admin/`: Phân hệ Giao diện Quản trị JavaFX 21 + CSS (Thành viên A - Hải quản lý). Chia tầng: `admin/presentation/` (View, Dialog, Application), `admin/network/` (socket client, không chứa giao diện); `AdminLauncher` ở gốc. Tầng dữ liệu (`dao`) và nghiệp vụ (`service`) nằm ở `src/server/`.
 - `src/user/`: Phân hệ Giao diện Người dùng JavaFX 21 + CSS (Thành viên B - Minh quản lý).
 - `src/server/`: Máy chủ Backend TCP Socket (Network, Dispatcher, Service, DAO) (Sở hữu chung, bắt buộc review chéo).
 - `src/shared/`: Giao thức Socket JSON, DTOs (Records), Enums dùng chung giữa Client và Server (Sở hữu chung, cấm nhập JavaFX).
@@ -47,7 +47,7 @@
   ```
 - **Chạy ứng dụng Admin (Giao diện quản trị):**
   ```powershell
-  mvn compile exec:java -Dexec.mainClass="admin.AdminApplication"
+  mvn compile exec:java -Dexec.mainClass="admin.AdminLauncher"
   ```
 - **Chạy Máy chủ Backend (Server):**
   ```powershell
