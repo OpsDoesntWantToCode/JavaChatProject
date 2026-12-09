@@ -23,6 +23,8 @@ final class FakeAdminServer implements AutoCloseable {
     private final ServerSocket server;
     private final Function<SocketRequest, List<String>> script;
     private final Gson gson = new Gson();
+    private final List<Socket> acceptedSockets = new CopyOnWriteArrayList<>();
+    private final Object requestMonitor = new Object();
     final List<SocketRequest> requests = new CopyOnWriteArrayList<>();
     final AtomicInteger accepts = new AtomicInteger();
 
@@ -50,16 +52,24 @@ final class FakeAdminServer implements AutoCloseable {
     }
 
     boolean awaitRequests(int count) throws InterruptedException {
-        for (int i = 0; i < 200 && requests.size() < count; i++) {
-            Thread.sleep(10);
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        synchronized (requestMonitor) {
+            while (requests.size() < count) {
+                long remainingMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                if (remainingMs <= 0) {
+                    return false;
+                }
+                requestMonitor.wait(remainingMs);
+            }
+            return true;
         }
-        return requests.size() >= count;
     }
 
     private void acceptLoop() {
         try {
             while (!server.isClosed()) {
                 Socket s = server.accept();
+                acceptedSockets.add(s);
                 accepts.incrementAndGet();
                 Thread t = new Thread(() -> serve(s), "fake-admin-conn");
                 t.setDaemon(true);
@@ -78,6 +88,9 @@ final class FakeAdminServer implements AutoCloseable {
             while ((line = in.readLine()) != null) {
                 SocketRequest req = gson.fromJson(line, SocketRequest.class);
                 requests.add(req);
+                synchronized (requestMonitor) {
+                    requestMonitor.notifyAll();
+                }
                 for (String reply : script.apply(req)) {
                     if (CLOSE.equals(reply)) {
                         return;
@@ -89,11 +102,20 @@ final class FakeAdminServer implements AutoCloseable {
             }
         } catch (IOException ignored) {
             // client đóng
+        } finally {
+            acceptedSockets.remove(s);
         }
     }
 
     @Override
     public void close() throws IOException {
+        for (Socket s : acceptedSockets) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
+        }
+        acceptedSockets.clear();
         server.close();
     }
 }

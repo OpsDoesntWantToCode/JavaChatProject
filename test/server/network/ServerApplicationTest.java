@@ -54,40 +54,42 @@ class ServerApplicationTest {
         int port = server.bind();
         Thread acceptThread = Thread.ofVirtual().start(server::acceptLoop);
 
-        try (Socket client = new Socket("127.0.0.1", port);
-             BufferedWriter out = new BufferedWriter(
-                     new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8));
-             BufferedReader in = new BufferedReader(
-                     new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {
-            client.setSoTimeout(3000);
+        try {
+            try (Socket client = new Socket("127.0.0.1", port);
+                 BufferedWriter out = new BufferedWriter(
+                         new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8));
+                 BufferedReader in = new BufferedReader(
+                         new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {
+                client.setSoTimeout(3000);
 
-            String reqJson = gson.toJson(new SocketRequest(SocketAction.AUTH_LOGIN, "uuid-42", JsonNull.INSTANCE));
-            out.write(reqJson);
-            out.write('\n');
-            out.flush();
+                String reqJson = gson.toJson(new SocketRequest(SocketAction.AUTH_LOGIN, "uuid-42", JsonNull.INSTANCE));
+                out.write(reqJson);
+                out.write('\n');
+                out.flush();
 
-            String respLine = in.readLine();
-            assertNotNull(respLine);
-            SocketResponse loginResp = gson.fromJson(respLine, SocketResponse.class);
-            assertTrue(loginResp.isSuccess());
-            assertEquals("Xin chào tiếng Việt có dấu!", loginResp.payload().getAsString());
+                String respLine = in.readLine();
+                assertNotNull(respLine);
+                SocketResponse loginResp = gson.fromJson(respLine, SocketResponse.class);
+                assertTrue(loginResp.isSuccess());
+                assertEquals("Xin chào tiếng Việt có dấu!", loginResp.payload().getAsString());
 
-            assertTrue(onlineLatch.await(2, TimeUnit.SECONDS));
-            assertTrue(sessionManager.isOnline(42L));
+                assertTrue(onlineLatch.await(2, TimeUnit.SECONDS));
+                assertTrue(sessionManager.isOnline(42L));
 
-            // Server Push tới user đang online
-            assertTrue(sessionManager.sendToUser(42L,
-                    SocketResponse.success(SocketAction.PUSH_DM_NEW, gson.toJsonTree("Tin nhắn realtime"))));
-            String pushLine = in.readLine();
-            assertNotNull(pushLine);
-            SocketResponse pushResp = gson.fromJson(pushLine, SocketResponse.class);
-            assertEquals(SocketAction.PUSH_DM_NEW, pushResp.action());
-            assertEquals("Tin nhắn realtime", pushResp.payload().getAsString());
-        } finally {
+                // Server Push tới user đang online
+                assertTrue(sessionManager.sendToUser(42L,
+                        SocketResponse.success(SocketAction.PUSH_DM_NEW, gson.toJsonTree("Tin nhắn realtime"))));
+                String pushLine = in.readLine();
+                assertNotNull(pushLine);
+                SocketResponse pushResp = gson.fromJson(pushLine, SocketResponse.class);
+                assertEquals(SocketAction.PUSH_DM_NEW, pushResp.action());
+                assertEquals("Tin nhắn realtime", pushResp.payload().getAsString());
+            }
             // Đóng client socket xong -> phải kích hoạt Graceful Disconnect
             assertTrue(offlineLatch.await(3, TimeUnit.SECONDS));
             assertFalse(sessionManager.isOnline(42L));
             assertEquals(0, sessionManager.onlineCount());
+        } finally {
             server.stop();
             acceptThread.join(1000);
         }

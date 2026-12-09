@@ -66,6 +66,7 @@ public final class UiVisualSnapshotRunner {
                 "2004-09-20", "MALE", "khoa@student.fit.hcmus.edu.vn", "ACTIVE", "USER", false, "2026-12-04T09:15:00Z", null);
 
         CountDownLatch done = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
         Platform.runLater(() -> {
             try {
                 // 1. Auth Views (Light, Inline Error, Dark)
@@ -153,25 +154,37 @@ public final class UiVisualSnapshotRunner {
 
                 captureFullWorkspace(api, socketClient, me, hai, lan, khoa, 0, 900, 640, "14_minsize_light.png");
 
-                // 8. Multi-color Emoji Picker (Dark) + Live Composer Typing Verification
+                // 8. Multi-color Emoji Picker (Dark) + Group Chat Workspace (Light & Dark) + Live Composer Typing Verification
                 JavaFXTheme.applyThemeToScene(null, 1, 14.0);
                 EmojiPickerPopover emojiPicker = new EmojiPickerPopover(em -> {});
                 BorderPane emojiShell = wrapInIslandShell(emojiPicker.getPreviewRoot());
                 capture(emojiShell, 392, 310, 1, "15_emoji_picker_dark.png");
 
+                captureGroupWorkspace(api, socketClient, me, hai, lan, khoa, 0, "16_group_chat_light.png");
+                captureGroupWorkspace(api, socketClient, me, hai, lan, khoa, 1, "16_group_chat_dark.png");
+
                 verifyLiveComposerTyping(api, me);
 
                 System.out.println("SNAPSHOTS_OK: " + OUT_DIR);
-            } catch (Exception ex) {
-                ex.printStackTrace();
+            } catch (Throwable ex) {
+                failure.set(ex);
             } finally {
                 JavaFXTheme.applyThemeToScene(null, originalTheme, originalFont);
                 socketClient.close();
                 done.countDown();
             }
         });
-        done.await(20, TimeUnit.SECONDS);
-        Platform.exit();
+        try {
+            if (!done.await(20, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("UiVisualSnapshotRunner timeout sau 20 giây");
+            }
+            if (failure.get() != null) {
+                throw new IllegalStateException("UiVisualSnapshotRunner thất bại", failure.get());
+            }
+        } finally {
+            socketClient.close();
+            Platform.exit();
+        }
     }
 
     private static void captureFullWorkspace(
@@ -249,10 +262,62 @@ public final class UiVisualSnapshotRunner {
         capture(workspace, width, height, themeIdx, fileName);
     }
 
+    private static void captureGroupWorkspace(
+            UserServiceClient api,
+            UserSocketClient socketClient,
+            UserDTO me,
+            UserDTO hai,
+            UserDTO lan,
+            UserDTO khoa,
+            int themeIdx,
+            String fileName) throws Exception {
+        JavaFXTheme.applyThemeToScene(null, themeIdx, 14.0);
+        byte[] sampleJpg = createSampleJpeg(new java.awt.Color(59, 91, 219), new java.awt.Color(236, 229, 218));
+        byte[] sampleJpg2 = createSampleJpeg(new java.awt.Color(16, 185, 129), new java.awt.Color(220, 244, 236));
+        ImagePayload p1 = new ImagePayload("image/jpeg", 320, 180, sampleJpg.length,
+                "erd.jpg", Base64.getEncoder().encodeToString(sampleJpg));
+        ImagePayload p2 = new ImagePayload("image/jpeg", 320, 180, sampleJpg2.length,
+                "wireframe.jpg", Base64.getEncoder().encodeToString(sampleJpg2));
+
+        GroupDTO activeGroup = new GroupDTO(10L, "Nhóm Đồ Án Java 21", me.id(), me.username(), true, 4, "2026-12-01T08:00:00Z");
+        List<GroupMemberDTO> members = List.of(
+                new GroupMemberDTO(10L, me.id(), me.username(), me.fullName(), true, true, "2026-12-01T08:00:00Z"),
+                new GroupMemberDTO(10L, hai.id(), hai.username(), hai.fullName(), true, true, "2026-12-01T08:05:00Z"),
+                new GroupMemberDTO(10L, lan.id(), lan.username(), lan.fullName(), false, true, "2026-12-01T08:10:00Z"),
+                new GroupMemberDTO(10L, khoa.id(), khoa.username(), khoa.fullName(), false, false, "2026-12-01T08:15:00Z")
+        );
+        List<ChatConversationView.MessageItem> msgs = List.of(
+                new ChatConversationView.MessageItem("201", hai.fullName(), "09:10",
+                        "Mình đã chạy xong `script/database.sql` cho 3 bảng nhóm trên PostgreSQL 16.", false, false, MessageDeliveryStatus.DELIVERED),
+                new ChatConversationView.MessageItem("202", lan.fullName(), "09:14",
+                        "Đã kiểm tra **AES-GCM 256-bit** với IV 12-byte ngẫu nhiên mỗi tin nhắn!", false, false, MessageDeliveryStatus.DELIVERED),
+                new ChatConversationView.MessageItem("203", me.fullName(), "09:18",
+                        "Tuyệt vời! Mình vừa gán quyền **Admin nhóm** cho Hải và mở khóa nhóm mã hóa.", true, false, MessageDeliveryStatus.SEEN)
+        );
+        List<ChatConversationView.SharedMediaItem> media = List.of(
+                new ChatConversationView.SharedMediaItem("201", hai.fullName(), "09:10", p1),
+                new ChatConversationView.SharedMediaItem("202", lan.fullName(), "09:14", p2)
+        );
+        List<DirectConversationSummaryDTO> dms = List.of(
+                new DirectConversationSummaryDTO(hai,
+                        new DirectMessageDTO(104L, hai.id(), hai.username(), hai.fullName(), me.id(), "☕✨", true, "2026-12-04T14:06:00Z"),
+                        0)
+        );
+        List<GroupDTO> groups = List.of(
+                activeGroup,
+                new GroupDTO(11L, "Nhóm Ôn Thi Cuối Kỳ", hai.id(), hai.username(), false, 6, "2026-12-02T10:00:00Z")
+        );
+
+        Stage dummyStage = new Stage();
+        UserMainWorkspace workspace = new UserMainWorkspace(dummyStage, me, socketClient, api, () -> {});
+        workspace.previewGroupWorkspace(dms, groups, List.of(hai, lan, khoa), activeGroup, members, msgs, media);
+        capture(workspace, 1340, 780, themeIdx, fileName);
+    }
+
     private static void verifyLiveComposerTyping(UserServiceClient api, UserDTO me) {
         ChatConversationView chat = new ChatConversationView(null, api, me, () -> {}, () -> {}, () -> {});
         Scene scene = new Scene(chat, 800, 600);
-        java.net.URL css = UiVisualSnapshotRunner.class.getResource("theme.css");
+        java.net.URL css = UiVisualSnapshotRunner.class.getResource("/user/theme.css");
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }
@@ -344,7 +409,7 @@ public final class UiVisualSnapshotRunner {
 
     private static void capture(Parent root, int w, int h, int themeIdx, String fileName) throws Exception {
         Scene scene = new Scene(root, w, h);
-        java.net.URL css = UiVisualSnapshotRunner.class.getResource("theme.css");
+        java.net.URL css = UiVisualSnapshotRunner.class.getResource("/user/theme.css");
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }

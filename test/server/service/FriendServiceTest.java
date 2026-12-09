@@ -60,7 +60,7 @@ class FriendServiceTest {
             return;
         }
         try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM users WHERE username LIKE 'm3t_%'")) {
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM users WHERE username LIKE 'm3t\\_%'")) {
             ps.executeUpdate();
         }
     }
@@ -89,5 +89,28 @@ class FriendServiceTest {
         assertTrue(friendService.searchUsers(bob.id(), "m3t_alice").isEmpty());
         assertThrows(ServiceException.class, () -> friendService.sendRequest(bob.id(), alice.id()));
         assertFalse(friendService.unfriend(alice.id(), bob.id()));
+    }
+
+    @Test
+    void rejectsIdorRespondAndLockedSenderAcceptance() throws SQLException {
+        UserDTO alice = authService.register(new RegisterRequestDTO(
+                "m3t_a2", "Alice 2", null, null, null, "m3t_a2@example.test", "User@123"));
+        UserDTO bob = authService.register(new RegisterRequestDTO(
+                "m3t_b2", "Bob 2", null, null, null, "m3t_b2@example.test", "User@123"));
+        UserDTO charlie = authService.register(new RegisterRequestDTO(
+                "m3t_c2", "Charlie 2", null, null, null, "m3t_c2@example.test", "User@123"));
+
+        FriendRequestDTO req = friendService.sendRequest(alice.id(), bob.id());
+        // IDOR: Charlie không được phép chấp nhận hay từ chối lời mời gửi cho Bob
+        assertThrows(ServiceException.class, () -> friendService.respondRequest(charlie.id(), req.requestId(), true));
+
+        // Người gửi bị LOCKED -> Bob chấp nhận phải bị từ chối
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE users SET status = 'LOCKED' WHERE id = ?")) {
+            ps.setLong(1, alice.id());
+            ps.executeUpdate();
+        }
+        assertThrows(ServiceException.class, () -> friendService.respondRequest(bob.id(), req.requestId(), true));
+        assertTrue(friendService.listFriends(bob.id(), null).isEmpty());
     }
 }

@@ -48,8 +48,16 @@ class AdminStatsServiceTest {
     private static DbConnectionFactory db;
     private static final String LAST_ADMIN = "Không thể khóa/hạ quyền Admin hoạt động cuối cùng của hệ thống!";
 
-    /** Nhật ký các Admin seed bị khóa tạm, để lần chạy sau tự khôi phục nếu JVM bị kill giữa chừng. */
-    private static final Path LOCK_JOURNAL = Path.of(System.getProperty("java.io.tmpdir"), "h4-locked-admins.txt");
+    /** Nhật ký các Admin seed bị khóa tạm trong lần chạy này, dùng temp file riêng để tránh xung đột. */
+    private static Path lockJournal;
+
+    private static Path ensureLockJournal() throws IOException {
+        if (lockJournal == null) {
+            lockJournal = Files.createTempFile("h4-locked-admins-", ".txt");
+            lockJournal.toFile().deleteOnExit();
+        }
+        return lockJournal;
+    }
 
     private final List<String> revoked = new CopyOnWriteArrayList<>();
     private AdminUserService userService;
@@ -116,15 +124,15 @@ class AdminStatsServiceTest {
 
     private static void restoreJournaledAdmins() throws SQLException {
         try {
-            if (!Files.exists(LOCK_JOURNAL)) {
+            if (lockJournal == null || !Files.exists(lockJournal)) {
                 return;
             }
-            for (String line : Files.readAllLines(LOCK_JOURNAL)) {
+            for (String line : Files.readAllLines(lockJournal)) {
                 if (!line.isBlank()) {
                     exec("UPDATE users SET status = 'ACTIVE' WHERE id = ?", Long.parseLong(line.trim()));
                 }
             }
-            Files.delete(LOCK_JOURNAL);
+            Files.deleteIfExists(lockJournal);
         } catch (IOException ex) {
             throw new SQLException("Không khôi phục được nhật ký Admin bị khóa tạm", ex);
         }
@@ -312,7 +320,9 @@ class AdminStatsServiceTest {
             }
         }
         try {
-            Files.write(LOCK_JOURNAL, lockedAdmins.stream().map(String::valueOf).toList());
+            List<Long> allToJournal = new ArrayList<>(lockedAdmins);
+            allToJournal.add(adminId);
+            Files.write(ensureLockJournal(), allToJournal.stream().map(String::valueOf).toList());
             for (long x : lockedAdmins) {
                 exec("UPDATE users SET status = 'LOCKED' WHERE id = ?", x);
             }

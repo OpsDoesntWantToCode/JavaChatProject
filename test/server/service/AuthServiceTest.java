@@ -66,11 +66,11 @@ class AuthServiceTest {
         }
         try (Connection conn = db.getConnection()) {
             try (PreparedStatement ps1 = conn.prepareStatement(
-                    "DELETE FROM activity_logs WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'm2t_%')");
+                    "DELETE FROM activity_logs WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'm2t\\_%')");
                  PreparedStatement ps2 = conn.prepareStatement(
-                    "DELETE FROM login_history WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'm2t_%')");
+                    "DELETE FROM login_history WHERE user_id IN (SELECT id FROM users WHERE username LIKE 'm2t\\_%')");
                  PreparedStatement ps3 = conn.prepareStatement(
-                    "DELETE FROM users WHERE username LIKE 'm2t_%'")) {
+                    "DELETE FROM users WHERE username LIKE 'm2t\\_%'")) {
                 ps1.executeUpdate();
                 ps2.executeUpdate();
                 ps3.executeUpdate();
@@ -153,8 +153,45 @@ class AuthServiceTest {
         assertEquals(0, countRows("SELECT COUNT(*) FROM activity_logs WHERE session_id = ?", 0, adminSession));
 
         String userSession = UUID.randomUUID().toString();
-        service.login(new LoginRequestDTO("m2t_root", "User@123", "USER"), userSession, new ClientSession());
+        ClientSession downgradedSession = new ClientSession();
+        UserDTO asUser = service.login(new LoginRequestDTO("m2t_root", "User@123", "USER"), userSession, downgradedSession);
+        assertFalse(downgradedSession.isAdmin(), "Đăng nhập từ User.jar phải hạ quyền phiên xuống USER");
+        assertTrue(asUser.online());
         assertEquals(1, countRows("SELECT COUNT(*) FROM activity_logs WHERE session_id = ?", 0, userSession));
+
+        // Logout phải giải phóng phiên
+        service.logout(downgradedSession);
+        assertFalse(downgradedSession.isAuthenticated());
+    }
+
+    @Test
+    void rejectsLockedDeletedNonAdminAndMapsDuplicateUsernameContainingEmail() throws SQLException {
+        // Username chứa chữ "email" nhưng trùng username phải báo trùng username, không nhầm sang email
+        service.register(new RegisterRequestDTO(
+                "m2t_emailbox", "Box 1", null, null, null, "m2t_box1@example.test", "User@123"));
+        ServiceException dupUser = assertThrows(ServiceException.class, () -> service.register(new RegisterRequestDTO(
+                "m2t_emailbox", "Box 2", null, null, null, "m2t_box2@example.test", "User@123")));
+        assertTrue(dupUser.getMessage().contains("Tên đăng nhập"), dupUser.getMessage());
+
+        // Tài khoản USER thường bị chặn nếu đăng nhập clientType = ADMIN
+        assertThrows(ServiceException.class, () -> service.login(
+                new LoginRequestDTO("m2t_emailbox", "User@123", "ADMIN"), UUID.randomUUID().toString(), new ClientSession()));
+
+        // Tài khoản LOCKED và DELETED đều bị từ chối đăng nhập
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE users SET status = ? WHERE username = ?")) {
+            ps.setString(1, "LOCKED");
+            ps.setString(2, "m2t_emailbox");
+            ps.executeUpdate();
+            assertThrows(ServiceException.class, () -> service.login(
+                    new LoginRequestDTO("m2t_emailbox", "User@123", "USER"), UUID.randomUUID().toString(), new ClientSession()));
+
+            ps.setString(1, "DELETED");
+            ps.setString(2, "m2t_emailbox");
+            ps.executeUpdate();
+            assertThrows(ServiceException.class, () -> service.login(
+                    new LoginRequestDTO("m2t_emailbox", "User@123", "USER"), UUID.randomUUID().toString(), new ClientSession()));
+        }
     }
 
     private static int countRows(String sql, long userId, String sessionUuid) throws SQLException {

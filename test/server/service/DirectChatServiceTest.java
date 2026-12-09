@@ -72,13 +72,13 @@ class DirectChatServiceTest {
         }
         try (Connection conn = db.getConnection()) {
             try (PreparedStatement ps1 = conn.prepareStatement(
-                    "DELETE FROM spam_reports WHERE reporter_id IN (SELECT id FROM users WHERE username LIKE 'm4t_%') "
-                            + "OR reported_id IN (SELECT id FROM users WHERE username LIKE 'm4t_%')");
+                    "DELETE FROM spam_reports WHERE reporter_id IN (SELECT id FROM users WHERE username LIKE 'm4t\\_%') "
+                            + "OR reported_id IN (SELECT id FROM users WHERE username LIKE 'm4t\\_%')");
                  PreparedStatement ps2 = conn.prepareStatement(
-                    "DELETE FROM direct_messages WHERE sender_id IN (SELECT id FROM users WHERE username LIKE 'm4t_%') "
-                            + "OR receiver_id IN (SELECT id FROM users WHERE username LIKE 'm4t_%')");
+                    "DELETE FROM direct_messages WHERE sender_id IN (SELECT id FROM users WHERE username LIKE 'm4t\\_%') "
+                            + "OR receiver_id IN (SELECT id FROM users WHERE username LIKE 'm4t\\_%')");
                  PreparedStatement ps3 = conn.prepareStatement(
-                    "DELETE FROM users WHERE username LIKE 'm4t_%'")) {
+                    "DELETE FROM users WHERE username LIKE 'm4t\\_%'")) {
                 ps1.executeUpdate();
                 ps2.executeUpdate();
                 ps3.executeUpdate();
@@ -123,5 +123,52 @@ class DirectChatServiceTest {
         assertEquals(1, dmService.markRead(alice.id(), bob.id()));
         assertEquals(0, dmService.listConversations(alice.id()).get(0).unreadCount());
         assertEquals(m2.id() > 0, true);
+    }
+
+    @Test
+    void enforcesIdorHideBlockedDmAndConcurrentSendClearWatermark() throws Exception {
+        UserDTO alice = authService.register(new RegisterRequestDTO(
+                "m4t_a2", "Alice 2", null, null, null, "m4t_a2@example.test", "User@123"));
+        UserDTO bob = authService.register(new RegisterRequestDTO(
+                "m4t_b2", "Bob 2", null, null, null, "m4t_b2@example.test", "User@123"));
+        UserDTO charlie = authService.register(new RegisterRequestDTO(
+                "m4t_c2", "Charlie 2", null, null, null, "m4t_c2@example.test", "User@123"));
+
+        DirectMessageDTO ab = dmService.sendMessage(alice.id(), new SendDirectMessageRequestDTO(bob.id(), "Riêng tư"));
+        // IDOR: Charlie không thể ẩn tin nhắn của cặp Alice-Bob
+        assertThrows(ServiceException.class,
+                () -> dmService.hideMessages(charlie.id(), new HideMessagesRequestDTO(bob.id(), List.of(ab.id()))));
+        assertEquals(1, dmService.getHistory(alice.id(), new DmHistoryRequestDTO(bob.id(), 50, null)).size());
+
+        // Chặn người dùng -> gửi DM bị từ chối
+        FriendService friendService = new FriendService(
+                db, new FriendDAO(), new UserDAO(), new SessionManager(), new Gson(), Clock.system(UserInputValidator.ZONE));
+        friendService.blockUser(alice.id(), bob.id());
+        assertThrows(ServiceException.class,
+                () -> dmService.sendMessage(bob.id(), new SendDirectMessageRequestDTO(alice.id(), "Thử gửi")));
+
+        // Cạnh tranh đồng thời DM_SEND và DM_CLEAR_ALL trên cặp Alice-Charlie dưới advisory lock
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var fSend = pool.submit(() -> {
+                start.await();
+                return dmService.sendMessage(charlie.id(), new SendDirectMessageRequestDTO(alice.id(), "Concurrent msg"));
+            });
+            var fClear = pool.submit(() -> {
+                start.await();
+                return dmService.clearAll(alice.id(), charlie.id());
+            });
+            start.countDown();
+            DirectMessageDTO sent = fSend.get();
+            long clearWatermark = fClear.get();
+            List<DirectMessageDTO> aliceHist = dmService.getHistory(alice.id(), new DmHistoryRequestDTO(charlie.id(), 50, null));
+            boolean visibleAfterWatermark = sent.id() > clearWatermark;
+            assertEquals(visibleAfterWatermark, aliceHist.stream().anyMatch(m -> m.id() == sent.id()));
+            assertEquals(1, dmService.getHistory(charlie.id(), new DmHistoryRequestDTO(alice.id(), 50, null)).size());
+        } finally {
+            pool.shutdownNow();
+            pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
     }
 }

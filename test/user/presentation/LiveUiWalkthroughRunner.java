@@ -58,7 +58,7 @@ import shared.dto.UserDTO;
  */
 public final class LiveUiWalkthroughRunner {
     private static final Path OUT_DIR = Path.of(
-            "C:\\Users\\ASUS\\.gemini\\antigravity\\brain\\491d9aad-ac45-49f5-94e3-5b4b0f60e7db\\screenshots_live");
+            System.getProperty("walkthrough.out.dir", "target/live-walkthrough"));
     private static final String PASS = "QaTest@2026";
     private static final String ALICE_USER = "qa_ui_alice";
     private static final String BOB_USER = "qa_ui_bob";

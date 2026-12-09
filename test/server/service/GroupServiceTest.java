@@ -77,9 +77,9 @@ class GroupServiceTest {
         }
         try (Connection conn = db.getConnection()) {
             try (PreparedStatement ps1 = conn.prepareStatement(
-                    "DELETE FROM chat_groups WHERE created_by IN (SELECT id FROM users WHERE username LIKE 'm5t_%')");
+                    "DELETE FROM chat_groups WHERE created_by IN (SELECT id FROM users WHERE username LIKE 'm5t\\_%')");
                  PreparedStatement ps2 = conn.prepareStatement(
-                    "DELETE FROM users WHERE username LIKE 'm5t_%'")) {
+                    "DELETE FROM users WHERE username LIKE 'm5t\\_%'")) {
                 ps1.executeUpdate();
                 ps2.executeUpdate();
             }
@@ -130,5 +130,44 @@ class GroupServiceTest {
         // Bob lúc này là Admin nên có quyền xóa Charlie; tin nhắn cũ vẫn giữ nguyên
         groupService.removeMember(bob.id(), groupId, charlie.id());
         assertEquals(1, groupService.getHistory(bob.id(), new GroupRefDTO(groupId, 50, null)).size());
+
+        // Người ngoài nhóm (Charlie sau khi bị xóa) bị từ chối mọi thao tác nhóm
+        assertThrows(ServiceException.class,
+                () -> groupService.sendMessage(charlie.id(), new GroupSendMessageRequestDTO(groupId, "Hack")));
+        assertThrows(ServiceException.class,
+                () -> groupService.getHistory(charlie.id(), new GroupRefDTO(groupId, 50, null)));
+        assertThrows(ServiceException.class,
+                () -> groupService.renameGroup(charlie.id(), groupId, "Hack Name"));
+        assertThrows(ServiceException.class,
+                () -> groupService.addMember(charlie.id(), groupId, "m5t_alice"));
+        assertThrows(ServiceException.class,
+                () -> groupService.leaveGroup(charlie.id(), groupId));
+    }
+
+    @Test
+    void rejectsNonActiveAssignAdminAndSkipsDeletedOnSuccession() throws SQLException {
+        UserDTO alice = authService.register(new RegisterRequestDTO(
+                "m5t_a2", "Alice 2", null, null, null, "m5t_a2@example.test", "User@123"));
+        UserDTO bob = authService.register(new RegisterRequestDTO(
+                "m5t_b2", "Bob 2", null, null, null, "m5t_b2@example.test", "User@123"));
+        UserDTO charlie = authService.register(new RegisterRequestDTO(
+                "m5t_c2", "Charlie 2", null, null, null, "m5t_c2@example.test", "User@123"));
+
+        GroupService.GroupDetailResult created = groupService.createGroup(
+                alice.id(), new GroupCreateRequestDTO("Nhóm Kế Nhiệm", false, List.of("m5t_b2", "m5t_c2")));
+        long groupId = created.group().id();
+
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement("UPDATE users SET status = 'DELETED' WHERE id = ?")) {
+            ps.setLong(1, bob.id());
+            ps.executeUpdate();
+        }
+
+        // Không thể gán Admin cho tài khoản đã bị xóa/khóa
+        assertThrows(ServiceException.class, () -> groupService.assignAdmin(alice.id(), groupId, bob.id()));
+
+        // Alice (Admin cuối) rời nhóm -> phải bỏ qua Bob (DELETED) và chọn Charlie (ACTIVE)
+        GroupService.LeaveResult leave = groupService.leaveGroup(alice.id(), groupId);
+        assertEquals(charlie.id(), leave.promotedAdminUserId());
     }
 }
