@@ -7,13 +7,13 @@
 ## 1. Kiểm thử Tự động (Tầng 1 — `mvn test` & SQL)
 
 - [x] `script/database.sql` chạy sạch 1 lần trên database rỗng tạo đủ 13 bảng.
-- [ ] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100%. *(email-uniqueness PASS 25/25; schema-smoke chờ tên DB chuẩn)*
+- [x] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100% (kèm `script/seed_demo.sql`).
 - [x] `PasswordUtilTest`: BCrypt hash và verify đúng/sai mật khẩu.
 - [x] `GroupCryptoServiceTest`: AES-GCM round-trip thành công; mỗi tin sinh IV 12-byte khác nhau; sai KEK/DEK giải mã lỗi.
 - [x] `AdminUserServiceTest`: `pg_advisory_xact_lock(-1)` chặn khóa/xóa Admin `ACTIVE` cuối cùng.
 - [x] `DirectChatServiceTest`: Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
 - [x] `FriendServiceTest`: Block xóa quan hệ bạn bè, hủy lời mời `PENDING`, ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
-- [ ] `AdminStatsServiceTest`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
+- [x] `AdminStatsServiceTest`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
 
 ---
 
@@ -54,7 +54,7 @@
 
 ## 4. Kiểm thử Đóng gói Độc lập (Tầng 3 — Clean-Room `release/`)
 
-- [ ] Copy thư mục `release/` ra vị trí riêng ngoài repository (không có `src/`).
-- [ ] Sửa thử `server.port` trong `server.properties` và `client.properties` (không build lại JAR).
-- [ ] Chạy `Server.jar`, `Admin.jar`, `User.jar` bằng `.bat` hoặc `java -jar` -> kết nối và hoạt động bình thường.
+- [x] Copy thư mục `release/` ra vị trí riêng ngoài repository (không có `src/`).
+- [x] Sửa thử `server.port` trong `server.properties` và `client.properties` (không build lại JAR).
+- [x] Chạy `Server.jar`, `Admin.jar`, `User.jar` bằng `.bat` hoặc `java -jar` -> kết nối và hoạt động bình thường.
 - [ ] Kiểm tra cấu trúc nén nộp bài: `src/`, `release/`, `script/database.sql`, `git/`, `BaoCao.pdf`, Báo cáo tự đánh giá.

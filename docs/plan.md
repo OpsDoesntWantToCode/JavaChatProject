@@ -214,6 +214,6 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 - [x] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
 
 ### 4.5 Giai đoạn 4 — Kiểm thử Tích hợp, Đóng gói JAR & Nộp bài (Ngày 11–13)
-- [ ] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.
-- [ ] **Task C2 (Minh build, Hải test clean-room):** Đóng gói `release/` (`Server.jar`, `Admin.jar`, `User.jar`, `server.properties.example`, `client.properties`, `run-*.bat`) và kiểm thử sửa file cấu hình chạy ngoài repo.
+- [x] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.
+- [x] **Task C2 (Minh build, Hải test clean-room):** Đóng gói `release/` (`Server.jar`, `Admin.jar`, `User.jar`, `server.properties.example`, `client.properties`, `run-*.bat`) và kiểm thử sửa file cấu hình chạy ngoài repo.
 - [ ] **Task C3 (Chung):** Chụp `git/commits_Hai.png`, `git/commits_Minh.png`, quay video demo YouTube, hoàn thiện `BaoCao.pdf` + Báo cáo tự đánh giá và đóng gói ZIP nộp môn học.

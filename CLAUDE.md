@@ -11,7 +11,7 @@ psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/seed_demo.sql
 psql -X -w -v ON_ERROR_STOP=1 -U postgres -d <test_db> -f script/tests/schema-smoke.sql   # also email-uniqueness.sql
 ```
 
-The `mvn compile exec:java -Dexec.mainClass=...` commands for Admin/Server in `AGENTS.md` are unverified: `pom.xml` only declares `javafx-maven-plugin` (mainClass `user.UserLoginApp`), no `exec-maven-plugin`. Check before relying on them; `pom.xml` is shared with Minh.
+The `mvn compile exec:java -Dexec.mainClass=...` commands for Admin/Server in `AGENTS.md` are unverified: `pom.xml` only declares `javafx-maven-plugin` (mainClass `user.presentation.UserLoginApp`), no `exec-maven-plugin`. Check before relying on them; `pom.xml` is shared with Minh.
 
 Runtime config: copy `server.properties.example` → `server.properties` (override path with `-Dserver.config=...`) and `client.properties.example` → `client.properties` (host/port/timeout only). Neither real file is committed.
 
