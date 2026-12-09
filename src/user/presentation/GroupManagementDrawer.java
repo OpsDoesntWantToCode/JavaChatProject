@@ -415,7 +415,7 @@ public class GroupManagementDrawer extends VBox {
                     m.getName(),
                     m.getUsername(),
                     m.isOnline(),
-                    getMemberColor(m.getName()),
+                    tone.bgHex(),
                     getMemberInitials(m.getName()),
                     openDmCb,
                     blockCb
@@ -440,7 +440,7 @@ public class GroupManagementDrawer extends VBox {
                     m.getName(),
                     m.getUsername(),
                     m.isOnline(),
-                    getMemberColor(m.getName()),
+                    tone.bgHex(),
                     getMemberInitials(m.getName()),
                     openDmCb,
                     blockCb
@@ -614,6 +614,9 @@ public class GroupManagementDrawer extends VBox {
         for (int i = 0; i < limit; i++) {
             SharedMediaItem item = items.get(i);
             byte[] bytes = ImageAttachmentCodec.decodeBytes(item.image());
+            if (bytes.length == 0) {
+                continue;
+            }
             ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 60, 8);
 
             Button thumbBtn = new Button();
@@ -621,21 +624,11 @@ public class GroupManagementDrawer extends VBox {
             thumbBtn.getStyleClass().add("media-thumb-btn");
             thumbBtn.setOnAction(e -> new ImageLightboxDialog(
                     primaryStage, item.image(), item.senderName(), item.timestamp()).show());
-            Tooltip.install(thumbBtn, new Tooltip(item.image().fileName()));
+            Tooltip.install(thumbBtn, new Tooltip(ImageAttachmentCodec.sanitizeFileName(item.image().fileName())));
             mediaGrid.getChildren().add(thumbBtn);
         }
         mediaSection.setVisible(true);
         mediaSection.setManaged(true);
-    }
-
-    private String getMemberColor(String name) {
-        if (name == null || name.isEmpty()) return "#4E6BF2";
-        if (name.contains("Minh")) return "#3B82F6";
-        if (name.contains("Hải")) return "#10B981";
-        if (name.contains("Lan Anh")) return "#EC4899";
-        if (name.contains("Nam")) return "#8B5CF6";
-        if (name.contains("Huy")) return "#F59E0B";
-        return "#3B82F6";
     }
 
     private String getMemberInitials(String name) {

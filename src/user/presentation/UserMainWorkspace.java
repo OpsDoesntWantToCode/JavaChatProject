@@ -133,6 +133,7 @@ public class UserMainWorkspace extends BorderPane {
     private final Map<Long, String> groupLastTime = new HashMap<>();
     private final Map<Long, Integer> groupUnread = new HashMap<>();
     private final List<UserDTO> cachedFriends = new ArrayList<>();
+    private final Map<Long, UserDTO> knownMemberUsers = new HashMap<>();
     private int cachedPendingCount = 0;
 
     private ConversationKey currentKey;
@@ -193,20 +194,24 @@ public class UserMainWorkspace extends BorderPane {
         registerPushListener();
         loadInitialData();
 
+        final javafx.event.EventHandler<javafx.scene.input.KeyEvent> shortcutHandler = e -> {
+            if (e.isControlDown() && e.isShiftDown() && e.getCode() == KeyCode.F) {
+                openGlobalSearchDialog(txtSearch.getText());
+            } else if (e.isControlDown() && e.getCode() == KeyCode.K) {
+                openGlobalSearchDialog(txtSearch.getText());
+            } else if (e.isControlDown() && e.getCode() == KeyCode.BACK_SLASH) {
+                toggleSidebar();
+            } else if (e.isControlDown() && e.getCode() == KeyCode.F) {
+                txtSearch.requestFocus();
+                txtSearch.selectAll();
+            }
+        };
         sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, shortcutHandler);
+            }
             if (newScene != null) {
-                newScene.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-                    if (e.isControlDown() && e.isShiftDown() && e.getCode() == KeyCode.F) {
-                        openGlobalSearchDialog(txtSearch.getText());
-                    } else if (e.isControlDown() && e.getCode() == KeyCode.K) {
-                        openGlobalSearchDialog(txtSearch.getText());
-                    } else if (e.isControlDown() && e.getCode() == KeyCode.BACK_SLASH) {
-                        toggleSidebar();
-                    } else if (e.isControlDown() && e.getCode() == KeyCode.F) {
-                        txtSearch.requestFocus();
-                        txtSearch.selectAll();
-                    }
-                });
+                newScene.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, shortcutHandler);
             }
         });
     }
@@ -508,6 +513,12 @@ public class UserMainWorkspace extends BorderPane {
         avatarDivider.setMaxSize(32, 1);
         avatarDivider.setStyle("-fx-background-color: -border-subtle;");
 
+        btnNavChat.setId("e2e-nav-chat");
+        btnNavFriends.setId("e2e-nav-friends");
+        btnNavTheme.setId("e2e-nav-theme");
+        btnNavSettings.setId("e2e-nav-settings");
+        btnNavLogout.setId("e2e-nav-logout");
+
         btnNavChat.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_MESSAGE, 20, JavaFXTheme.IconTone.ACCENT));
         btnNavChat.getStyleClass().addAll("nav-item-btn", "nav-item-btn-active");
         btnNavFriends.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_USERS, 20, JavaFXTheme.IconTone.DEFAULT));
@@ -660,6 +671,15 @@ public class UserMainWorkspace extends BorderPane {
                         this::syncFriendCountsFromView
                 );
                 friendsManagementView.setEmbeddedTabsVisible(false);
+                friendsManagementView.setOnUserBlocked(blockedId -> {
+                    dmMap.remove(blockedId);
+                    knownMemberUsers.remove(blockedId);
+                    if (currentKey != null && !currentKey.group() && currentKey.id() == blockedId) {
+                        showEmptyWelcome();
+                    }
+                    rebuildOnlineTray();
+                    buildConversationList();
+                });
                 friendsManagementView.getStyleClass().remove("island-panel");
                 JavaFXTheme.applyRoundedClip(friendsManagementView, 15);
             } else {
@@ -1244,6 +1264,7 @@ public class UserMainWorkspace extends BorderPane {
         chatConversationView.setOnOpenDirectByUserId(this::openDirectByUserId);
         chatConversationView.setOnBlockUserById(this::blockUserById);
         chatConversationView.setOnDirectMessagesChanged(partnerId -> refreshDmSummaryList());
+        chatConversationView.setOnGroupMessageSent(this::handleOutgoingGroupMessage);
         chatConversationView.setOnSharedMediaChanged(items -> {
             if (directUserDrawer != null) {
                 directUserDrawer.setSharedMedia(items);
@@ -1259,7 +1280,7 @@ public class UserMainWorkspace extends BorderPane {
         if (userId <= 0 || userId == currentUser.id()) return;
         DirectConversationSummaryDTO dm = dmMap.get(userId);
         UserDTO target = dm != null ? dm.partner() : cachedFriends.stream()
-                .filter(f -> f.id() == userId).findFirst().orElse(null);
+                .filter(f -> f.id() == userId).findFirst().orElse(knownMemberUsers.get(userId));
         if (target != null) {
             switchMode(true);
             openDirectConversation(target, null);
@@ -1275,8 +1296,12 @@ public class UserMainWorkspace extends BorderPane {
             }
             dmMap.remove(userId);
             cachedFriends.removeIf(f -> f.id() == userId);
+            knownMemberUsers.remove(userId);
             if (currentKey != null && !currentKey.group() && currentKey.id() == userId) {
                 showEmptyWelcome();
+            }
+            if (friendsManagementView != null) {
+                friendsManagementView.refreshAll();
             }
             rebuildOnlineTray();
             buildConversationList();
@@ -1381,6 +1406,13 @@ public class UserMainWorkspace extends BorderPane {
     private void loadGroupDetailIntoDrawer(long groupId) {
         api.getGroupDetail(groupId).thenAccept(detail -> Platform.runLater(() -> {
             groupMap.put(detail.group().id(), detail.group());
+            if (detail.members() != null) {
+                for (shared.dto.GroupMemberDTO m : detail.members()) {
+                    knownMemberUsers.put(m.userId(), new UserDTO(
+                            m.userId(), m.username(), m.fullName(), null, null, null, null,
+                            "ACTIVE", "USER", m.online(), null, m.joinedAtIso()));
+                }
+            }
             if (currentKey != null && currentKey.group() && currentKey.id() == groupId) {
                 groupManagementDrawer.setGroupDetail(detail.group(), detail.members(), currentUser.id());
                 chatConversationView.updateGroupHeader(detail.group());
@@ -1410,8 +1442,12 @@ public class UserMainWorkspace extends BorderPane {
                 newName -> {
                     if (currentKey == null || !currentKey.group()) return;
                     long gid = currentKey.id();
+                    GroupDTO prevGroup = groupMap.get(gid);
                     api.renameGroup(gid, newName).whenComplete((updated, ex) -> Platform.runLater(() -> {
                         if (ex != null) {
+                            if (prevGroup != null && currentKey != null && currentKey.group() && currentKey.id() == gid) {
+                                groupManagementDrawer.setGroupName(prevGroup.groupName());
+                            }
                             showErrorAlert(ex);
                             return;
                         }
@@ -1450,13 +1486,16 @@ public class UserMainWorkspace extends BorderPane {
                 () -> {
                     if (currentKey == null || !currentKey.group()) return;
                     long gid = currentKey.id();
+                    ConversationKey expectedKey = currentKey;
                     api.leaveGroup(gid).whenComplete((res, ex) -> Platform.runLater(() -> {
                         if (ex != null) {
                             showErrorAlert(ex);
                             return;
                         }
                         groupMap.remove(gid);
-                        showEmptyWelcome();
+                        if (expectedKey.equals(currentKey)) {
+                            showEmptyWelcome();
+                        }
                         buildConversationList();
                     }));
                 }
@@ -1472,18 +1511,22 @@ public class UserMainWorkspace extends BorderPane {
                 () -> {
                     if (currentKey == null || currentKey.group()) return;
                     long partnerId = currentKey.id();
+                    ConversationKey expectedKey = currentKey;
                     api.clearDmHistory(partnerId).whenComplete((cutoff, ex) -> Platform.runLater(() -> {
                         if (ex != null) {
                             showErrorAlert(ex);
                             return;
                         }
-                        chatConversationView.clearHistory();
+                        if (expectedKey.equals(currentKey)) {
+                            chatConversationView.clearHistory();
+                        }
                         refreshDmSummaryList();
                     }));
                 },
                 () -> {
                     if (currentKey == null || currentKey.group()) return;
                     long partnerId = currentKey.id();
+                    ConversationKey expectedKey = currentKey;
                     api.blockUser(partnerId).whenComplete((blockedId, ex) -> Platform.runLater(() -> {
                         if (ex != null) {
                             showErrorAlert(ex);
@@ -1491,7 +1534,14 @@ public class UserMainWorkspace extends BorderPane {
                         }
                         dmMap.remove(partnerId);
                         cachedFriends.removeIf(f -> f.id() == partnerId);
-                        showEmptyWelcome();
+                        knownMemberUsers.remove(partnerId);
+                        if (expectedKey.equals(currentKey)) {
+                            showEmptyWelcome();
+                        }
+                        if (friendsManagementView != null) {
+                            friendsManagementView.refreshAll();
+                        }
+                        rebuildOnlineTray();
                         buildConversationList();
                     }));
                 }
@@ -1531,12 +1581,24 @@ public class UserMainWorkspace extends BorderPane {
         }));
     }
 
+    private void handleOutgoingGroupMessage(GroupMessageDTO msg) {
+        if (msg == null) return;
+        long gid = msg.groupId();
+        String sender = msg.senderFullName() != null && !msg.senderFullName().isBlank()
+                ? msg.senderFullName() : "@" + msg.senderUsername();
+        groupLastSnippet.put(gid, sender + ": " + RichMessageCodec.toPreviewText(msg.content()));
+        groupLastTime.put(gid, msg.createdAtIso());
+        if (isChatMode && txtSearch.getText().trim().isEmpty()) {
+            buildConversationList();
+        }
+    }
+
     private void handleIncomingGroupMessage(GroupMessageDTO msg) {
         if (msg == null) return;
         long gid = msg.groupId();
         String sender = msg.senderFullName() != null && !msg.senderFullName().isBlank()
                 ? msg.senderFullName() : "@" + msg.senderUsername();
-        groupLastSnippet.put(gid, sender + ": " + msg.content());
+        groupLastSnippet.put(gid, sender + ": " + RichMessageCodec.toPreviewText(msg.content()));
         groupLastTime.put(gid, msg.createdAtIso());
 
         boolean isActive = isChatMode && currentKey != null && currentKey.group() && currentKey.id() == gid;
@@ -1569,6 +1631,18 @@ public class UserMainWorkspace extends BorderPane {
                 directUserDrawer.setUser(updatedPartner);
             }
         }
+        for (int i = 0; i < cachedFriends.size(); i++) {
+            UserDTO f = cachedFriends.get(i);
+            if (f.id() == status.userId()) {
+                cachedFriends.set(i, new UserDTO(
+                        f.id(), f.username(), f.fullName(), f.address(), f.dobIso(),
+                        f.gender(), f.email(), f.status(), f.role(),
+                        status.online(),
+                        status.lastSeenAtIso() != null ? status.lastSeenAtIso() : f.lastSeenAtIso(),
+                        f.createdAtIso()));
+            }
+        }
+        rebuildOnlineTray();
         if (chatConversationView != null) {
             chatConversationView.updateUserOnlineStatus(status.userId(), status.online());
         }
@@ -1577,6 +1651,8 @@ public class UserMainWorkspace extends BorderPane {
         }
         if (isChatMode && txtSearch.getText().trim().isEmpty()) {
             buildConversationList();
+        } else if (!isChatMode) {
+            buildFriendsSidebarList();
         }
     }
 
@@ -1636,24 +1712,7 @@ public class UserMainWorkspace extends BorderPane {
             UserDTO activePartner,
             List<ChatConversationView.MessageItem> messages,
             List<ChatConversationView.SharedMediaItem> sharedMedia) {
-        dmMap.clear();
-        if (dms != null) {
-            for (DirectConversationSummaryDTO s : dms) {
-                dmMap.put(s.partner().id(), s);
-            }
-        }
-        groupMap.clear();
-        if (groups != null) {
-            for (GroupDTO g : groups) {
-                groupMap.put(g.id(), g);
-            }
-        }
-        cachedFriends.clear();
-        if (friends != null) {
-            cachedFriends.addAll(friends);
-        }
-        rebuildOnlineTray();
-        buildConversationList();
+        populatePreviewLists(dms, groups, friends);
         if (activePartner != null) {
             this.currentKey = ConversationKey.direct(activePartner.id());
             if (mainViewPane.getCenter() != chatConversationView) {
@@ -1678,6 +1737,59 @@ public class UserMainWorkspace extends BorderPane {
             rightDrawer.getChildren().setAll(directUserDrawer);
             buildConversationList();
         }
+    }
+
+    void previewGroupWorkspace(
+            List<DirectConversationSummaryDTO> dms,
+            List<GroupDTO> groups,
+            List<UserDTO> friends,
+            GroupDTO activeGroup,
+            List<shared.dto.GroupMemberDTO> members,
+            List<ChatConversationView.MessageItem> messages,
+            List<ChatConversationView.SharedMediaItem> sharedMedia) {
+        populatePreviewLists(dms, groups, friends);
+        if (activeGroup != null) {
+            this.currentKey = ConversationKey.group(activeGroup.id());
+            if (mainViewPane.getCenter() != chatConversationView) {
+                mainViewPane.setCenter(chatConversationView);
+            }
+            chatConversationView.setPreviewGroupHeader(activeGroup);
+            if (messages != null) {
+                chatConversationView.getMessagesList().setAll(messages);
+            }
+            groupManagementDrawer.setGroupDetail(activeGroup, members, currentUser.id());
+            if (sharedMedia != null) {
+                groupManagementDrawer.setSharedMedia(sharedMedia);
+            }
+            rightDrawer.setVisible(true);
+            rightDrawer.setManaged(true);
+            rightDrawer.getChildren().setAll(groupManagementDrawer);
+            buildConversationList();
+        }
+    }
+
+    private void populatePreviewLists(
+            List<DirectConversationSummaryDTO> dms,
+            List<GroupDTO> groups,
+            List<UserDTO> friends) {
+        dmMap.clear();
+        if (dms != null) {
+            for (DirectConversationSummaryDTO s : dms) {
+                dmMap.put(s.partner().id(), s);
+            }
+        }
+        groupMap.clear();
+        if (groups != null) {
+            for (GroupDTO g : groups) {
+                groupMap.put(g.id(), g);
+            }
+        }
+        cachedFriends.clear();
+        if (friends != null) {
+            cachedFriends.addAll(friends);
+        }
+        rebuildOnlineTray();
+        buildConversationList();
     }
 
     private void toggleRightDrawer() {

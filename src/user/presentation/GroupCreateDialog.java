@@ -331,18 +331,23 @@ public class GroupCreateDialog {
         btnCreate.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnCreate);
 
-        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng và có >= 1 thành viên
+        javafx.beans.property.BooleanProperty submitting = new javafx.beans.property.SimpleBooleanProperty(false);
+
+        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng, có >= 1 thành viên và không đang gửi
         btnCreate.disableProperty().bind(
-            Bindings.createBooleanBinding(
+            submitting.or(Bindings.createBooleanBinding(
                 () -> txtGroupName.getText().trim().isEmpty()
                         || (selectedCount.get() <= 0 && txtExtraUsernames.getText().trim().isEmpty()),
                 txtGroupName.textProperty(),
                 selectedCount,
                 txtExtraUsernames.textProperty()
-            )
+            ))
         );
 
         btnCreate.setOnAction(e -> {
+            if (submitting.get()) {
+                return;
+            }
             String gName = txtGroupName.getText().trim();
             boolean isEncrypted = chkE2ee.isSelected();
             Set<String> chosenUsernames = new LinkedHashSet<>();
@@ -361,9 +366,11 @@ public class GroupCreateDialog {
                 }
             }
 
+            submitting.set(true);
             btnCancel.setDisable(true);
             api.createGroup(new GroupCreateRequestDTO(gName, isEncrypted, List.copyOf(chosenUsernames)))
                     .whenComplete((result, ex) -> Platform.runLater(() -> {
+                        submitting.set(false);
                         btnCancel.setDisable(false);
                         if (ex != null) {
                             Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
@@ -390,7 +397,7 @@ public class GroupCreateDialog {
                 JavaFXTheme.closeModalWithAnimation(dialog, root);
             }
         });
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }

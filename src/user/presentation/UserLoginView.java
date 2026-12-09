@@ -173,6 +173,11 @@ public class UserLoginView {
             lblForgot
         );
 
+        txtUsername.setId("e2e-login-username");
+        passWrapper.getPasswordField().setId("e2e-login-password");
+        lblInlineError.setId("e2e-login-error");
+        btnLogin.setId("e2e-login-submit");
+
         // Banner lỗi nội tuyến (không dùng dialog popup làm gián đoạn thao tác)
         errorBanner.getStyleClass().add("inline-error-banner");
         errorBanner.setAlignment(Pos.CENTER_LEFT);

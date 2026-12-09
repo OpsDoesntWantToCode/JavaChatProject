@@ -369,12 +369,12 @@ public final class RichTextComposer extends StackPane {
                     e.consume();
                 }
                 case LEFT -> {
-                    doc.moveCaret(doc.getCaret() - 1, e.isShiftDown());
+                    doc.moveCaret(doc.prevBoundary(doc.getCaret()), e.isShiftDown());
                     resetBlinkAndRefresh();
                     e.consume();
                 }
                 case RIGHT -> {
-                    doc.moveCaret(doc.getCaret() + 1, e.isShiftDown());
+                    doc.moveCaret(doc.nextBoundary(doc.getCaret()), e.isShiftDown());
                     resetBlinkAndRefresh();
                     e.consume();
                 }

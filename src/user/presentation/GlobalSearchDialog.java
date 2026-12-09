@@ -208,7 +208,10 @@ public class GlobalSearchDialog {
         StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
         Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(getClass().getResource("theme.css").toExternalForm());
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
         JavaFXTheme.applySavedTheme(scene);
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -232,6 +235,7 @@ public class GlobalSearchDialog {
         if (initialQuery != null && !initialQuery.trim().isEmpty()) {
             String q = initialQuery.trim();
             txtSearchInput.setText(q);
+            searchDebounce.stop();
             btnClear.setVisible(true);
             executeSearch(q);
             Platform.runLater(() -> txtSearchInput.positionCaret(q.length()));
@@ -336,7 +340,9 @@ public class GlobalSearchDialog {
                 return;
             }
             if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                 renderSearchResults(query, chatMatches, List.of());
+                lblResultSummary.setText("Không thể tìm tin nhắn trên máy chủ: " + cause.getMessage());
                 return;
             }
             renderSearchResults(query, chatMatches, hits);

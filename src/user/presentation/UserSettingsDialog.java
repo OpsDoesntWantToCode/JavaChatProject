@@ -125,7 +125,7 @@ public class UserSettingsDialog extends Stage {
                 JavaFXTheme.closeModalWithAnimation(this, rootNode);
             }
         });
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
@@ -331,9 +331,19 @@ public class UserSettingsDialog extends Stage {
 
         tabProfileContent.getChildren().addAll(avatarBox, grid, actionRow);
         populateProfileFields(currentUser);
+        final boolean[] profileEdited = {false};
+        txtFullName.textProperty().addListener((o, ov, nv) -> profileEdited[0] = true);
+        txtAddress.textProperty().addListener((o, ov, nv) -> profileEdited[0] = true);
+        dpBirthDate.valueProperty().addListener((o, ov, nv) -> profileEdited[0] = true);
+        cbGender.valueProperty().addListener((o, ov, nv) -> profileEdited[0] = true);
         api.getProfile().thenAccept(fresh -> {
             if (fresh != null) {
-                Platform.runLater(() -> populateProfileFields(fresh));
+                Platform.runLater(() -> {
+                    if (!profileEdited[0]) {
+                        populateProfileFields(fresh);
+                        profileEdited[0] = false;
+                    }
+                });
             }
         });
     }

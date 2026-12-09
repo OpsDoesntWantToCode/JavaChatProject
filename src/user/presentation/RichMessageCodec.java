@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonSyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 /**
  * Bộ mã hóa/giải mã tin nhắn giàu nội dung (Reply + Ảnh nén + Chữ)
@@ -17,6 +18,7 @@ public final class RichMessageCodec {
     private static final int MAX_SENDER_LEN = 60;
     private static final int MAX_PREVIEW_LEN = 120;
     private static final int MAX_FILENAME_LEN = 64;
+    private static final int MAX_IMAGE_DIM = 4096;
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     private RichMessageCodec() {}
@@ -145,19 +147,32 @@ public final class RichMessageCodec {
                 );
             }
             ImagePayload image = null;
-            if (env.i != null && env.i.d != null && !env.i.d.isBlank()) {
+            if (env.i != null && env.i.d != null && !env.i.d.isBlank()
+                    && env.i.d.length() <= MAX_IMAGE_BASE64_BYTES && isValidBase64(env.i.d)) {
+                int safeW = (env.i.w > 0 && env.i.w <= MAX_IMAGE_DIM) ? env.i.w : 0;
+                int safeH = (env.i.h > 0 && env.i.h <= MAX_IMAGE_DIM) ? env.i.h : 0;
+                int safeSize = Math.max(0, Math.min(env.i.s, MAX_IMAGE_BASE64_BYTES));
                 image = new ImagePayload(
                         env.i.m != null ? env.i.m : "image/jpeg",
-                        env.i.w,
-                        env.i.h,
-                        env.i.s,
-                        env.i.n != null ? env.i.n : "image.jpg",
+                        safeW,
+                        safeH,
+                        safeSize,
+                        ImageAttachmentCodec.sanitizeFileName(env.i.n),
                         env.i.d
                 );
             }
             return new RichMessage(text, reply, image);
         } catch (JsonSyntaxException ex) {
             return new RichMessage(rawContent, null, null);
+        }
+    }
+
+    private static boolean isValidBase64(String raw) {
+        try {
+            byte[] decoded = Base64.getDecoder().decode(raw);
+            return decoded.length > 0;
+        } catch (IllegalArgumentException ex) {
+            return false;
         }
     }
 
