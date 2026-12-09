@@ -7,17 +7,17 @@ import javafx.scene.control.Dialog;
 
 final class UserLoginHistoryDialog extends Dialog<Void>
 {
-    UserLoginHistoryDialog(Node owner, AdminDemoData data, long userId)
+    UserLoginHistoryDialog(Node owner, AdminServiceClient service, UserRow user)
     {
         setTitle("Lịch sử đăng nhập người dùng");
-        setHeaderText(data.user(userId).username() + " · Lịch sử đăng nhập");
+        setHeaderText(user.username() + " · Lịch sử đăng nhập");
         AdminDialogs.prepare(this, owner);
-        GlobalLoginHistoryView view = new GlobalLoginHistoryView(data, userId);
+        GlobalLoginHistoryView view = new GlobalLoginHistoryView(service, user.id());
         getDialogPane().setId("user-login-history-dialog");
         getDialogPane().setPrefWidth(720);
         getDialogPane().setContent(view);
         getDialogPane().getButtonTypes().add(new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
         setResultConverter(button -> null);
-        setOnHidden(event -> view.close());
+        setOnShown(event -> view.reload());
     }
 }

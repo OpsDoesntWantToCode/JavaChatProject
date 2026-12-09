@@ -3,9 +3,8 @@ package admin;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.geometry.Pos;
@@ -19,48 +18,55 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import shared.dto.UserDTO;
 
-/** A6: tra cứu báo cáo và mô phỏng khóa người bị báo cáo qua store dùng chung. */
-final class SpamReportView extends VBox implements AutoCloseable
+/** A6: tra cứu báo cáo spam và khóa người bị báo cáo qua Server. */
+final class SpamReportView extends VBox implements AdminPage
 {
-    private final AdminDemoData data;
-    private final TableView<AdminDemoData.SpamReport> table = new TableView<>();
+    private final AdminServiceClient service;
+    private final UserDTO currentAdmin;
+    private final ObservableList<AdminRows.SpamRow> rows = FXCollections.observableArrayList();
+    private final FilteredList<AdminRows.SpamRow> filtered = new FilteredList<>(rows);
+    private final TableView<AdminRows.SpamRow> table = new TableView<>();
     private final TextField username = new TextField();
-    private final DatePicker from = AdminDateRange.picker("spam-from");
-    private final DatePicker to = AdminDateRange.picker("spam-to");
+    private final DatePicker from = AdminTableSupport.picker("spam-from");
+    private final DatePicker to = AdminTableSupport.picker("spam-to");
     private final Label error = new Label();
     private final Label count = new Label();
     private final Label selectionHint = new Label();
-    private final Label feedback = new Label("Dữ liệu mẫu · Khóa chỉ thay đổi trạng thái trong bộ nhớ, không xóa báo cáo.");
+    private final Label feedback = new Label("Khóa chỉ đổi trạng thái tài khoản, không xóa báo cáo.");
     private final Button lock = new Button("Khóa người bị báo cáo");
-    private final FilteredList<AdminDemoData.SpamReport> filtered;
-    private final ListChangeListener<UserRow> userListener = change -> refreshUsers();
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
+    private final AdminAsync.Latest action = new AdminAsync.Latest(this);
+    private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
+    private boolean busy;
+    private String lastKey;
 
-    SpamReportView(AdminDemoData data)
+    SpamReportView(AdminServiceClient service, UserDTO currentAdmin)
     {
-        this.data = data;
+        this.service = service;
+        this.currentAdmin = currentAdmin;
         setId("spam-reports");
         getStyleClass().add("admin-data-view");
         setSpacing(12);
         setMinSize(0, 0);
-        filtered = new FilteredList<>(FXCollections.observableArrayList(data.records().reports()));
-        SortedList<AdminDemoData.SpamReport> sorted = new SortedList<>(filtered);
+        SortedList<AdminRows.SpamRow> sorted = new SortedList<>(filtered);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
         AdminTableSupport.prepare(table, "spam-reports-table", "Danh sách báo cáo spam",
                 "Không có báo cáo phù hợp. Hãy xóa bộ lọc để xem toàn bộ báo cáo.");
-        TableColumn<AdminDemoData.SpamReport, OffsetDateTime> time = AdminTableSupport.column(
-                "Thời gian", AdminDemoData.SpamReport::occurredAt, 175, UserManagementView::formatDate);
-        TableColumn<AdminDemoData.SpamReport, String> reporter = AdminTableSupport.column(
-                "Người báo cáo", report -> data.user(report.reporterId()).username(), 135, value -> value);
+        TableColumn<AdminRows.SpamRow, OffsetDateTime> time = AdminTableSupport.column(
+                "Thời gian", AdminRows.SpamRow::createdAt, 175, AdminFormat::dateTime);
+        TableColumn<AdminRows.SpamRow, String> reporter = AdminTableSupport.column(
+                "Người báo cáo", AdminRows.SpamRow::reporterUsername, 135, value -> value);
         reporter.setSortable(false);
-        TableColumn<AdminDemoData.SpamReport, String> reported = AdminTableSupport.column(
-                "Người bị báo cáo", report -> data.user(report.reportedId()).username(), 150, value -> value);
-        TableColumn<AdminDemoData.SpamReport, String> reason = AdminTableSupport.column(
-                "Lý do", AdminDemoData.SpamReport::reason, 210, value -> value);
+        TableColumn<AdminRows.SpamRow, String> reported = AdminTableSupport.column(
+                "Người bị báo cáo", AdminRows.SpamRow::reportedUsername, 150, value -> value);
+        TableColumn<AdminRows.SpamRow, String> reason = AdminTableSupport.column(
+                "Lý do", AdminRows.SpamRow::reason, 210, value -> value);
         reason.setSortable(false);
-        TableColumn<AdminDemoData.SpamReport, UserRow.Status> status = AdminTableSupport.column(
-                "Tài khoản", report -> data.user(report.reportedId()).status(), 115, UserRow.Status::label);
+        TableColumn<AdminRows.SpamRow, UserRow.Status> status = AdminTableSupport.column(
+                "Tài khoản", AdminRows.SpamRow::reportedStatus, 115, UserRow.Status::label);
         status.setSortable(false);
         table.getColumns().setAll(List.of(time, reporter, reported, reason, status));
         time.setSortType(TableColumn.SortType.DESCENDING);
@@ -84,145 +90,162 @@ final class SpamReportView extends VBox implements AutoCloseable
         error.setId("spam-error");
         error.getStyleClass().add("validation-message");
         error.setWrapText(true);
+        AdminTableSupport.showError(error, null);
         selectionHint.setId("spam-selection-hint");
         selectionHint.getStyleClass().add("muted");
         selectionHint.setWrapText(true);
         selectionHint.setMinHeight(Region.USE_PREF_SIZE);
         feedback.setId("spam-feedback");
-        feedback.getStyleClass().add("demo-note");
+        feedback.getStyleClass().add("muted");
         feedback.setWrapText(true);
         feedback.setMinHeight(Region.USE_PREF_SIZE);
         getChildren().addAll(filters, error, actions, table, selectionHint, feedback);
         VBox.setVgrow(table, Priority.ALWAYS);
         table.getSelectionModel().selectedItemProperty().addListener((observable, old, value) -> updateActions());
-        username.textProperty().addListener((observable, old, value) -> applyFilters());
-        from.getEditor().textProperty().addListener((observable, old, value) -> applyFilters());
-        to.getEditor().textProperty().addListener((observable, old, value) -> applyFilters());
-        data.userStore().users().addListener(userListener);
-        applyFilters();
+        // Lọc username chạy ngay ở client; khoảng ngày gửi Server sau debounce.
+        username.textProperty().addListener((observable, old, value) -> applyClientFilter());
+        from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        from.valueProperty().addListener((observable, old, value) -> debounce.now());
+        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        updateActions();
     }
 
-    private void applyFilters()
+    private void autoReload()
     {
-        table.getSelectionModel().clearSelection();
+        fetch(false, null);
+    }
+
+    @Override
+    public void reload()
+    {
+        fetch(true, null);
+    }
+
+    private void fetch(boolean force, Long reselectId)
+    {
+        AdminDateRange range;
         try
         {
-            AdminDateRange range = AdminDateRange.read(from, to);
-            String query = username.getText().strip().toLowerCase(Locale.ROOT);
-            filtered.setPredicate(report -> range.contains(report.occurredAt())
-                    && data.user(report.reportedId()).username().toLowerCase(Locale.ROOT).contains(query));
-            error.setText("");
-            error.setVisible(false);
-            error.setManaged(false);
-            count.setText(filtered.size() + " / " + data.records().reports().size() + " báo cáo");
+            range = AdminDateRange.parse(from.getEditor().getText(), to.getEditor().getText());
         }
         catch (DateTimeException | IllegalArgumentException exception)
         {
-            filtered.setPredicate(report -> false);
-            error.setText(exception instanceof DateTimeException
+            load.cancel();
+            lastKey = null;
+            rows.clear();
+            AdminTableSupport.showError(error, exception instanceof DateTimeException
                     ? "Ngày không hợp lệ. Nhập đúng dd/MM/yyyy hoặc chọn bằng lịch." : exception.getMessage());
-            error.setVisible(true);
-            error.setManaged(true);
             count.setText("Bộ lọc chưa hợp lệ");
+            return;
         }
+        String key = range.fromIso() + "|" + range.toIso();
+        if (!force && key.equals(lastKey))
+        {
+            return;
+        }
+        lastKey = key;
+        Long keepId = reselectId != null ? reselectId : selectedId();
+        count.setText("Đang tải…");
+        load.run(() -> service.listSpamReports(range.start(), range.end())
+                        .thenApply(list -> AdminRows.map(list, AdminRows.SpamRow::from)),
+                result ->
+                {
+                    rows.setAll(result);
+                    AdminTableSupport.showError(error, null);
+                    applyClientFilter();
+                    if (keepId != null)
+                    {
+                        table.getItems().stream().filter(row -> row.id() == keepId).findFirst()
+                                .ifPresent(row -> table.getSelectionModel().select(row));
+                    }
+                    updateActions();
+                },
+                message ->
+                {
+                    lastKey = null;
+                    rows.clear();
+                    AdminTableSupport.showError(error, message);
+                    count.setText("Không tải được dữ liệu");
+                    updateActions();
+                });
+    }
+
+    private Long selectedId()
+    {
+        AdminRows.SpamRow selected = table.getSelectionModel().getSelectedItem();
+        return selected == null ? null : selected.id();
+    }
+
+    private void applyClientFilter()
+    {
+        String query = username.getText();
+        filtered.setPredicate(report -> AdminFilters.contains(report.reportedUsername(), query));
+        count.setText(filtered.size() + " / " + rows.size() + " báo cáo");
         updateActions();
     }
 
-    private void refreshUsers()
+    private String cannotLock(AdminRows.SpamRow report)
     {
-        AdminDemoData.SpamReport selected = table.getSelectionModel().getSelectedItem();
-        applyFilters();
-        table.refresh();
-        table.sort();
-        if (selected != null)
+        if (report.reportedStatus() != UserRow.Status.ACTIVE)
         {
-            table.getItems().stream().filter(report -> report.id() == selected.id()).findFirst()
-                    .ifPresent(report -> table.getSelectionModel().select(report));
+            return "Tài khoản " + report.reportedUsername() + " đang ở trạng thái “"
+                    + report.reportedStatus().label() + "”, không thể khóa tiếp.";
         }
-        updateActions();
-    }
-
-    private String cannotLock(UserRow user)
-    {
-        if (user.status() != UserRow.Status.ACTIVE)
-        {
-            return "Tài khoản " + user.username() + " đang ở trạng thái “" + user.status().label() + "”, không thể khóa tiếp.";
-        }
-        return data.userStore().isLastActiveAdmin(user)
-                ? "Không thể khóa Admin hoạt động cuối cùng: " + user.username() + "." : null;
+        return report.reportedId() == currentAdmin.id() ? "Không thể tự khóa tài khoản đang đăng nhập." : null;
     }
 
     private void updateActions()
     {
-        AdminDemoData.SpamReport report = table.getSelectionModel().getSelectedItem();
+        AdminRows.SpamRow report = table.getSelectionModel().getSelectedItem();
         if (report == null)
         {
             lock.setDisable(true);
             selectionHint.setText("Chọn báo cáo để xem lý do và khóa người bị báo cáo.");
             return;
         }
-        UserRow target = data.user(report.reportedId());
-        String blocked = cannotLock(target);
-        lock.setDisable(blocked != null);
-        selectionHint.setText("Người bị báo cáo: " + target.username() + " · "
-                + (blocked == null ? "Có thể khóa tài khoản mẫu." : blocked) + "\nLý do: " + report.reason());
+        String blocked = cannotLock(report);
+        lock.setDisable(blocked != null || busy);
+        selectionHint.setText("Người bị báo cáo: " + report.reportedUsername() + " · "
+                + (blocked == null ? "Có thể khóa tài khoản này." : blocked) + "\nLý do: " + report.reason());
     }
 
     private void lockSelected()
     {
-        AdminDemoData.SpamReport report = table.getSelectionModel().getSelectedItem();
-        if (report == null)
+        AdminRows.SpamRow report = table.getSelectionModel().getSelectedItem();
+        if (report == null || busy || cannotLock(report) != null)
         {
             return;
         }
-        UserRow target = data.user(report.reportedId());
-        String blocked = cannotLock(target);
-        if (blocked != null)
-        {
-            feedback.setText(blocked);
-            updateActions();
-            return;
-        }
-        if (!AdminDialogs.confirm(this, "Khóa tài khoản mẫu", "Khóa “" + target.username()
+        if (!AdminDialogs.confirm(this, "Khóa tài khoản", "Khóa “" + report.reportedUsername()
                 + "” — người bị báo cáo trong báo cáo #" + report.id()
-                + "? Chỉ thay đổi dữ liệu trong bộ nhớ; giữ nguyên báo cáo."))
+                + "? Người dùng đang trực tuyến sẽ bị đăng xuất ngay; báo cáo được giữ nguyên."))
         {
             return;
         }
-        try
-        {
-            // Đọc lại cùng ID sau xác nhận; không ghi đè trạng thái vừa được thay ở nơi khác.
-            target = data.user(report.reportedId());
-            blocked = cannotLock(target);
-            if (blocked != null)
-            {
-                feedback.setText(blocked);
-                updateActions();
-                return;
-            }
-            data.userStore().changeStatus(target.id(), UserRow.Status.LOCKED);
-            feedback.setText("Đã khóa tài khoản mẫu: " + target.username() + ". Báo cáo được giữ nguyên.");
-        }
-        catch (IllegalArgumentException exception)
-        {
-            feedback.setText(exception.getMessage());
-            updateActions();
-        }
+        busy = true;
+        updateActions();
+        action.run(() -> service.lockReportedUser(report.id()),
+                result ->
+                {
+                    busy = false;
+                    feedback.setText("Đã khóa tài khoản " + report.reportedUsername()
+                            + ". Báo cáo được giữ nguyên." + (result.sessionRevoked() ? " Phiên đang mở đã bị ngắt." : ""));
+                    fetch(true, report.id());
+                },
+                message ->
+                {
+                    busy = false;
+                    feedback.setText(message);
+                    updateActions();
+                });
     }
 
     private void clearFilters()
     {
         username.clear();
-        from.setValue(null);
-        to.setValue(null);
-        from.getEditor().clear();
-        to.getEditor().clear();
-        applyFilters();
-    }
-
-    @Override
-    public void close()
-    {
-        data.userStore().users().removeListener(userListener);
+        AdminTableSupport.clearDate(from);
+        AdminTableSupport.clearDate(to);
+        debounce.now();
     }
 }

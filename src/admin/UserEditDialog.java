@@ -1,9 +1,7 @@
 package admin;
 
-import java.time.format.DateTimeParseException;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
+import java.time.format.DateTimeParseException;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
@@ -14,21 +12,26 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
+import shared.dto.AdminUserCreateDTO;
+import shared.dto.AdminUserUpdateDTO;
+import shared.dto.UserDTO;
 
-/** Form hồ sơ tối thiểu phục vụ thêm/sửa trong A2, không tạo thông tin đăng nhập. */
-final class UserEditDialog extends Dialog<UserRow> {
-    private UserRow saved;
+/** Form hồ sơ thêm/sửa/xem trong A2; lưu qua Server. */
+final class UserEditDialog extends Dialog<UserDTO> {
+    private boolean busy;
 
-    UserEditDialog(Node owner, AdminUserStore store, UserRow current, boolean readOnly) {
+    UserEditDialog(Node owner, AdminServiceClient service, UserRow current, boolean readOnly) {
         boolean creating = current == null;
-        setTitle(readOnly ? "Chi tiết người dùng" : creating ? "Thêm người dùng mẫu" : "Cập nhật hồ sơ mẫu");
+        setTitle(readOnly ? "Chi tiết người dùng" : creating ? "Thêm người dùng" : "Cập nhật hồ sơ");
         setHeaderText(creating ? "Hồ sơ mới · Trạng thái Hoạt động · Vai trò USER" : current.username());
         AdminDialogs.prepare(this, owner);
         getDialogPane().setPrefWidth(520);
@@ -41,14 +44,12 @@ final class UserEditDialog extends Dialog<UserRow> {
         address.setPrefRowCount(2);
         address.setWrapText(true);
         DatePicker dob = new DatePicker(creating ? null : current.dob());
-        DateTimeFormatter birthDateFormat = DateTimeFormatter.ofPattern("dd/MM/uuuu")
-                .withResolverStyle(ResolverStyle.STRICT);
         dob.setConverter(new StringConverter<>() {
             @Override public String toString(LocalDate value) {
-                return value == null ? "" : birthDateFormat.format(value);
+                return AdminDateRange.format(value);
             }
             @Override public LocalDate fromString(String value) {
-                return value == null || value.isBlank() ? null : LocalDate.parse(value.strip(), birthDateFormat);
+                return AdminDateRange.parseDate(value);
             }
         });
         dob.setId("profile-dob");
@@ -61,7 +62,12 @@ final class UserEditDialog extends Dialog<UserRow> {
         Button clearGender = new Button("Bỏ chọn");
         clearGender.getStyleClass().add("secondary-button");
         clearGender.setOnAction(event -> gender.setValue(null));
-        javafx.scene.layout.HBox genders = new javafx.scene.layout.HBox(8, gender, clearGender);
+        HBox genders = new HBox(8, gender, clearGender);
+        PasswordField password = new PasswordField();
+        password.setId("profile-password");
+        PasswordField confirm = new PasswordField();
+        confirm.setId("profile-password-confirm");
+
         GridPane form = new GridPane();
         form.setHgap(16);
         form.setVgap(12);
@@ -72,17 +78,29 @@ final class UserEditDialog extends Dialog<UserRow> {
         form.getColumnConstraints().setAll(labelColumn, fieldColumn);
         Node[] controls = {username, name, address, dob, genders, email};
         String[] labels = {"Username *", "Họ tên *", "Địa chỉ", "Ngày sinh", "Giới tính", "Email *"};
+        int row = 0;
         for (int index = 0; index < controls.length; index++) {
             Label label = new Label(labels[index]);
             label.setLabelFor(controls[index] == genders ? gender : controls[index]);
-            form.add(label, 0, index);
-            form.add(controls[index], 1, index);
+            form.add(label, 0, row);
+            form.add(controls[index], 1, row);
             GridPane.setHgrow(controls[index], Priority.ALWAYS);
+            row++;
         }
-        if (!creating) {
-            form.addRow(6, new Label("Trạng thái / Quyền"),
+        if (creating) {
+            Label passwordLabel = new Label("Mật khẩu *");
+            passwordLabel.setLabelFor(password);
+            Label confirmLabel = new Label("Xác nhận mật khẩu *");
+            confirmLabel.setLabelFor(confirm);
+            form.addRow(row++, passwordLabel, password);
+            form.addRow(row++, confirmLabel, confirm);
+        } else {
+            form.addRow(row++, new Label("Trạng thái / Quyền"),
                     new Label(current.status().label() + " / " + current.role().name()));
-            form.addRow(7, new Label("Ngày tạo"), new Label(UserManagementView.formatDate(current.createdAt())));
+            if (readOnly) {
+                form.addRow(row++, new Label("Trực tuyến"), new Label(current.online() ? "Online" : "Offline"));
+            }
+            form.addRow(row++, new Label("Ngày tạo"), new Label(AdminFormat.dateTime(current.createdAt())));
         }
         username.setEditable(!readOnly);
         name.setEditable(!readOnly);
@@ -96,42 +114,89 @@ final class UserEditDialog extends Dialog<UserRow> {
         error.getStyleClass().add("validation-message");
         error.setWrapText(true);
         error.setFocusTraversable(true);
-        error.setVisible(false);
-        error.setManaged(false);
-        Label note = new Label(readOnly
-                ? "Chế độ chỉ xem. Hồ sơ mẫu chưa kết nối Server/Database."
-                : "* Bắt buộc. Chỉ thay đổi hồ sơ mẫu trong bộ nhớ. Không tạo tài khoản đăng nhập thật.");
+        AdminTableSupport.showError(error, null);
+        Label note = new Label(readOnly ? "Chế độ chỉ xem."
+                : creating ? "* Bắt buộc. Mật khẩu từ 6 ký tự, tối đa 72 byte."
+                : "* Bắt buộc. Không đổi được trạng thái, vai trò và mật khẩu ở đây.");
         note.setWrapText(true);
         note.getStyleClass().add("muted");
-        getDialogPane().setContent(new VBox(8, form, error, note));
+        VBox body = new VBox(8, form, error, note);
+        getDialogPane().setContent(body);
 
         ButtonType close = new ButtonType(readOnly ? "Đóng" : "Hủy", ButtonBar.ButtonData.CANCEL_CLOSE);
         getDialogPane().getButtonTypes().add(close);
-        // Dialog chỉ xem không trả ButtonType thành UserRow khi đóng.
+        // Dialog chỉ xem không trả ButtonType thành UserDTO khi đóng.
         setResultConverter(button -> null);
-        if (!readOnly) {
-            ButtonType save = new ButtonType("Lưu hồ sơ mẫu", ButtonBar.ButtonData.OK_DONE);
-            getDialogPane().getButtonTypes().add(save);
-            ((Button) getDialogPane().lookupButton(save)).addEventFilter(ActionEvent.ACTION, event -> {
-                try {
-                    if (dob.getEditor().getText().isBlank()) { dob.setValue(null); }
-                    else { dob.setValue(dob.getConverter().fromString(dob.getEditor().getText())); }
-                    AdminUserStore.UserDraft draft = new AdminUserStore.UserDraft(username.getText(), name.getText(),
-                            address.getText(), dob.getValue(), gender.getValue(), email.getText());
-                    saved = creating ? store.add(draft) : store.update(current.id(), draft);
-                } catch (IllegalArgumentException | DateTimeParseException exception) {
-                    error.setText(exception instanceof DateTimeParseException
-                            ? "Ngày sinh không hợp lệ. Hãy chọn bằng lịch hoặc nhập đúng định dạng hiển thị."
-                            : exception.getMessage());
-                    error.setVisible(true);
-                    error.setManaged(true);
-                    getDialogPane().getScene().getWindow().sizeToScene();
-                    error.requestFocus();
-                    event.consume();
-                }
-            });
-            setResultConverter(button -> button == save ? saved : null);
+        if (readOnly) {
+            return;
         }
+        AdminAsync.Latest save = new AdminAsync.Latest(body);
+        setOnHidden(event -> save.cancel());
+        ButtonType saveType = new ButtonType("Lưu", ButtonBar.ButtonData.OK_DONE);
+        getDialogPane().getButtonTypes().add(saveType);
+        Button saveButton = (Button) getDialogPane().lookupButton(saveType);
+        Button closeButton = (Button) getDialogPane().lookupButton(close);
+        Node[] inputs = {username, name, address, dob, gender, clearGender, email, password, confirm};
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            // Không để Dialog tự đóng: kết quả chỉ được đặt khi Server xác nhận.
+            event.consume();
+            if (busy) {
+                return;
+            }
+            try {
+                LocalDate birth = dob.getEditor().getText().isBlank() ? null
+                        : dob.getConverter().fromString(dob.getEditor().getText());
+                dob.setValue(birth);
+                String pass = password.getText();
+                if (creating && (pass.isEmpty() || !pass.equals(confirm.getText()))) {
+                    fail(error, "Mật khẩu không được trống và hai ô phải giống nhau.");
+                    return;
+                }
+                String addressText = address.getText() == null || address.getText().isBlank()
+                        ? null : address.getText();
+                String genderName = gender.getValue() == null ? null : gender.getValue().name();
+                String dobIso = birth == null ? null : birth.toString();
+                busy = true;
+                setBusy(inputs, saveButton, closeButton, true);
+                AdminTableSupport.showError(error, null);
+                save.run(() -> creating
+                                ? service.createUser(new AdminUserCreateDTO(username.getText(), name.getText(),
+                                        addressText, dobIso, genderName, email.getText(), pass))
+                                : service.updateUser(new AdminUserUpdateDTO(current.id(), username.getText(),
+                                        name.getText(), addressText, dobIso, genderName, email.getText())),
+                        user -> {
+                            busy = false;
+                            password.clear();
+                            confirm.clear();
+                            setResult(user);
+                            close();
+                        },
+                        message -> {
+                            busy = false;
+                            setBusy(inputs, saveButton, closeButton, false);
+                            password.clear();
+                            confirm.clear();
+                            fail(error, message);
+                        });
+            } catch (DateTimeParseException exception) {
+                fail(error, "Ngày sinh không hợp lệ. Hãy chọn bằng lịch hoặc nhập đúng dd/MM/yyyy.");
+            }
+        });
+    }
+
+    private void setBusy(Node[] inputs, Button save, Button close, boolean busy) {
+        for (Node input : inputs) {
+            input.setDisable(busy);
+        }
+        save.setDisable(busy);
+        close.setDisable(false);
+        save.setText(busy ? "Đang lưu…" : "Lưu");
+    }
+
+    private void fail(Label error, String message) {
+        AdminTableSupport.showError(error, message);
+        getDialogPane().getScene().getWindow().sizeToScene();
+        error.requestFocus();
     }
 
     private static TextField field(String id, String value) {

@@ -64,9 +64,20 @@ JavaChatProject/
 # Biên dịch toàn bộ dự án
 mvn clean compile
 
-# Chạy ứng dụng User (Giao diện người dùng)
-mvn javafx:run
+# Chạy toàn bộ kiểm thử
+mvn test
 
-# Chạy ứng dụng Admin (Giao diện quản trị)
-mvn compile exec:java -Dexec.mainClass="admin.AdminApplication"
+# Đóng gói 3 file JAR chạy được (target/Server.jar, target/Admin.jar, target/User.jar)
+mvn -q package -DskipTests
+
+# Chạy Server (mở terminal riêng; cần server.properties và PostgreSQL đang chạy)
+java -jar target/Server.jar
+
+# Chạy ứng dụng Admin (cần client.properties; đăng nhập bằng tài khoản ADMIN)
+java -jar target/Admin.jar
+
+# Chạy ứng dụng User
+java -jar target/User.jar
 ```
+
+> `pom.xml` không khai báo `exec-maven-plugin`, nên không dùng `mvn exec:java`. Luôn chạy Server trước, rồi mới mở Admin/User.

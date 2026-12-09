@@ -3,10 +3,10 @@ package admin;
 import java.text.Collator;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.SortedList;
 import javafx.geometry.Pos;
@@ -20,23 +20,24 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** A7: lịch sử đăng ký mẫu, giữ cả hồ sơ hiện đã khóa/xóa. */
-final class NewUsersView extends VBox implements AutoCloseable
+/** A7: lịch sử đăng ký, giữ cả hồ sơ hiện đã khóa/xóa. */
+final class NewUsersView extends VBox implements AdminPage
 {
-    private final AdminDemoData data;
-    private final AdminStatistics statistics;
+    private final AdminServiceClient service;
     private final ObservableList<UserRow> rows = FXCollections.observableArrayList();
+    private final List<UserRow> loaded = new ArrayList<>();
     private final TextField name = new TextField();
-    private final DatePicker from = AdminDateRange.picker("new-users-from");
-    private final DatePicker to = AdminDateRange.picker("new-users-to");
+    private final DatePicker from = AdminTableSupport.picker("new-users-from");
+    private final DatePicker to = AdminTableSupport.picker("new-users-to");
     private final Label error = new Label();
     private final Label count = new Label();
-    private final ListChangeListener<UserRow> listener = change -> reload();
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
+    private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
+    private String lastKey;
 
-    NewUsersView(AdminDemoData data)
+    NewUsersView(AdminServiceClient service)
     {
-        this.data = data;
-        statistics = new AdminStatistics(data);
+        this.service = service;
         setId("new-users");
         getStyleClass().add("admin-data-view");
         setSpacing(12);
@@ -49,7 +50,7 @@ final class NewUsersView extends VBox implements AutoCloseable
         fullName.setComparator(Collator.getInstance(Locale.forLanguageTag("vi-VN"))::compare);
         TableColumn<UserRow, String> email = AdminTableSupport.column("Email", UserRow::email, 180, value -> value);
         TableColumn<UserRow, UserRow.Status> status = AdminTableSupport.column("Trạng thái", UserRow::status, 110, UserRow.Status::label);
-        TableColumn<UserRow, OffsetDateTime> created = AdminTableSupport.column("Ngày tạo", UserRow::createdAt, 170, UserManagementView::formatDate);
+        TableColumn<UserRow, OffsetDateTime> created = AdminTableSupport.column("Ngày tạo", UserRow::createdAt, 170, AdminFormat::dateTime);
         table.getColumns().setAll(List.of(username, fullName, email, status, created));
         SortedList<UserRow> sorted = new SortedList<>(rows);
         sorted.comparatorProperty().bind(table.comparatorProperty());
@@ -64,11 +65,9 @@ final class NewUsersView extends VBox implements AutoCloseable
         clear.setOnAction(event ->
         {
             name.clear();
-            from.setValue(null);
-            to.setValue(null);
-            from.getEditor().clear();
-            to.getEditor().clear();
-            reload();
+            AdminTableSupport.clearDate(from);
+            AdminTableSupport.clearDate(to);
+            debounce.now();
         });
         FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Họ tên", name),
                 AdminTableSupport.field("Từ ngày", from), AdminTableSupport.field("Đến ngày", to), clear);
@@ -76,47 +75,80 @@ final class NewUsersView extends VBox implements AutoCloseable
         error.setId("new-users-error");
         error.setWrapText(true);
         error.getStyleClass().add("validation-message");
+        AdminTableSupport.showError(error, null);
         count.setId("new-users-count");
         count.getStyleClass().add("muted");
-        Label note = new Label("Lịch sử đăng ký mẫu · Giữ cả tài khoản đã khóa/xóa. Sắp xếp bằng tiêu đề Họ tên / Ngày tạo.");
+        Label note = new Label("Lịch sử đăng ký · Giữ cả tài khoản đã khóa/xóa. Sắp xếp bằng tiêu đề Họ tên / Ngày tạo.");
         note.setWrapText(true);
-        note.getStyleClass().add("demo-note");
+        note.getStyleClass().add("muted");
         getChildren().addAll(filters, error, count, table, note);
         VBox.setVgrow(table, Priority.ALWAYS);
-        name.textProperty().addListener((observable, old, value) -> reload());
-        from.getEditor().textProperty().addListener((observable, old, value) -> reload());
-        to.getEditor().textProperty().addListener((observable, old, value) -> reload());
-        data.userStore().users().addListener(listener);
-        reload();
+        name.textProperty().addListener((observable, old, value) -> applyClientFilter());
+        from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
+        from.valueProperty().addListener((observable, old, value) -> debounce.now());
+        to.valueProperty().addListener((observable, old, value) -> debounce.now());
     }
 
-    private void reload()
+    private void autoReload()
     {
-        try
-        {
-            AdminDateRange range = AdminDateRange.read(from, to);
-            String query = name.getText().strip().toLowerCase(Locale.ROOT);
-            rows.setAll(statistics.registrations(range).stream()
-                    .filter(user -> user.fullName().toLowerCase(Locale.ROOT).contains(query)).toList());
-            error.setText("");
-            error.setVisible(false);
-            error.setManaged(false);
-            count.setText(rows.size() + " / " + data.userStore().users().size() + " người đăng ký");
-        }
-        catch (DateTimeException | IllegalArgumentException exception)
-        {
-            rows.clear();
-            error.setText(exception instanceof DateTimeException
-                    ? "Ngày không hợp lệ. Nhập đúng dd/MM/yyyy hoặc chọn bằng lịch." : exception.getMessage());
-            error.setVisible(true);
-            error.setManaged(true);
-            count.setText("Bộ lọc chưa hợp lệ");
-        }
+        fetch(false);
     }
 
     @Override
-    public void close()
+    public void reload()
     {
-        data.userStore().users().removeListener(listener);
+        fetch(true);
+    }
+
+    private void fetch(boolean force)
+    {
+        AdminDateRange range;
+        try
+        {
+            range = AdminDateRange.parse(from.getEditor().getText(), to.getEditor().getText());
+        }
+        catch (DateTimeException | IllegalArgumentException exception)
+        {
+            load.cancel();
+            lastKey = null;
+            loaded.clear();
+            rows.clear();
+            AdminTableSupport.showError(error, exception instanceof DateTimeException
+                    ? "Ngày không hợp lệ. Nhập đúng dd/MM/yyyy hoặc chọn bằng lịch." : exception.getMessage());
+            count.setText("Bộ lọc chưa hợp lệ");
+            return;
+        }
+        String key = range.fromIso() + "|" + range.toIso();
+        if (!force && key.equals(lastKey))
+        {
+            return;
+        }
+        lastKey = key;
+        count.setText("Đang tải…");
+        load.run(() -> service.newUsers(range.start(), range.end())
+                        .thenApply(list -> AdminRows.map(list, UserRow::from)),
+                result ->
+                {
+                    loaded.clear();
+                    loaded.addAll(result);
+                    AdminTableSupport.showError(error, null);
+                    applyClientFilter();
+                },
+                message ->
+                {
+                    lastKey = null;
+                    loaded.clear();
+                    rows.clear();
+                    AdminTableSupport.showError(error, message);
+                    count.setText("Không tải được dữ liệu");
+                });
+    }
+
+    private void applyClientFilter()
+    {
+        String query = name.getText();
+        rows.setAll(loaded.stream().filter(user -> AdminFilters.contains(user.fullName(), query)).toList());
+        count.setText(rows.size() + " / " + loaded.size() + " người đăng ký");
     }
 }

@@ -73,3 +73,12 @@
 22. **`OPEN_APP`:** `AuthService.login` chỉ ghi `OPEN_APP` khi `clientType = "USER"`; Admin vẫn ghi `login_history` (Hải sửa, Minh review).
 23. **Chạy Admin:** không sửa `pom.xml`; `java -jar target/Admin.jar` hoặc Run `AdminLauncher`.
 24. **UI H5:** header danh tính thật, Đăng xuất thật; bỏ chữ "mẫu"/"xem trước"; 9 màn giữ `AdminDemoData` tới H6.
+
+**Đã chốt khi viết spec H6 (08/12/2026, chi tiết ở [h6-admin-screens-wiring.md](h6-admin-screens-wiring.md) §1):**
+25. **Lọc A2:** Server lọc họ tên/username/trạng thái qua `AdminUserFilterDTO`; sắp xếp theo tiêu đề cột ở client.
+26. **Làm mới:** tải lại mỗi lần chọn trang, nút Làm mới chung (F5), tải lại sau thao tác sửa; không tự tải định kỳ.
+27. **Dữ liệu mẫu:** xóa `AdminDemoData`, `AdminUserStore`, `AdminStatistics` và 3 script `check-*.ps1`; logic thuần có JUnit, UI kiểm bằng checklist với Server thật.
+28. **Lịch sử đăng nhập:** ComboBox giới hạn 200/500/1000 (A4 và hộp thoại A3), ghi chú khi chạm trần.
+29. **Chi tiết nhóm:** bỏ cột trạng thái thành viên, thay bằng Trực tuyến + Ngày tham gia; không sửa `GroupMemberDTO`.
+30. **Cột bổ sung:** A2 Trực tuyến, A5 Số thành viên.
+31. **Kích hoạt request:** tự động, debounce 300 ms, chỉ khi hợp lệ và đã đổi.

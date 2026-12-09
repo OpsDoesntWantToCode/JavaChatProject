@@ -71,7 +71,7 @@ public final class AdminApplication extends Application {
     private void onLoginSuccess(UserDTO admin) {
         currentAdmin = admin;
         lastUsername = admin.username();
-        scene.setRoot(new AdminMainView(admin, this::logout));
+        scene.setRoot(new AdminMainView(admin, service, this::logout));
     }
 
     private void logout() {

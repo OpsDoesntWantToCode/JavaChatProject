@@ -5,7 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.geometry.Pos;
@@ -20,47 +20,50 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** A5: tra cứu nhóm mẫu; không thay đổi nhóm hoặc quyền thành viên. */
-final class GroupManagementView extends VBox implements AutoCloseable
+/** A5: tra cứu nhóm; không thay đổi nhóm hoặc quyền thành viên. */
+final class GroupManagementView extends VBox implements AdminPage
 {
-    private final AdminDemoData data;
-    private final TableView<AdminDemoData.ChatGroup> table = new TableView<>();
+    private final AdminServiceClient service;
+    private final ObservableList<AdminRows.GroupRow> rows = FXCollections.observableArrayList();
+    private final TableView<AdminRows.GroupRow> table = new TableView<>();
     private final TextField nameFilter = new TextField();
     private final Label count = new Label();
+    private final Label error = new Label();
     private final Button detail = new Button("Chi tiết nhóm");
-    private final FilteredList<AdminDemoData.ChatGroup> filtered;
-    private final ListChangeListener<UserRow> userListener = change -> table.refresh();
+    private final FilteredList<AdminRows.GroupRow> filtered = new FilteredList<>(rows);
+    private final AdminAsync.Latest load = new AdminAsync.Latest(this);
 
-    GroupManagementView(AdminDemoData data)
+    GroupManagementView(AdminServiceClient service)
     {
-        this.data = data;
+        this.service = service;
         setId("group-management");
         getStyleClass().add("admin-data-view");
         setSpacing(12);
         setMinSize(0, 0);
-        filtered = new FilteredList<>(FXCollections.observableArrayList(data.records().groups()));
-        SortedList<AdminDemoData.ChatGroup> sorted = new SortedList<>(filtered);
+        SortedList<AdminRows.GroupRow> sorted = new SortedList<>(filtered);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
         AdminTableSupport.prepare(table, "groups-table", "Danh sách nhóm chat",
                 "Không có nhóm phù hợp. Hãy xóa bộ lọc để xem toàn bộ nhóm.");
         table.setAccessibleHelp("Dùng phím mũi tên để chọn nhóm; Enter hoặc nút Chi tiết nhóm để xem thành viên.");
-        TableColumn<AdminDemoData.ChatGroup, String> name = AdminTableSupport.column(
-                "Tên nhóm", AdminDemoData.ChatGroup::name, 230, value -> value);
+        TableColumn<AdminRows.GroupRow, String> name = AdminTableSupport.column(
+                "Tên nhóm", AdminRows.GroupRow::name, 220, value -> value);
         name.setComparator(Collator.getInstance(Locale.forLanguageTag("vi-VN"))::compare);
-        TableColumn<AdminDemoData.ChatGroup, String> creator = AdminTableSupport.column(
-                "Người tạo", group -> data.user(group.creatorId()).username(), 150, value -> value);
+        TableColumn<AdminRows.GroupRow, String> creator = AdminTableSupport.column(
+                "Người tạo", AdminRows.GroupRow::creatorUsername, 140, value -> value);
         creator.setSortable(false);
-        TableColumn<AdminDemoData.ChatGroup, OffsetDateTime> created = AdminTableSupport.column(
-                "Ngày tạo", AdminDemoData.ChatGroup::createdAt, 175, UserManagementView::formatDate);
-        TableColumn<AdminDemoData.ChatGroup, Boolean> encrypted = AdminTableSupport.column(
-                "Mã hóa nhóm", AdminDemoData.ChatGroup::encrypted, 120, value -> value ? "Bật (mẫu)" : "Tắt");
-        table.getColumns().setAll(List.of(name, creator, created, encrypted));
+        TableColumn<AdminRows.GroupRow, Integer> members = AdminTableSupport.column(
+                "Số thành viên", AdminRows.GroupRow::memberCount, 120, Object::toString);
+        TableColumn<AdminRows.GroupRow, OffsetDateTime> created = AdminTableSupport.column(
+                "Ngày tạo", AdminRows.GroupRow::createdAt, 160, AdminFormat::dateTime);
+        TableColumn<AdminRows.GroupRow, Boolean> encrypted = AdminTableSupport.column(
+                "Mã hóa nhóm", AdminRows.GroupRow::encrypted, 110, value -> value ? "Bật" : "Tắt");
+        table.getColumns().setAll(List.of(name, creator, members, created, encrypted));
         created.setSortType(TableColumn.SortType.DESCENDING);
         table.getSortOrder().add(created);
         table.setRowFactory(ignored ->
         {
-            TableRow<AdminDemoData.ChatGroup> row = new TableRow<>();
+            TableRow<AdminRows.GroupRow> row = new TableRow<>();
             row.setOnMouseClicked(event ->
             {
                 if (event.getClickCount() == 2 && !row.isEmpty())
@@ -91,42 +94,64 @@ final class GroupManagementView extends VBox implements AutoCloseable
         detail.getStyleClass().addAll("secondary-button", "primary-button");
         detail.setDisable(true);
         detail.setOnAction(event -> showDetails(table.getSelectionModel().getSelectedItem()));
-        table.getSelectionModel().selectedItemProperty().addListener((observable, old, value) -> detail.setDisable(value == null));
+        table.getSelectionModel().selectedItemProperty()
+                .addListener((observable, old, value) -> detail.setDisable(value == null));
         FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Tên nhóm", nameFilter), clear, detail);
         filters.setAlignment(Pos.BOTTOM_LEFT);
+        error.setId("group-error");
+        error.getStyleClass().add("validation-message");
+        error.setWrapText(true);
+        AdminTableSupport.showError(error, null);
         count.setId("group-count");
         count.getStyleClass().add("muted");
         Label hint = new Label("Sắp xếp bằng tiêu đề Tên nhóm / Ngày tạo. Chọn một nhóm để xem chi tiết.");
         hint.setWrapText(true);
         hint.getStyleClass().add("muted");
-        Label note = new Label("Dữ liệu mẫu · Cờ mã hóa chỉ minh họa cấu hình nhóm, chưa thực hiện mã hóa.");
+        Label note = new Label("Số thành viên không tính tài khoản đã xóa.");
         note.setWrapText(true);
-        note.getStyleClass().add("demo-note");
-        getChildren().addAll(filters, count, table, hint, note);
+        note.getStyleClass().add("muted");
+        getChildren().addAll(filters, error, count, table, hint, note);
         VBox.setVgrow(table, Priority.ALWAYS);
-        data.userStore().users().addListener(userListener);
-        applyFilter();
+    }
+
+    @Override
+    public void reload()
+    {
+        Long selectedId = table.getSelectionModel().getSelectedItem() == null ? null
+                : table.getSelectionModel().getSelectedItem().id();
+        count.setText("Đang tải…");
+        load.run(() -> service.listGroups().thenApply(list -> AdminRows.map(list, AdminRows.GroupRow::from)),
+                result ->
+                {
+                    rows.setAll(result);
+                    AdminTableSupport.showError(error, null);
+                    applyFilter();
+                    if (selectedId != null)
+                    {
+                        table.getItems().stream().filter(row -> row.id() == selectedId).findFirst()
+                                .ifPresent(row -> table.getSelectionModel().select(row));
+                    }
+                },
+                message ->
+                {
+                    rows.clear();
+                    AdminTableSupport.showError(error, message);
+                    count.setText("Không tải được dữ liệu");
+                });
     }
 
     private void applyFilter()
     {
-        String query = nameFilter.getText().strip().toLowerCase(Locale.ROOT);
-        table.getSelectionModel().clearSelection();
-        filtered.setPredicate(group -> group.name().toLowerCase(Locale.ROOT).contains(query));
-        count.setText(filtered.size() + " / " + data.records().groups().size() + " nhóm");
+        String query = nameFilter.getText();
+        filtered.setPredicate(group -> AdminFilters.contains(group.name(), query));
+        count.setText(filtered.size() + " / " + rows.size() + " nhóm");
     }
 
-    private void showDetails(AdminDemoData.ChatGroup group)
+    private void showDetails(AdminRows.GroupRow group)
     {
         if (group != null)
         {
-            new GroupDetailDialog(this, data, group.id()).showAndWait();
+            new GroupDetailDialog(this, service, group).showAndWait();
         }
-    }
-
-    @Override
-    public void close()
-    {
-        data.userStore().users().removeListener(userListener);
     }
 }

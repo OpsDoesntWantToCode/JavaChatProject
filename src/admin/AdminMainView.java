@@ -7,8 +7,10 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -17,43 +19,34 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import shared.dto.UserDTO;
 
-/** Khung Admin: user, lịch sử, nhóm và spam mẫu; các trang còn lại là bản xem trước. */
+/** Khung Admin: header danh tính, sidebar và 9 trang dữ liệu lấy từ Server. */
 public final class AdminMainView extends BorderPane {
     private final Label pageTitle = new Label();
     private final Label pageDescription = new Label();
     private final StackPane content = new StackPane();
-    private final AdminDemoData demoData;
+    private final AdminServiceClient service;
+    private final UserDTO admin;
     private final Map<AdminNavigation.Page, Node> pages =
             new EnumMap<>(AdminNavigation.Page.class);
+    private AdminNavigation.Page current;
 
-    private static final UserDTO PREVIEW_ADMIN = new UserDTO(1L, "hai.admin", "Lưu Chí Hải",
-            null, null, null, null, "ACTIVE", "ADMIN", true, null, null);
-
-    public AdminMainView(UserDTO admin, Runnable onLogout)
+    public AdminMainView(UserDTO admin, AdminServiceClient service, Runnable onLogout)
     {
-        this(admin, onLogout, new AdminDemoData(new AdminUserStore()));
-    }
-
-    /** Dành cho các script check-*.ps1: dùng danh tính Admin mẫu. */
-    public AdminMainView(Runnable onExit)
-    {
-        this(PREVIEW_ADMIN, onExit);
-    }
-
-    AdminMainView(Runnable onExit, AdminDemoData demoData)
-    {
-        this(PREVIEW_ADMIN, onExit, demoData);
-    }
-
-    AdminMainView(UserDTO admin, Runnable onLogout, AdminDemoData demoData)
-    {
-        Objects.requireNonNull(admin);
+        this.admin = Objects.requireNonNull(admin);
+        this.service = Objects.requireNonNull(service);
         Objects.requireNonNull(onLogout);
-        this.demoData = Objects.requireNonNull(demoData);
         getStyleClass().add("admin-root");
         setId("admin-root");
         setCenter(createWorkspace(admin, onLogout));
         setLeft(new AdminNavigation(this::showPage));
+        addEventFilter(KeyEvent.KEY_PRESSED, event ->
+        {
+            if (event.getCode() == KeyCode.F5)
+            {
+                refresh();
+                event.consume();
+            }
+        });
     }
 
     private BorderPane createWorkspace(UserDTO admin, Runnable onLogout) {
@@ -103,7 +96,12 @@ public final class AdminMainView extends BorderPane {
             if (theme.isSelected()) { getStyleClass().add("theme-dark"); }
             theme.setText(theme.isSelected() ? "Giao diện sáng" : "Giao diện tối");
         });
-        HBox heading = new HBox(16, titles, theme);
+        Button refreshButton = new Button("Làm mới");
+        refreshButton.setId("page-refresh");
+        refreshButton.getStyleClass().add("secondary-button");
+        refreshButton.setTooltip(new Tooltip("Tải lại dữ liệu từ máy chủ (F5)"));
+        refreshButton.setOnAction(event -> refresh());
+        HBox heading = new HBox(16, titles, refreshButton, theme);
         heading.setAlignment(Pos.TOP_LEFT);
         heading.getStyleClass().add("page-heading");
         content.getStyleClass().add("page-content");
@@ -117,55 +115,26 @@ public final class AdminMainView extends BorderPane {
     private void showPage(AdminNavigation.Page page) {
         pageTitle.setText(page.title());
         pageDescription.setText(page.description());
-        content.getChildren().setAll(pages.computeIfAbsent(page, selected -> switch (selected)
+        current = page;
+        Node node = pages.computeIfAbsent(page, selected -> switch (selected)
         {
-            case USERS -> new UserManagementView(demoData);
-            case LOGIN_HISTORY -> new GlobalLoginHistoryView(demoData);
-            case GROUPS -> new GroupManagementView(demoData);
-            case SPAM_REPORTS -> new SpamReportView(demoData);
-            case NEW_USERS -> new NewUsersView(demoData);
-            case FRIEND_STATISTICS -> new FriendStatisticsView(demoData);
-            case ACTIVE_USERS -> new ActiveUsersView(demoData);
-            case REGISTRATION_CHART -> new MonthlyStatisticsView(demoData, true);
-            case ACTIVITY_CHART -> new MonthlyStatisticsView(demoData, false);
-            default -> createPreview(selected);
-        }));
+            case USERS -> new UserManagementView(service, admin);
+            case LOGIN_HISTORY -> new GlobalLoginHistoryView(service);
+            case GROUPS -> new GroupManagementView(service);
+            case SPAM_REPORTS -> new SpamReportView(service, admin);
+            case NEW_USERS -> new NewUsersView(service);
+            case FRIEND_STATISTICS -> new FriendStatisticsView(service);
+            case ACTIVE_USERS -> new ActiveUsersView(service);
+            case REGISTRATION_CHART -> new MonthlyStatisticsView(service, true);
+            case ACTIVITY_CHART -> new MonthlyStatisticsView(service, false);
+        });
+        content.getChildren().setAll(node);
+        ((AdminPage) node).reload();
     }
 
-    private Node createPreview(AdminNavigation.Page page) {
-        Label badge = new Label("BẢN XEM TRƯỚC");
-        badge.getStyleClass().add("preview-badge");
-        Label title = new Label("Không gian " + page.title().toLowerCase(java.util.Locale.ROOT));
-        title.getStyleClass().add("preview-title");
-        title.setWrapText(true);
-        Label description = new Label(
-                "Khu vực chức năng đang được chuẩn bị. Bạn có thể khám phá các mục bên trái.");
-        description.setWrapText(true);
-        description.getStyleClass().add("page-description");
-        Label section = new Label("CHỨC NĂNG DỰ KIẾN");
-        section.getStyleClass().add("feature-heading");
-        VBox card = new VBox(16, badge, title, description, section);
-        card.getStyleClass().add("preview-card");
-        int index = 1;
-        for (String feature : page.features()) {
-            Label number = new Label("%02d".formatted(index++));
-            number.getStyleClass().add("feature-number");
-            Label text = new Label(feature);
-            text.setWrapText(true);
-            HBox.setHgrow(text, Priority.ALWAYS);
-            HBox row = new HBox(14, number, text);
-            row.setAlignment(Pos.CENTER_LEFT);
-            row.getStyleClass().add("feature-row");
-            card.getChildren().add(row);
+    private void refresh() {
+        if (current != null && pages.get(current) instanceof AdminPage page) {
+            page.reload();
         }
-        Label note = new Label("Dữ liệu và thao tác quản trị sẽ được bổ sung ở các màn hình tiếp theo.");
-        note.setWrapText(true);
-        note.getStyleClass().add("preview-note");
-        card.getChildren().add(note);
-        ScrollPane scroll = new ScrollPane(card);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.getStyleClass().add("content-scroll");
-        return scroll;
     }
 }
