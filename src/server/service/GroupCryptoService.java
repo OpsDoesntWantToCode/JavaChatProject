@@ -60,6 +60,8 @@ public final class GroupCryptoService {
             Cipher unwrapper = Cipher.getInstance(AES_WRAP);
             unwrapper.init(Cipher.UNWRAP_MODE, loadKek());
             return (SecretKey) unwrapper.unwrap(wrapped, AES, Cipher.SECRET_KEY);
+        } catch (IllegalStateException ex) {
+            throw new ServiceException("Máy chủ chưa cấu hình khóa mã hóa KEK hợp lệ.", ex);
         } catch (GeneralSecurityException | IllegalArgumentException ex) {
             throw new ServiceException("Không thể giải mã khóa nhóm.", ex);
         }

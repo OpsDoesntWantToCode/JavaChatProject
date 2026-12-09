@@ -3,6 +3,7 @@ package shared;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,19 @@ public record ClientConfig(
     private static final String DEFAULT_FILE = "client.properties";
     private static final Logger LOGGER = Logger.getLogger(ClientConfig.class.getName());
 
+    public ClientConfig {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("server.host không được để trống");
+        }
+        host = host.trim();
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("server.port nằm ngoài khoảng [1..65535]: " + port);
+        }
+        if (connectTimeoutMs < 1) {
+            throw new IllegalArgumentException("connect.timeout.ms phải lớn hơn 0: " + connectTimeoutMs);
+        }
+    }
+
     public static ClientConfig load() {
         String customPath = System.getProperty("client.config");
         if (customPath != null && !customPath.isBlank()) {
@@ -40,9 +54,30 @@ public record ClientConfig(
             return load(defaultPath);
         }
 
+        Path jarSibling = resolveJarSibling(DEFAULT_FILE);
+        if (jarSibling != null && Files.isRegularFile(jarSibling)) {
+            return load(jarSibling);
+        }
+
         LOGGER.warning("Không tìm thấy client.properties, sử dụng cấu hình mặc định "
                 + DEFAULT_HOST + ":" + DEFAULT_PORT);
         return new ClientConfig(DEFAULT_HOST, DEFAULT_PORT, DEFAULT_CONNECT_TIMEOUT_MS);
+    }
+
+    private static Path resolveJarSibling(String fileName) {
+        try {
+            var codeSource = ClientConfig.class.getProtectionDomain().getCodeSource();
+            if (codeSource == null || codeSource.getLocation() == null) {
+                return null;
+            }
+            Path location = Path.of(codeSource.getLocation().toURI());
+            if (Files.isRegularFile(location)) {
+                Path parent = location.getParent();
+                return parent == null ? null : parent.resolve(fileName);
+            }
+        } catch (URISyntaxException | SecurityException | IllegalArgumentException ignored) {
+        }
+        return null;
     }
 
     public static ClientConfig load(Path path) {

@@ -328,7 +328,7 @@ public final class DirectChatDAO {
                             rs.getLong("message_id"),
                             rs.getString("sender_name"),
                             rs.getString("content"),
-                            ts == null ? null : server.service.UserInputValidator.formatInstant(ts.toInstant())
+                            ts == null ? null : server.util.TimestampUtil.formatInstant(ts.toInstant())
                     ));
                 }
                 return out;

@@ -178,6 +178,9 @@ public final class DirectChatService {
         if (dto == null || dto.messageIds() == null || dto.messageIds().isEmpty()) {
             throw new ServiceException("Vui lòng chọn ít nhất một tin nhắn để xóa.");
         }
+        if (dto.messageIds().size() > 200) {
+            throw new ServiceException("Chỉ có thể xóa tối đa 200 tin nhắn mỗi lần.");
+        }
         long partnerId = validator.requirePositiveId(dto.partnerId(), "Đối tác");
         List<Long> ids = dto.messageIds().stream().distinct().toList();
         for (Long id : ids) {

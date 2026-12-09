@@ -20,6 +20,8 @@ import server.service.LlmService;
 import server.service.MailService;
 import server.service.UserInputValidator;
 import shared.SocketAction;
+import shared.SocketResponse;
+import shared.dto.AccountLockedPushDTO;
 
 /**
  * Điểm nối duy nhất của phân hệ User/Auth vào {@link Dispatcher} (35 action) và {@link SessionManager}.
@@ -44,7 +46,14 @@ public final class UserRequestHandler {
         GroupDAO groupDao = new GroupDAO();
 
         AuthService authService = new AuthService(
-                db, userDao, new MailService(config.mail()), sessions::isOnline, clock);
+                db, userDao, new MailService(config.mail()), sessions::isOnline,
+                userId -> sessions.forceDisconnect(userId, SocketResponse.success(
+                        SocketAction.PUSH_ACCOUNT_LOCKED,
+                        gson.toJsonTree(new AccountLockedPushDTO(
+                                "PASSWORD_RESET",
+                                "Mật khẩu tài khoản của bạn đã được đặt lại. Vui lòng đăng nhập lại.")))),
+                clock);
+        dispatcher.setSessionActiveValidator(authService::checkUserActive);
         FriendService friendService = new FriendService(
                 db, friendDao, userDao, sessions, gson, clock);
         DirectChatService dmService = new DirectChatService(

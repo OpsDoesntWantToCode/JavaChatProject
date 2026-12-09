@@ -195,6 +195,11 @@ public class AdminUserService {
             dao.updatePassword(c, id, hash);
             return Boolean.TRUE;
         });
+        try {
+            revoker.revoke(id, "PASSWORD_RESET");
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Không ngắt được phiên của user " + id + " sau khi đặt lại mật khẩu", ex);
+        }
     }
 
     // ---------- nội bộ ----------

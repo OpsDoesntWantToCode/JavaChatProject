@@ -3,6 +3,8 @@ package server.config;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,7 +78,7 @@ public record ServerConfig(
         public static final int DEFAULT_SMTP_PORT = 587;
 
         public MailConfig {
-            smtpHost = smtpHost == null ? DEFAULT_SMTP_HOST : smtpHost.trim();
+            smtpHost = requireNonBlank(smtpHost, "mail.smtp.host");
             validatePort(smtpPort, "mail.smtp.port");
             senderEmail = senderEmail == null ? "" : senderEmail.trim();
             senderPassword = senderPassword == null ? "" : senderPassword;
@@ -96,7 +98,7 @@ public record ServerConfig(
         public static final String DEFAULT_MODEL = "default-model";
 
         public LlmConfig {
-            apiUrl = apiUrl == null ? DEFAULT_API_URL : apiUrl.trim();
+            apiUrl = validateHttpUrl(apiUrl, "llm.api.url");
             apiKey = apiKey == null ? "" : apiKey.trim();
             model = (model == null || model.isBlank()) ? DEFAULT_MODEL : model.trim();
         }
@@ -126,8 +128,44 @@ public record ServerConfig(
             return load(defaultPath);
         }
 
+        Path jarSibling = resolveJarSibling(DEFAULT_FILE);
+        if (jarSibling != null && Files.isRegularFile(jarSibling)) {
+            return load(jarSibling);
+        }
+
         LOGGER.warning("Không tìm thấy server.properties, sử dụng cấu hình mặc định (cổng " + DEFAULT_PORT + ")");
         return defaults();
+    }
+
+    private static Path resolveJarSibling(String fileName) {
+        try {
+            var codeSource = ServerConfig.class.getProtectionDomain().getCodeSource();
+            if (codeSource == null || codeSource.getLocation() == null) {
+                return null;
+            }
+            Path location = Path.of(codeSource.getLocation().toURI());
+            if (Files.isRegularFile(location)) {
+                Path parent = location.getParent();
+                return parent == null ? null : parent.resolve(fileName);
+            }
+        } catch (URISyntaxException | SecurityException | IllegalArgumentException ignored) {
+        }
+        return null;
+    }
+
+    private static String validateHttpUrl(String raw, String key) {
+        String value = requireNonBlank(raw, key);
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                    || uri.getHost() == null || uri.getHost().isBlank()) {
+                throw new IllegalArgumentException(key + " phải là URL http/https hợp lệ: " + value);
+            }
+            return value;
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(key + " không phải URL hợp lệ: " + value, ex);
+        }
     }
 
     /** Đọc và kiểm tra cấu hình từ đường dẫn {@code .properties} mã hóa UTF-8. */

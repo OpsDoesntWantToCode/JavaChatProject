@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import server.service.ServiceException;
 import shared.SocketAction;
 import shared.SocketRequest;
@@ -13,6 +15,7 @@ import shared.SocketResponse;
  * Tiện ích dùng chung cho các Handler socket User/Auth: parse JSON an toàn và đóng gói phản hồi.
  */
 final class HandlerSupport {
+    private static final Logger LOGGER = Logger.getLogger(HandlerSupport.class.getName());
     static final String MSG_BAD_PAYLOAD = "Dữ liệu yêu cầu không hợp lệ.";
 
     @FunctionalInterface
@@ -27,6 +30,9 @@ final class HandlerSupport {
         try {
             return SocketResponse.success(action, body.run());
         } catch (ServiceException ex) {
+            if (ex.getCause() != null) {
+                LOGGER.log(Level.WARNING, "Lỗi nghiệp vụ/hạ tầng tại action " + action + ": " + ex.getMessage(), ex.getCause());
+            }
             return SocketResponse.error(action, ex.getMessage());
         }
     }

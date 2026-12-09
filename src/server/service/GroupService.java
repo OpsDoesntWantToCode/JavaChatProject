@@ -88,6 +88,9 @@ public final class GroupService {
         if (dto == null || dto.memberUsernames() == null || dto.memberUsernames().isEmpty()) {
             throw new ServiceException("Vui lòng chọn ít nhất 1 thành viên để tạo nhóm.");
         }
+        if (dto.memberUsernames().size() > 100) {
+            throw new ServiceException("Chỉ có thể thêm tối đa 100 thành viên khi tạo nhóm.");
+        }
         String groupName = validator.validateGroupName(dto.groupName());
 
         Set<String> normalizedUsernames = new LinkedHashSet<>();
@@ -265,6 +268,11 @@ public final class GroupService {
                 }
                 if (!groupDao.isMember(conn, groupId, targetUserId)) {
                     throw new ServiceException("Người dùng không phải thành viên của nhóm.");
+                }
+                UserRow targetUser = userDao.findById(conn, targetUserId)
+                        .orElseThrow(() -> new ServiceException("Không tìm thấy người dùng."));
+                if (!"ACTIVE".equals(targetUser.status())) {
+                    throw new ServiceException("Chỉ có thể gán quyền Admin nhóm cho tài khoản đang hoạt động.");
                 }
 
                 groupDao.updateMemberAdmin(conn, groupId, targetUserId, true);

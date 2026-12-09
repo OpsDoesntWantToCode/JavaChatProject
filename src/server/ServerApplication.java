@@ -4,7 +4,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.sql.SQLException;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
@@ -22,12 +25,14 @@ import server.network.SessionManager;
  */
 public final class ServerApplication {
     public static final int DEFAULT_PORT = ServerConfig.DEFAULT_PORT;
+    public static final int MAX_CONNECTIONS = 1024;
     private static final Logger LOGGER = Logger.getLogger(ServerApplication.class.getName());
 
     private final int configuredPort;
     private final SessionManager sessionManager;
     private final Dispatcher dispatcher;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final Set<ClientHandler> activeHandlers = ConcurrentHashMap.newKeySet();
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
@@ -45,9 +50,18 @@ public final class ServerApplication {
 
     public static void main(String[] args) {
         ServerConfig config = ServerConfig.load();
+        DbConnectionFactory db = new DbConnectionFactory(config);
+        try {
+            db.verifyConnection();
+        } catch (SQLException ex) {
+            LOGGER.log(Level.SEVERE,
+                    "Không thể kết nối CSDL PostgreSQL tại " + config.db().jdbcUrl()
+                            + ". Hãy kiểm tra PostgreSQL và server.properties.", ex);
+            System.exit(1);
+            return;
+        }
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
-        DbConnectionFactory db = new DbConnectionFactory(config);
         // H3 + H4: đăng ký 17 action ADMIN_* vào route table
         AdminRequestHandler.registerAll(dispatcher, db, sessionManager);
         // M2-M5: đăng ký 35 action User/Auth và presence listener
@@ -83,7 +97,20 @@ public final class ServerApplication {
         while (running && !socket.isClosed()) {
             try {
                 Socket clientSocket = socket.accept();
-                executor.submit(new ClientHandler(clientSocket, sessionManager, dispatcher));
+                if (activeHandlers.size() >= MAX_CONNECTIONS) {
+                    LOGGER.warning("Đạt giới hạn " + MAX_CONNECTIONS + " kết nối đồng thời, từ chối kết nối mới.");
+                    try {
+                        clientSocket.close();
+                    } catch (IOException ignored) {
+                    }
+                    continue;
+                }
+                final ClientHandler[] holder = new ClientHandler[1];
+                ClientHandler handler = new ClientHandler(
+                        clientSocket, sessionManager, dispatcher, () -> activeHandlers.remove(holder[0]));
+                holder[0] = handler;
+                activeHandlers.add(handler);
+                executor.submit(handler);
             } catch (SocketException ex) {
                 if (running) {
                     LOGGER.log(Level.WARNING, "ServerSocket gặp lỗi kết nối", ex);
@@ -116,6 +143,10 @@ public final class ServerApplication {
             }
         }
         sessionManager.closeAll();
+        for (ClientHandler handler : activeHandlers) {
+            handler.close();
+        }
+        activeHandlers.clear();
         executor.shutdownNow();
         LOGGER.info("Java Chat TCP Server đã dừng an toàn.");
     }
