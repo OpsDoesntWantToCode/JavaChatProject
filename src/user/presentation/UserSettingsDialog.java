@@ -125,7 +125,7 @@ public class UserSettingsDialog extends Stage {
                 JavaFXTheme.closeModalWithAnimation(this, rootNode);
             }
         });
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }

@@ -252,7 +252,7 @@ public final class UiVisualSnapshotRunner {
     private static void verifyLiveComposerTyping(UserServiceClient api, UserDTO me) {
         ChatConversationView chat = new ChatConversationView(null, api, me, () -> {}, () -> {}, () -> {});
         Scene scene = new Scene(chat, 800, 600);
-        java.net.URL css = UiVisualSnapshotRunner.class.getResource("theme.css");
+        java.net.URL css = UiVisualSnapshotRunner.class.getResource("/user/theme.css");
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }
@@ -344,7 +344,7 @@ public final class UiVisualSnapshotRunner {
 
     private static void capture(Parent root, int w, int h, int themeIdx, String fileName) throws Exception {
         Scene scene = new Scene(root, w, h);
-        java.net.URL css = UiVisualSnapshotRunner.class.getResource("theme.css");
+        java.net.URL css = UiVisualSnapshotRunner.class.getResource("/user/theme.css");
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }

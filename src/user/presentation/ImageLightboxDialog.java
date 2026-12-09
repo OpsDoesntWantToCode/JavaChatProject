@@ -135,7 +135,7 @@ public final class ImageLightboxDialog {
         StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
         Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }

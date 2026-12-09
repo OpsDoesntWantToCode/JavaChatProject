@@ -701,7 +701,7 @@ public final class JavaFXTheme {
      */
     public static void applyContextMenuTheme(ContextMenu cm) {
         if (cm == null) return;
-        java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
+        java.net.URL cssUrl = JavaFXTheme.class.getResource("/user/theme.css");
         if (cssUrl != null) {
             cm.setOnShowing(e -> {
                 if (cm.getScene() != null && !cm.getScene().getStylesheets().contains(cssUrl.toExternalForm())) {
@@ -721,7 +721,7 @@ public final class JavaFXTheme {
             dialog.initStyle(StageStyle.TRANSPARENT);
         } catch (Exception ignored) {}
         DialogPane pane = dialog.getDialogPane();
-        java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
+        java.net.URL cssUrl = JavaFXTheme.class.getResource("/user/theme.css");
         if (cssUrl != null) {
             if (!pane.getStylesheets().contains(cssUrl.toExternalForm())) {
                 pane.getStylesheets().add(cssUrl.toExternalForm());
@@ -1005,7 +1005,7 @@ public final class JavaFXTheme {
         });
 
         // Đăng ký CSS
-        java.net.URL cssUrl = JavaFXTheme.class.getResource("theme.css");
+        java.net.URL cssUrl = JavaFXTheme.class.getResource("/user/theme.css");
         if (cssUrl != null) {
             card.getStylesheets().add(cssUrl.toExternalForm());
         }

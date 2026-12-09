@@ -208,7 +208,7 @@ public class GlobalSearchDialog {
         StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
         Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(getClass().getResource("theme.css").toExternalForm());
+        scene.getStylesheets().add(getClass().getResource("/user/theme.css").toExternalForm());
         JavaFXTheme.applySavedTheme(scene);
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {

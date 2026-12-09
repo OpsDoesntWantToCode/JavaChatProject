@@ -109,7 +109,7 @@ public final class EmojiPickerPopover {
         root.setPrefWidth(368);
         root.setMaxWidth(368);
 
-        java.net.URL cssUrl = EmojiPickerPopover.class.getResource("theme.css");
+        java.net.URL cssUrl = EmojiPickerPopover.class.getResource("/user/theme.css");
         if (cssUrl != null) {
             root.getStylesheets().add(cssUrl.toExternalForm());
         }
