@@ -40,15 +40,15 @@
 
 | Mã đề | Chức năng kiểm tra | Kịch bản kiểm thử thực tế | Kết quả |
 | :---: | :--- | :--- | :---: |
-| **A1** | Quản lý người dùng | Lọc tên/username/trạng thái; sắp xếp tên/ngày tạo; Thêm/Sửa/Xóa mềm; Khóa/Mở khóa; Cập nhật mật khẩu; Xem lịch sử đăng nhập; Xem danh sách bạn bè | [ ] |
-| **A2** | Lịch sử đăng nhập | Xem danh sách đăng nhập toàn hệ thống mới nhất trước | [ ] |
-| **A3** | Quản lý nhóm chat | Sắp xếp tên/ngày tạo; lọc tên; xem thành viên 1 nhóm & danh sách admin 1 nhóm | [ ] |
-| **A4** | Báo cáo Spam | Sắp xếp thời gian/username; lọc thời gian/username; bấm Khóa tài khoản -> User đang online bị văng phiên ngay | [ ] |
-| **A5** | Người đăng ký mới | Chọn khoảng thời gian -> lọc tên, sắp xếp tên/ngày tạo | [ ] |
-| **A6** | Biểu đồ đăng ký | Chọn năm -> vẽ `BarChart` đủ 12 tháng khớp DB | [ ] |
-| **A7** | Bạn bè & FOF | Sắp xếp tên/ngày tạo; lọc tên; lọc số bạn trực tiếp (`=`, `<`, `>`); kiểm tra số liệu bạn trực tiếp và bạn của bạn (FOF) | [ ] |
-| **A8** | Người dùng hoạt động | Chọn khoảng thời gian -> hiển thị đúng lượt mở app, số người chat, số nhóm chat; lọc `=`, `<`, `>` | [ ] |
-| **A9** | Biểu đồ hoạt động | Chọn năm -> vẽ `BarChart` 12 tháng đếm `DISTINCT user_id` mở ứng dụng | [ ] |
+| **A1** | Quản lý người dùng | Lọc tên/username/trạng thái; sắp xếp tên/ngày tạo; Thêm/Sửa/Xóa mềm; Khóa/Mở khóa; Cập nhật mật khẩu; Xem lịch sử đăng nhập; Xem danh sách bạn bè | [x] |
+| **A2** | Lịch sử đăng nhập | Xem danh sách đăng nhập toàn hệ thống mới nhất trước | [x] |
+| **A3** | Quản lý nhóm chat | Sắp xếp tên/ngày tạo; lọc tên; xem thành viên 1 nhóm & danh sách admin 1 nhóm | [x] |
+| **A4** | Báo cáo Spam | Sắp xếp thời gian/username; lọc thời gian/username; bấm Khóa tài khoản -> User đang online bị văng phiên ngay | [x] |
+| **A5** | Người đăng ký mới | Chọn khoảng thời gian -> lọc tên, sắp xếp tên/ngày tạo | [x] |
+| **A6** | Biểu đồ đăng ký | Chọn năm -> vẽ `BarChart` đủ 12 tháng khớp DB | [x] |
+| **A7** | Bạn bè & FOF | Sắp xếp tên/ngày tạo; lọc tên; lọc số bạn trực tiếp (`=`, `<`, `>`); kiểm tra số liệu bạn trực tiếp và bạn của bạn (FOF) | [x] |
+| **A8** | Người dùng hoạt động | Chọn khoảng thời gian -> hiển thị đúng lượt mở app, số người chat, số nhóm chat; lọc `=`, `<`, `>` | [x] |
+| **A9** | Biểu đồ hoạt động | Chọn năm -> vẽ `BarChart` 12 tháng đếm `DISTINCT user_id` mở ứng dụng | [x] |
 
 ---
 

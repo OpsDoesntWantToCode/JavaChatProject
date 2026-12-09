@@ -1,5 +1,7 @@
 package user;
 
+import user.presentation.UserLoginApp;
+
 /**
  * Lớp khởi chạy ứng dụng (Launcher) không kế thừa javafx.application.Application.
  * Giúp khởi chạy JavaFX trực tiếp từ Classpath trong VS Code / IDE mà không bị lỗi:
