@@ -68,7 +68,7 @@ BEGIN
     BEGIN
         DELETE FROM users WHERE id=first_user;
         RAISE EXCEPTION 'Historical identity physically deleted';
-    EXCEPTION WHEN foreign_key_violation THEN passed := passed + 1;
+    EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN passed := passed + 1;
     END;
     RAISE NOTICE 'PASS: % rollback/trigger/history smoke checks; no cryptography or Server verification.', passed;
 END;

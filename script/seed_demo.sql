@@ -261,9 +261,9 @@ BEGIN
         (v_group_plain, v_lan_id,  'Giao diện danh sách bạn bè và chat nhóm hoạt động ổn định.',  NULL, TIMESTAMPTZ '2026-11-24T20:15:00+07'),
         (v_group_plain, v_an_id,   'Sẵn sàng chạy kiểm thử tích hợp E2E.',                        NULL, TIMESTAMPTZ '2026-11-27T18:20:00+07');
 
-    -- Nhóm mã hóa minh họa cho màn hình Admin (không chứa tin nhắn seed giả tránh lỗi giải mã khi đổi KEK)
+    -- Nhóm thứ 2 phục vụ màn hình danh sách/chi tiết nhóm (nhóm mã hóa thật được tạo động qua Server + KEK)
     INSERT INTO chat_groups (group_name, created_by, is_encrypted, wrapped_encryption_key, created_at)
-    VALUES ('Nhóm Tài Liệu Nội Bộ', v_hai_id, TRUE, 'SEED_DEMO_ENVELOPE_REQUIRES_LIVE_KEY', TIMESTAMPTZ '2026-11-05T11:00:00+07')
+    VALUES ('Nhóm Tài Liệu Nội Bộ', v_hai_id, FALSE, NULL, TIMESTAMPTZ '2026-11-05T11:00:00+07')
     RETURNING id INTO v_group_enc;
 
     INSERT INTO group_members (group_id, user_id, is_admin, joined_at) VALUES
