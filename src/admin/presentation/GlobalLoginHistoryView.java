@@ -98,9 +98,16 @@ final class GlobalLoginHistoryView extends VBox implements AdminPage
         username.textProperty().addListener((observable, old, value) -> debounce.trigger());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
-        from.valueProperty().addListener((observable, old, value) -> debounce.now());
-        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
+        to.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(to, value, debounce));
         limit.valueProperty().addListener((observable, old, value) -> debounce.now());
+    }
+
+    @Override
+    public void deactivate()
+    {
+        debounce.stop();
+        load.cancel();
     }
 
     private void autoReload()
@@ -133,7 +140,10 @@ final class GlobalLoginHistoryView extends VBox implements AdminPage
         }
         int max = limit.getValue() == null ? 200 : limit.getValue();
         String name = AdminFilters.blankToNull(username.getText());
-        String key = name + "|" + range.fromIso() + "|" + range.toIso() + "|" + max;
+        String key = java.util.Objects.toString(name, "\u0000")
+                + "|" + java.util.Objects.toString(range.fromIso(), "\u0000")
+                + "|" + java.util.Objects.toString(range.toIso(), "\u0000")
+                + "|" + max;
         if (!force && key.equals(lastKey))
         {
             return;
@@ -164,9 +174,12 @@ final class GlobalLoginHistoryView extends VBox implements AdminPage
 
     private void clearFilters()
     {
-        username.clear();
-        AdminTableSupport.clearDate(from);
-        AdminTableSupport.clearDate(to);
+        debounce.suppressDuring(() ->
+        {
+            username.clear();
+            AdminTableSupport.clearDate(from);
+            AdminTableSupport.clearDate(to);
+        });
         debounce.now();
     }
 }

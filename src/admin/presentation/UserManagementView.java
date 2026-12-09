@@ -6,6 +6,8 @@ import java.text.Collator;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -39,7 +41,8 @@ public final class UserManagementView extends VBox implements AdminPage {
     private static final String ALL_STATUSES = "Tất cả trạng thái";
 
     private final AdminServiceClient service;
-    private final shared.dto.UserDTO currentAdmin;
+    private final Consumer<shared.dto.UserDTO> onSelfUpdated;
+    private shared.dto.UserDTO currentAdmin;
     private final ObservableList<UserRow> rows = FXCollections.observableArrayList();
     private final TableView<UserRow> table = new TableView<>();
     private final TextField nameFilter = new TextField();
@@ -64,8 +67,16 @@ public final class UserManagementView extends VBox implements AdminPage {
     private String lastKey;
 
     UserManagementView(AdminServiceClient service, shared.dto.UserDTO currentAdmin) {
-        this.service = java.util.Objects.requireNonNull(service);
-        this.currentAdmin = java.util.Objects.requireNonNull(currentAdmin);
+        this(service, currentAdmin, updated -> {});
+    }
+
+    UserManagementView(
+            AdminServiceClient service,
+            shared.dto.UserDTO currentAdmin,
+            Consumer<shared.dto.UserDTO> onSelfUpdated) {
+        this.service = Objects.requireNonNull(service);
+        this.currentAdmin = Objects.requireNonNull(currentAdmin);
+        this.onSelfUpdated = Objects.requireNonNull(onSelfUpdated);
         setId("user-management");
         getStyleClass().add("user-management");
         getStyleClass().add("admin-data-view");
@@ -252,6 +263,17 @@ public final class UserManagementView extends VBox implements AdminPage {
         return selected == null ? null : selected.id();
     }
 
+    @Override
+    public void deactivate() {
+        debounce.stop();
+        load.cancel();
+        action.cancel();
+        if (busy) {
+            busy = false;
+            updateActions();
+        }
+    }
+
     /**
      * Tải lại danh sách từ Server và chọn lại dòng theo {@code reselectId}.
      * {@code notShownNote} được nối vào phản hồi nếu dòng không còn khớp bộ lọc.
@@ -261,7 +283,9 @@ public final class UserManagementView extends VBox implements AdminPage {
         String username = AdminFilters.blankToNull(usernameFilter.getText());
         int statusIndex = statusFilter.getSelectionModel().getSelectedIndex() - 1;
         String status = statusIndex < 0 ? null : UserRow.Status.values()[statusIndex].name();
-        String key = fullName + "|" + username + "|" + status;
+        String key = Objects.toString(fullName, "\u0000")
+                + "|" + Objects.toString(username, "\u0000")
+                + "|" + Objects.toString(status, "\u0000");
         if (!force && key.equals(lastKey)) {
             return;
         }
@@ -348,6 +372,10 @@ public final class UserManagementView extends VBox implements AdminPage {
     }
 
     private void afterSave(shared.dto.UserDTO saved, String message) {
+        if (saved.id() == currentAdmin.id()) {
+            currentAdmin = saved;
+            onSelfUpdated.accept(saved);
+        }
         feedback.setText(message);
         fetch(true, saved.id(), " Người dùng này không khớp bộ lọc hiện tại.");
     }
@@ -445,7 +473,7 @@ public final class UserManagementView extends VBox implements AdminPage {
             submitButton.setDisable(true);
             submitButton.setText("Đang cập nhật…");
             String newPassword = first.getText();
-            action.run(() -> service.resetPassword(row.id(), newPassword),
+            update.run(() -> service.resetPassword(row.id(), newPassword),
                     ignored -> {
                         working[0] = false;
                         feedback.setText("Đã cập nhật mật khẩu cho " + row.username() + ".");

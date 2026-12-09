@@ -109,8 +109,18 @@ final class AdminTableSupport
 
     static void clearDate(DatePicker picker)
     {
-        picker.setValue(null);
         picker.getEditor().clear();
+        picker.setValue(null);
+    }
+
+    static void syncPickerSelection(DatePicker picker, LocalDate value, AdminAsync.Debouncer debounce)
+    {
+        String formatted = value == null ? "" : AdminDateRange.format(value);
+        if (!formatted.equals(picker.getEditor().getText()))
+        {
+            debounce.suppressDuring(() -> picker.getEditor().setText(formatted));
+        }
+        debounce.now();
     }
 
     static VBox field(String text, Node input)

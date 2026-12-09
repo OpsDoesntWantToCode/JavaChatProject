@@ -42,6 +42,7 @@ final class SpamReportView extends VBox implements AdminPage
     private final AdminAsync.Latest action = new AdminAsync.Latest(this);
     private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
     private boolean busy;
+    private boolean rangeInvalid;
     private String lastKey;
 
     SpamReportView(AdminServiceClient service, UserDTO currentAdmin)
@@ -108,9 +109,22 @@ final class SpamReportView extends VBox implements AdminPage
         username.textProperty().addListener((observable, old, value) -> applyClientFilter());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
-        from.valueProperty().addListener((observable, old, value) -> debounce.now());
-        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
+        to.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(to, value, debounce));
         updateActions();
+    }
+
+    @Override
+    public void deactivate()
+    {
+        debounce.stop();
+        load.cancel();
+        action.cancel();
+        if (busy)
+        {
+            busy = false;
+            updateActions();
+        }
     }
 
     private void autoReload()
@@ -130,11 +144,13 @@ final class SpamReportView extends VBox implements AdminPage
         try
         {
             range = AdminDateRange.parse(from.getEditor().getText(), to.getEditor().getText());
+            rangeInvalid = false;
         }
         catch (DateTimeException | IllegalArgumentException exception)
         {
             load.cancel();
             lastKey = null;
+            rangeInvalid = true;
             rows.clear();
             AdminTableSupport.showError(error, exception instanceof DateTimeException
                     ? "Ngày không hợp lệ. Nhập đúng dd/MM/yyyy hoặc chọn bằng lịch." : exception.getMessage());
@@ -181,6 +197,10 @@ final class SpamReportView extends VBox implements AdminPage
 
     private void applyClientFilter()
     {
+        if (rangeInvalid)
+        {
+            return;
+        }
         String query = username.getText();
         filtered.setPredicate(report -> AdminFilters.contains(report.reportedUsername(), query));
         count.setText(filtered.size() + " / " + rows.size() + " báo cáo");
@@ -245,9 +265,12 @@ final class SpamReportView extends VBox implements AdminPage
 
     private void clearFilters()
     {
-        username.clear();
-        AdminTableSupport.clearDate(from);
-        AdminTableSupport.clearDate(to);
+        debounce.suppressDuring(() ->
+        {
+            username.clear();
+            AdminTableSupport.clearDate(from);
+            AdminTableSupport.clearDate(to);
+        });
         debounce.now();
     }
 }

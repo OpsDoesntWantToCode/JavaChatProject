@@ -89,6 +89,10 @@ final class MonthlyStatisticsView extends VBox implements AdminPage
         {
             if (!updatingYears && value != null)
             {
+                if (!value.equals(year.getEditor().getText()))
+                {
+                    debounce.suppressDuring(() -> year.getEditor().setText(value));
+                }
                 debounce.now();
             }
         });
@@ -99,6 +103,13 @@ final class MonthlyStatisticsView extends VBox implements AdminPage
                 debounce.trigger();
             }
         });
+    }
+
+    @Override
+    public void deactivate()
+    {
+        debounce.stop();
+        load.cancel();
     }
 
     private void autoReload()
