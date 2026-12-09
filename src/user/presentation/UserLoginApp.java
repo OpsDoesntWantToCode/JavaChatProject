@@ -85,7 +85,7 @@ public class UserLoginApp extends Application {
         scene = new Scene(authShell, 820, 540);
 
         // Nạp stylesheet CSS chính thức của hệ thống (theme.css)
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         } else {

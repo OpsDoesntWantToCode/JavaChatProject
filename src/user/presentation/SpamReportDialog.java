@@ -217,7 +217,7 @@ public class SpamReportDialog {
                 JavaFXTheme.closeModalWithAnimation(dialog, root);
             }
         });
-        java.net.URL cssUrl = getClass().getResource("theme.css");
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         }
