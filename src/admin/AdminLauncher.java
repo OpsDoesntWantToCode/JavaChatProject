@@ -1,5 +1,6 @@
 package admin;
 
+import admin.presentation.AdminApplication;
 import javafx.application.Application;
 
 /** Điểm vào của Admin.jar; không kế thừa Application để tránh lỗi "JavaFX runtime components are missing". */
