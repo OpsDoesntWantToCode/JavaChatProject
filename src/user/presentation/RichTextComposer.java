@@ -86,7 +86,7 @@ public final class RichTextComposer extends StackPane {
         lblPrompt.setTextOverrun(OverrunStyle.ELLIPSIS);
         lblPrompt.setMaxWidth(Double.MAX_VALUE);
         lblPrompt.setMouseTransparent(true);
-        lblPrompt.setStyle("-fx-font-size: 13.5px; -fx-text-fill: -text-muted; -fx-padding: 2px 4px;");
+        lblPrompt.setStyle("-fx-font-size: 13.5px; -fx-text-fill: -text-muted; -fx-padding: 0;");
         StackPane.setAlignment(lblPrompt, Pos.TOP_LEFT);
 
         codeBgLayer.setMouseTransparent(true);
@@ -97,7 +97,8 @@ public final class RichTextComposer extends StackPane {
         selectionPath.setStroke(null);
         selectionPath.setFill(Color.web("#3653C4", 0.24));
 
-        textFlow.setPadding(new Insets(2, 4, 2, 4));
+        // Không đặt padding cho TextFlow: JavaFX 21 caretShape()/rangeShape() bỏ qua padding
+        // nên con trỏ bị vẽ lệch trái/lên. Khoảng đệm được đặt ở editorLayer bên dưới.
         textFlow.setLineSpacing(3.0);
         textFlow.setMaxWidth(Double.MAX_VALUE);
         textFlow.setMouseTransparent(true);
@@ -111,7 +112,7 @@ public final class RichTextComposer extends StackPane {
         editorLayer.setPickOnBounds(true);
         editorLayer.setStyle("-fx-background-color: transparent;");
         editorLayer.setAlignment(Pos.TOP_LEFT);
-        editorLayer.setPadding(new Insets(2, 0, 2, 0));
+        editorLayer.setPadding(new Insets(4, 4, 4, 4));
         editorLayer.getChildren().addAll(lblPrompt, codeBgLayer, selectionPath, textFlow, caretPath);
         StackPane.setAlignment(textFlow, Pos.TOP_LEFT);
 
@@ -499,7 +500,9 @@ public final class RichTextComposer extends StackPane {
         }
 
         String plain = doc.getPlainText();
-        hasTrailingGhost = plain.endsWith("\n");
+        // Ký tự ẩn ở cuối: giữ chiều cao dòng cho con trỏ khi ô trống (TextFlow rỗng
+        // trả caretShape cao 2px) hoặc khi văn bản kết thúc bằng xuống dòng.
+        hasTrailingGhost = plain.endsWith("\n") || (plain.isEmpty() && imeComposedText.isEmpty());
         if (hasTrailingGhost) {
             Text ghost = new Text(" ");
             ghost.setOpacity(0.0);
@@ -575,7 +578,7 @@ public final class RichTextComposer extends StackPane {
     }
 
     private void updateAutoHeight() {
-        double contentH = Math.max(MIN_EDITOR_HEIGHT, textFlow.prefHeight(Math.max(120, getWidth() - 12)) + 6);
+        double contentH = Math.max(MIN_EDITOR_HEIGHT, textFlow.prefHeight(Math.max(120, getWidth() - 20)) + 10);
         double target = Math.min(MAX_EDITOR_HEIGHT, contentH);
         setMinHeight(target);
         setPrefHeight(target);
@@ -600,8 +603,8 @@ public final class RichTextComposer extends StackPane {
             int caretIdx = Math.min(doc.getCaret() + imeComposedText.length(), doc.length() + imeComposedText.length());
             PathElement[] caretEls = textFlow.caretShape(caretIdx, true);
             if (caretEls.length == 0) {
-                caretPath.getElements().add(new javafx.scene.shape.MoveTo(4, 3));
-                caretPath.getElements().add(new javafx.scene.shape.LineTo(4, 21));
+                caretPath.getElements().add(new javafx.scene.shape.MoveTo(0, 0));
+                caretPath.getElements().add(new javafx.scene.shape.LineTo(0, 18));
             } else {
                 caretPath.getElements().addAll(caretEls);
             }
