@@ -99,15 +99,15 @@
 | `ADMIN_USER_CREATE` | Tạo mới user |
 | `ADMIN_USER_UPDATE` | Cập nhật hồ sơ user (trừ `DELETED`) |
 | `ADMIN_USER_CHANGE_STATUS` | Khóa / Mở khóa / Xóa mềm (kèm `pg_advisory_xact_lock(-1)` bảo vệ Admin cuối) |
-| `ADMIN_USER_RESET_PASSWORD` | Đặt lại mật khẩu cho user |
+| `ADMIN_USER_RESET_PASSWORD` | Đặt lại mật khẩu cho user: Admin tự nhập, hoặc khởi tạo lại ngẫu nhiên và gửi tới email user |
 | `ADMIN_USER_LOGIN_HISTORY` | Lịch sử đăng nhập của 1 user |
 | `ADMIN_USER_FRIENDS` | Danh sách bạn bè của 1 user |
 | `ADMIN_GLOBAL_LOGIN_HISTORY` | Lịch sử đăng nhập toàn hệ thống theo thời gian |
 | `ADMIN_GROUP_LIST` | Danh sách nhóm chat (lọc tên, sắp xếp tên/ngày tạo) |
 | `ADMIN_GROUP_DETAIL` | Danh sách thành viên & danh sách admin của 1 nhóm |
-| `ADMIN_SPAM_LIST` | Danh sách báo cáo spam (lọc thời gian/username, sắp xếp) |
+| `ADMIN_SPAM_LIST` | Danh sách báo cáo spam (lọc thời gian ở Server; lọc username/email ở client, sắp xếp) |
 | `ADMIN_SPAM_LOCK_USER` | Khóa tài khoản người bị báo cáo spam |
-| `ADMIN_NEW_USERS_STATS` | Danh sách người dùng đăng ký mới theo khoảng ngày |
+| `ADMIN_NEW_USERS_STATS` | Danh sách người dùng đăng ký mới theo khoảng ngày (lọc họ tên/email ở client) |
 | `ADMIN_FRIEND_STATS` | Thống kê bạn trực tiếp & bạn của bạn (FOF), lọc `=`, `<`, `>` |
 | `ADMIN_ACTIVE_USERS_STATS` | Thống kê người dùng hoạt động (`OPEN_APP`, số người chat, số nhóm chat) |
 | `ADMIN_CHART_REGISTRATIONS` | Số người đăng ký mới theo 12 tháng của năm chọn |
@@ -123,7 +123,7 @@ Mọi payload request là JSON object; thiếu payload hoặc sai kiểu → `ER
 | `ADMIN_USER_CREATE` | `AdminUserCreateDTO` | `{"user": UserDTO}` |
 | `ADMIN_USER_UPDATE` | `AdminUserUpdateDTO` | `{"user": UserDTO}` |
 | `ADMIN_USER_CHANGE_STATUS` | `AdminUserStatusDTO` | `{"user": UserDTO, "sessionRevoked": true/false}` |
-| `ADMIN_USER_RESET_PASSWORD` | `AdminPasswordResetDTO` | `{"userId": 5}` |
+| `ADMIN_USER_RESET_PASSWORD` | `AdminPasswordResetDTO`; `newPassword` = `null`/vắng → Server sinh mật khẩu ngẫu nhiên 12 ký tự và gửi email (gửi lỗi → rollback, giữ mật khẩu cũ) | `{"userId": 5, "emailed": true/false}` |
 | `ADMIN_USER_LOGIN_HISTORY` | `AdminUserRefDTO` | `{"history": [LoginHistoryDTO...]}` |
 | `ADMIN_USER_FRIENDS` | `AdminUserRefDTO` (bỏ qua `limit`) | `{"friends": [UserDTO...]}` |
 | `ADMIN_GLOBAL_LOGIN_HISTORY` | `AdminLoginHistoryFilterDTO` (cho phép `{}`) | `{"history": [LoginHistoryDTO...]}` |
@@ -225,7 +225,7 @@ Push realtime tới User:
 - `GroupDTO(id, groupName, createdBy, creatorUsername, encrypted, memberCount, createdAtIso)`
 - `GroupMemberDTO(groupId, userId, username, fullName, admin, online, joinedAtIso)`
 - `GroupMessageDTO(id, groupId, senderId, senderUsername, senderFullName, content, encrypted, createdAtIso)`
-- `SpamReportDTO(id, reporterId, reporterUsername, reportedId, reportedUsername, reportedStatus, reason, createdAtIso)`
+- `SpamReportDTO(id, reporterId, reporterUsername, reportedId, reportedUsername, reportedStatus, reason, createdAtIso, reportedEmail)` — `reportedEmail` chỉ có ở `ADMIN_SPAM_LIST`; `SPAM_REPORT_SUBMIT` trả `null`
 - `LoginHistoryDTO(id, userId, username, fullName, loginTimeIso)`
 - `FriendStatsDTO(user, directFriendsCount, friendsOfFriendsCount)`
 - `ActiveUserStatsDTO(user, openAppCount, chatPartnersCount, chatGroupsCount)`
@@ -234,7 +234,7 @@ Push realtime tới User:
 - `AdminUserCreateDTO(username, fullName, address, dobIso, gender, email, password)`
 - `AdminUserUpdateDTO(userId, username, fullName, address, dobIso, gender, email)`
 - `AdminUserStatusDTO(userId, status)`
-- `AdminPasswordResetDTO(userId, newPassword)`
+- `AdminPasswordResetDTO(userId, newPassword)` — `newPassword` `null` = khởi tạo lại ngẫu nhiên qua email
 - `AdminUserRefDTO(userId, limit)`
 - `AdminLoginHistoryFilterDTO(username, fromDate, toDate, limit)`
 - `AdminDateRangeDTO(fromDate, toDate)`
