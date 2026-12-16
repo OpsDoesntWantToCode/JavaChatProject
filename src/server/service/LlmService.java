@@ -57,6 +57,9 @@ public final class LlmService {
         if (context != null && context.length() > MAX_CONTEXT_CHARS) {
             throw new ServiceException("Ngữ cảnh hội thoại vượt quá giới hạn " + MAX_CONTEXT_CHARS + " ký tự.");
         }
+        if (config.apiUrl().equalsIgnoreCase(ServerConfig.LlmConfig.DEFAULT_API_URL)) {
+            throw new ServiceException("Máy chủ chưa cấu hình đường dẫn LLM API.");
+        }
         if (config.apiKey().isBlank() || PLACEHOLDER_KEY.equals(config.apiKey())) {
             throw new ServiceException("Máy chủ chưa cấu hình khóa LLM API.");
         }

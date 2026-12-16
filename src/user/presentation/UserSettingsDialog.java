@@ -342,6 +342,9 @@ public class UserSettingsDialog extends Stage {
                     if (!profileEdited[0]) {
                         populateProfileFields(fresh);
                         profileEdited[0] = false;
+                        if (onProfileUpdated != null) {
+                            onProfileUpdated.accept(fresh);
+                        }
                     }
                 });
             }

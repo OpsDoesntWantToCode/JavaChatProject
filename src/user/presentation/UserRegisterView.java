@@ -100,7 +100,7 @@ public class UserRegisterView {
 
         // Hàng 0: Username & Full Name
         VBox pnlUser = createFieldBlock("Tên đăng nhập", true, txtUsername);
-        txtUsername.setPromptText("minh_tran");
+        txtUsername.setPromptText("ten_dang_nhap");
         txtUsername.textProperty().addListener((obs, oldVal, newVal) -> {
             JavaFXTheme.clearError(txtUsername);
             clearInlineError();

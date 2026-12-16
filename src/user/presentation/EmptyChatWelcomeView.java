@@ -97,7 +97,7 @@ public class EmptyChatWelcomeView extends StackPane {
         // Slide 3: Trợ lý AI Thông minh
         slides.add(new CarouselSlide(
             "Tăng tốc Công việc cùng Trợ lý AI",
-            "Trợ lý AI sẵn sàng hỗ trợ tóm tắt nội dung cuộc họp, tra cứu cơ sở dữ liệu và đề xuất phản hồi thông minh với lệnh /ai.",
+            "Trợ lý AI sẵn sàng hỗ trợ chỉnh sửa, rút gọn, mở rộng và đề xuất phản hồi thông minh từ nháp và ngữ cảnh hội thoại với lệnh /ai.",
             "Tích hợp mô hình ngôn ngữ lớn (LLM API) trong từng hội thoại",
             createAiIllustration()
         ));
