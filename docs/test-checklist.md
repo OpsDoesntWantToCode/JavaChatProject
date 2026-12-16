@@ -1,19 +1,21 @@
 # MA TRẬN KIỂM THỬ & NGHIỆM THU MỐC 80% — JAVA CHAT SYSTEM
 
-> Ánh xạ 1:1 toàn bộ yêu cầu nghiệp vụ trong [final-project.pdf](final-project.pdf) và tiêu chí đóng gói nộp bài Phiên bản 2 (80%).
+> Ánh xạ 1:1 toàn bộ yêu cầu nghiệp vụ trong [final-project.pdf](final-project.pdf), tính năng làm thêm `X1–X15` và tiêu chí đóng gói nộp bài Phiên bản 2 (80%).  
+> Chi tiết bằng chứng từng test case & ảnh PNG xem tại [verification-report.md](verification-report.md).
 
 ---
 
 ## 1. Kiểm thử Tự động (Tầng 1 — `mvn test` & SQL)
 
 - [x] `script/database.sql` chạy sạch 1 lần trên database rỗng tạo đủ 13 bảng.
-- [x] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100% (kèm `script/seed_demo.sql`).
-- [x] `PasswordUtilTest`: BCrypt hash và verify đúng/sai mật khẩu.
-- [x] `GroupCryptoServiceTest`: AES-GCM round-trip thành công; mỗi tin sinh IV 12-byte khác nhau; sai KEK/DEK giải mã lỗi.
-- [x] `AdminUserServiceTest`: `pg_advisory_xact_lock(-1)` chặn khóa/xóa Admin `ACTIVE` cuối cùng.
-- [x] `DirectChatServiceTest`: Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
-- [x] `FriendServiceTest`: Block xóa quan hệ bạn bè, hủy lời mời `PENDING`, ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
-- [x] `AdminStatsServiceTest`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
+- [x] `script/tests/email-uniqueness.sql` và `script/tests/schema-smoke.sql` PASS 100% trên DB tạm `java_chat_email_test_<12 hex>`.
+- [x] `PasswordUtilTest` (4/4): BCrypt hash và verify đúng/sai mật khẩu.
+- [x] `GroupCryptoServiceTest` (1/1): AES-GCM round-trip thành công; mỗi tin sinh IV 12-byte khác nhau; sai KEK/DEK giải mã lỗi.
+- [x] `AdminUserServiceTest` (15/15 trên `java_chat_test`): `pg_advisory_xact_lock(-1)` chặn khóa/xóa Admin `ACTIVE` cuối cùng.
+- [x] `DirectChatServiceTest` (2/2 trên `java_chat_test`): Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
+- [x] `FriendServiceTest` (2/2 trên `java_chat_test`): Block xóa quan hệ bạn bè, hủy lời mời `PENDING` (`REJECTED`), ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
+- [x] `AdminStatsServiceTest` (13/13) & `AdminStatsHandlersDbTest` (4/4) trên `java_chat_test`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
+- [x] `AuthServiceTest` (4/4) & `GroupServiceTest` (2/2) trên `java_chat_test` + toàn bộ unit/UI test khác (tổng **163/163 PASS**).
 
 ---
 
@@ -23,16 +25,16 @@
 | :---: | :--- | :--- | :---: |
 | **U1** | Đăng ký tài khoản | Đăng ký 7 trường hợp lệ -> vào DB; thử trùng username/email `ACTIVE` -> báo lỗi rõ ràng | [x] |
 | **U2** | Cập nhật thông tin | Đổi họ tên, địa chỉ, ngày sinh, giới tính -> đăng nhập lại vẫn giữ giá trị mới | [x] |
-| **U3** | Khởi tạo lại mật khẩu | Nhập email tài khoản `ACTIVE` -> nhận mật khẩu ngẫu nhiên qua email -> đăng nhập thành công *(E2E LocalSmtpStubServer)* | [x] |
+| **U3** | Khởi tạo lại mật khẩu | Vòng khép kín SMTP loopback (`LocalSmtpLoopback`) PASS; gửi 1 email thật qua Gmail SMTP (`RealProvidersE2ETest`) PASS — **đã xác nhận ảnh chụp hộp thư Gmail nhận email tiếng Việt UTF-8 ngày 16/12/2026** | [x] |
 | **U4** | Cập nhật mật khẩu | Nhập sai mật khẩu cũ -> bị từ chối; nhập đúng -> đăng nhập bằng mật khẩu mới thành công | [x] |
 | **U5** | Đăng nhập | Đăng nhập đúng -> vào Workspace; sai mật khẩu hoặc tài khoản `LOCKED`/`DELETED` -> bị chặn | [x] |
 | **U6** | Bạn bè & Block | Lọc theo tên, xem Online/Offline, gửi lời mời, hủy kết bạn, Block -> người bị Block không tìm thấy & không gửi lại được | [x] |
 | **U7** | Yêu cầu kết bạn | Lọc theo tên, Đồng ý -> xuất hiện ở danh sách bạn bè; Từ chối -> biến mất | [x] |
 | **U8** | Bạn bè đang Online | Lọc theo tên, bấm Chat ngay -> mở khung chat; bấm Tạo nhóm -> mở dialog tạo nhóm | [x] |
 | **U9** | Tìm người hệ thống | Tìm theo username/tên (không thấy người đã block mình), bấm Chat hoặc Tạo group | [x] |
-| **U10** | Báo cáo Spam | Gửi báo cáo spam kèm lý do -> xuất hiện ngay trong bảng Báo cáo Spam phía Admin | [x] |
-| **U11** | Chat 1-1 & LLM | Realtime khi 2 bên online; Offline vẫn nhận khi online lại; xóa toàn bộ/lẻ dòng 1 phía; tìm kiếm 1 người & toàn cục nhảy đúng đoạn chat; gọi LLM gợi ý và áp dụng vào ô chat *(E2E LocalLlmStubServer)* | [x] |
-| **U12** | Nhóm chat & Mã hóa | Tạo nhóm (≥ 1 username); đổi tên; thêm thành viên; gán Admin; xóa thành viên (chỉ Admin xóa được); chat nhóm mã hóa AES-GCM (kiểm tra DB thấy ciphertext + IV) | [x] |
+| **U10** | Báo cáo Spam | Gửi báo cáo spam kèm lý do (chặn chưa chat/tự báo cáo/trùng) -> xuất hiện ngay trong bảng Báo cáo Spam phía Admin | [x] |
+| **U11** | Chat 1-1 & LLM | Realtime khi 2 bên online; Offline vẫn nhận khi online lại; xóa toàn bộ/lẻ dòng 1 phía; tìm kiếm 1 người & toàn cục nhảy đúng đoạn chat; gọi LLM thật `gemini-3.5-flash-lite` (`RealProvidersE2ETest`) | [x] |
+| **U12** | Nhóm chat & Mã hóa | Tạo nhóm (≥ 1 username); đổi tên; thêm thành viên; gán Admin; xóa thành viên (chỉ Admin xóa được); chat nhóm mã hóa AES-GCM (DB lưu ciphertext + IV 16 ký tự khác nhau mỗi tin) | [x] |
 
 ---
 
@@ -52,9 +54,10 @@
 
 ---
 
-## 4. Kiểm thử Đóng gói Độc lập (Tầng 3 — Clean-Room `release/`)
+## 4. Kiểm thử Đóng gói Độc lập & Nghiệm thu Cuối (Tầng 3 — Clean-Room `release/`)
 
-- [x] Copy thư mục `release/` ra vị trí riêng ngoài repository (không có `src/`).
-- [x] Sửa thử `server.port` trong `server.properties` và `client.properties` (không build lại JAR).
-- [x] Chạy `Server.jar`, `Admin.jar`, `User.jar` bằng `.bat` hoặc `java -jar` -> kết nối và hoạt động bình thường.
-- [ ] Kiểm tra cấu trúc nén nộp bài: `src/`, `release/`, `script/database.sql`, `git/`, `BaoCao.pdf`, Báo cáo tự đánh giá.
+- [x] Chạy `mvn clean package` và sao chép `Server.jar`, `Admin.jar`, `User.jar` sang `release/` (SHA-256 trùng khớp).
+- [x] Chạy `script/tests/verify-release.ps1 -SkipBuild -IncludeAdmin -RunFullE2E` ngoài repo (không build lại JAR, kiểm chứng 3 Fat JAR + 34 kịch bản E2E).
+- [x] Chạy `LiveUiWalkthroughRunner` (User) và `AdminLiveUiWalkthroughRunner` (Admin) không có uncaught exception.
+- [x] Kiểm tra tay 5–10 phút theo mục 5 của [verification-report.md](verification-report.md) (Gmail inbox, gõ tiếng Việt IME trong `RichTextComposer`, 3 kịch bản `MANUAL_CHECK_REQUIRED` từ `DualStageCrossUiRunner`) — *đã xác nhận ngày 16/12/2026*.
+- [ ] Hoàn thiện `BaoCao.pdf`, Báo cáo tự đánh giá, ảnh `git/` mới và đóng gói ZIP nộp bài bằng `script/tests/pack-submission.ps1` (không truyền `-AllowMissingReport`).

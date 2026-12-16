@@ -181,7 +181,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 
 ---
 
-## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026)
+## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026, gia hạn đến 19/12/2026)
 
 > **Tài liệu hợp đồng đi kèm:** [protocol.md](protocol.md) · [test-checklist.md](test-checklist.md) · [Architecture Decision Records](adr/README.md)  
 > **Nguyên tắc chia việc 50/50:** Toàn bộ GĐ1 do **Minh** triển khai (Hải review chéo phần dùng chung) để khóa xong hạ tầng lõi → Chia theo chiều dọc (Hải: DB/Admin Backend + Admin Client; Minh: User Backend + User Client) ở GĐ2–GĐ3 (cân bằng khối lượng bù phần GĐ1 nếu cần) → Kiểm thử E2E, đóng gói `release/` & Báo cáo ở GĐ4.
