@@ -94,6 +94,7 @@ public class UserMainWorkspace extends BorderPane {
     private javafx.scene.layout.StackPane rightResizeHandle;
 
     private final VBox subSidebar = new VBox(10);
+    private final StackPane subSidebarSlot = new StackPane();
     private final HBox sidebarSearchContainer = new HBox(8);
     private final Label lblSidebarTitle = new Label("Đoạn chat");
     private final TextField txtSearch = new TextField();
@@ -119,6 +120,7 @@ public class UserMainWorkspace extends BorderPane {
 
     // Cột 4: Right Drawer
     private final VBox rightDrawer = new VBox();
+    private final StackPane rightDrawerSlot = new StackPane();
     private GroupManagementDrawer groupManagementDrawer;
     private UserDirectDrawer directUserDrawer;
     private boolean isDrawerOpen = true;
@@ -167,6 +169,9 @@ public class UserMainWorkspace extends BorderPane {
         buildMainView();
         buildRightDrawer();
 
+        configureCollapsibleSlot(subSidebarSlot, subSidebar, Pos.CENTER_RIGHT, subSidebar.getPrefWidth());
+        configureCollapsibleSlot(rightDrawerSlot, rightDrawer, Pos.CENTER_LEFT, rightDrawer.getPrefWidth());
+
         Region navGap = new Region();
         navGap.setPrefWidth(8);
         navGap.setMinWidth(8);
@@ -174,17 +179,17 @@ public class UserMainWorkspace extends BorderPane {
 
         leftResizeHandle = createColumnResizeHandle(true);
         rightResizeHandle = createColumnResizeHandle(false);
-        leftResizeHandle.visibleProperty().bind(subSidebar.visibleProperty());
-        leftResizeHandle.managedProperty().bind(subSidebar.managedProperty());
-        rightResizeHandle.visibleProperty().bind(rightDrawer.visibleProperty());
-        rightResizeHandle.managedProperty().bind(rightDrawer.managedProperty());
+        leftResizeHandle.visibleProperty().bind(subSidebarSlot.visibleProperty());
+        leftResizeHandle.managedProperty().bind(subSidebarSlot.managedProperty());
+        rightResizeHandle.visibleProperty().bind(rightDrawerSlot.visibleProperty());
+        rightResizeHandle.managedProperty().bind(rightDrawerSlot.managedProperty());
 
         HBox.setHgrow(mainViewPane, Priority.ALWAYS);
         mainViewPane.setMinWidth(MIN_MAIN_WIDTH);
 
         workspaceRow.setPadding(new Insets(8));
         workspaceRow.getChildren().addAll(
-                navRail, navGap, subSidebar, leftResizeHandle, mainViewPane, rightResizeHandle, rightDrawer);
+                navRail, navGap, subSidebarSlot, leftResizeHandle, mainViewPane, rightResizeHandle, rightDrawerSlot);
         setCenter(workspaceRow);
 
         // Kiểm chứng Min-Size (S07: < 1000px tự đóng RightDrawer giữ vùng chat >= 600px)
@@ -230,23 +235,29 @@ public class UserMainWorkspace extends BorderPane {
         Tooltip.install(handle, new Tooltip("Kéo để chỉnh độ rộng cột • Nhấp đúp để đặt lại mặc định"));
 
         final double[] dragStart = new double[2];
+        StackPane slot = leftColumn ? subSidebarSlot : rightDrawerSlot;
         Region target = leftColumn ? subSidebar : rightDrawer;
 
         handle.setOnMousePressed(e -> {
+            JavaFXTheme.stopCollapsibleAnimation(slot);
+            slot.setClip(null);
             dragStart[0] = e.getScreenX();
-            dragStart[1] = target.getWidth() > 0 ? target.getWidth() : target.getPrefWidth();
+            dragStart[1] = slot.getWidth() > 0 ? slot.getWidth() : target.getPrefWidth();
             e.consume();
         });
         handle.setOnMouseDragged(e -> {
             double delta = e.getScreenX() - dragStart[0];
             double raw = leftColumn ? (dragStart[1] + delta) : (dragStart[1] - delta);
             double otherWidth = leftColumn
-                    ? (rightDrawer.isVisible() ? rightDrawer.getWidth() : 0)
-                    : (subSidebar.isVisible() ? subSidebar.getWidth() : 0);
+                    ? (rightDrawerSlot.isVisible() ? rightDrawerSlot.getWidth() : 0)
+                    : (subSidebarSlot.isVisible() ? subSidebarSlot.getWidth() : 0);
             double availMax = workspaceRow.getWidth() - navRail.getWidth() - 24 - otherWidth - MIN_MAIN_WIDTH;
             double minW = leftColumn ? MIN_SIDEBAR_WIDTH : MIN_DRAWER_WIDTH;
             double maxW = Math.max(minW, Math.min(leftColumn ? MAX_SIDEBAR_WIDTH : MAX_DRAWER_WIDTH, availMax));
             double clamped = Math.max(minW, Math.min(maxW, raw));
+            slot.setPrefWidth(clamped);
+            slot.setMinWidth(clamped);
+            slot.setMaxWidth(clamped);
             target.setPrefWidth(clamped);
             target.setMinWidth(clamped);
             target.setMaxWidth(clamped);
@@ -258,7 +269,12 @@ public class UserMainWorkspace extends BorderPane {
         });
         handle.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) {
+                JavaFXTheme.stopCollapsibleAnimation(slot);
+                slot.setClip(null);
                 double def = leftColumn ? DEFAULT_SIDEBAR_WIDTH : DEFAULT_DRAWER_WIDTH;
+                slot.setPrefWidth(def);
+                slot.setMinWidth(def);
+                slot.setMaxWidth(def);
                 target.setPrefWidth(def);
                 target.setMinWidth(def);
                 target.setMaxWidth(def);
@@ -268,21 +284,62 @@ public class UserMainWorkspace extends BorderPane {
         return handle;
     }
 
+    private void configureCollapsibleSlot(StackPane slot, Region content, Pos alignment, double initialWidth) {
+        slot.setAlignment(alignment);
+        slot.setMinWidth(initialWidth);
+        slot.setPrefWidth(initialWidth);
+        slot.setMaxWidth(initialWidth);
+        slot.setStyle("-fx-background-color: transparent; -fx-border-width: 0; -fx-padding: 0;");
+        content.setMaxHeight(Double.MAX_VALUE);
+        slot.getChildren().setAll(content);
+    }
+
+    private double getSavedDrawerWidth() {
+        return Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
+                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
+    }
+
+    private void setRightDrawerShownImmediate(boolean shown) {
+        JavaFXTheme.stopCollapsibleAnimation(rightDrawerSlot);
+        rightDrawerSlot.setClip(null);
+        rightDrawer.setOpacity(1.0);
+        rightDrawer.setTranslateX(0);
+        double w = getSavedDrawerWidth();
+        rightDrawer.setMinWidth(w);
+        rightDrawer.setPrefWidth(w);
+        rightDrawer.setMaxWidth(w);
+        if (shown) {
+            rightDrawerSlot.setMinWidth(w);
+            rightDrawerSlot.setPrefWidth(w);
+            rightDrawerSlot.setMaxWidth(w);
+        } else {
+            rightDrawerSlot.setMinWidth(0);
+            rightDrawerSlot.setPrefWidth(0);
+            rightDrawerSlot.setMaxWidth(0);
+        }
+        rightDrawerSlot.setVisible(shown);
+        rightDrawerSlot.setManaged(shown);
+        if (rightResizeHandle != null) {
+            rightResizeHandle.setMinWidth(8);
+            rightResizeHandle.setPrefWidth(8);
+            rightResizeHandle.setMaxWidth(8);
+            rightResizeHandle.setOpacity(1.0);
+        }
+    }
+
     private void syncDrawerForViewportWidth(double width) {
         if (width <= 0 || !isChatMode || currentKey == null) return;
         if (width < 1000 && isDrawerOpen && isSidebarOpen) {
             isDrawerOpen = false;
             autoCollapsedDrawer = true;
-            rightDrawer.setVisible(false);
-            rightDrawer.setManaged(false);
+            setRightDrawerShownImmediate(false);
             if (chatConversationView != null) {
                 chatConversationView.setDrawerActive(false);
             }
         } else if (width >= 1060 && autoCollapsedDrawer && !isDrawerOpen) {
             isDrawerOpen = true;
             autoCollapsedDrawer = false;
-            rightDrawer.setVisible(true);
-            rightDrawer.setManaged(true);
+            setRightDrawerShownImmediate(true);
             if (chatConversationView != null) {
                 chatConversationView.setDrawerActive(true);
             }
@@ -630,8 +687,7 @@ public class UserMainWorkspace extends BorderPane {
 
             if (currentKey != null) {
                 mainViewPane.setCenter(chatConversationView);
-                rightDrawer.setVisible(isDrawerOpen);
-                rightDrawer.setManaged(isDrawerOpen);
+                setRightDrawerShownImmediate(isDrawerOpen);
                 syncDrawerForViewportWidth(getWidth());
             } else {
                 showEmptyWelcome();
@@ -691,8 +747,7 @@ public class UserMainWorkspace extends BorderPane {
 
             mainViewPane.setCenter(friendsManagementView);
             mainViewPane.setBottom(null);
-            rightDrawer.setVisible(false);
-            rightDrawer.setManaged(false);
+            setRightDrawerShownImmediate(false);
             JavaFXTheme.applyTabContentTransition(friendsManagementView, true);
         }
     }
@@ -1311,8 +1366,7 @@ public class UserMainWorkspace extends BorderPane {
     private void showEmptyWelcome() {
         this.currentKey = null;
         mainViewPane.setCenter(emptyWelcomeView);
-        rightDrawer.setVisible(false);
-        rightDrawer.setManaged(false);
+        setRightDrawerShownImmediate(false);
     }
 
     private void handleReportSpam() {
@@ -1352,8 +1406,7 @@ public class UserMainWorkspace extends BorderPane {
         }
         chatConversationView.loadDirectConversation(partner, jumpToMsgId);
         chatConversationView.updateUserOnlineStatus(partner.id(), partner.online());
-        rightDrawer.setVisible(isDrawerOpen);
-        rightDrawer.setManaged(isDrawerOpen);
+        setRightDrawerShownImmediate(isDrawerOpen);
         directUserDrawer.setUser(partner);
         rightDrawer.getChildren().setAll(directUserDrawer);
         syncDrawerForViewportWidth(getWidth());
@@ -1369,8 +1422,7 @@ public class UserMainWorkspace extends BorderPane {
             mainViewPane.setCenter(chatConversationView);
         }
         chatConversationView.loadGroupConversation(group, jumpToMsgId);
-        rightDrawer.setVisible(isDrawerOpen);
-        rightDrawer.setManaged(isDrawerOpen);
+        setRightDrawerShownImmediate(isDrawerOpen);
         rightDrawer.getChildren().setAll(groupManagementDrawer);
         syncDrawerForViewportWidth(getWidth());
         loadGroupDetailIntoDrawer(group.id());
@@ -1695,14 +1747,7 @@ public class UserMainWorkspace extends BorderPane {
         }
         double targetW = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH,
                 LAYOUT_PREFS.getDouble("layout.sidebarWidth", DEFAULT_SIDEBAR_WIDTH)));
-        if (isSidebarOpen) {
-            JavaFXTheme.animateLeftDrawerOpen(subSidebar, targetW);
-        } else {
-            JavaFXTheme.animateLeftDrawerClose(subSidebar, targetW, () -> {
-                subSidebar.setVisible(false);
-                subSidebar.setManaged(false);
-            });
-        }
+        JavaFXTheme.animateCollapsiblePanel(subSidebarSlot, subSidebar, leftResizeHandle, targetW, isSidebarOpen, null);
     }
 
     void previewDirectWorkspace(
@@ -1732,8 +1777,7 @@ public class UserMainWorkspace extends BorderPane {
             if (sharedMedia != null) {
                 directUserDrawer.setSharedMedia(sharedMedia);
             }
-            rightDrawer.setVisible(true);
-            rightDrawer.setManaged(true);
+            setRightDrawerShownImmediate(true);
             rightDrawer.getChildren().setAll(directUserDrawer);
             buildConversationList();
         }
@@ -1761,8 +1805,7 @@ public class UserMainWorkspace extends BorderPane {
             if (sharedMedia != null) {
                 groupManagementDrawer.setSharedMedia(sharedMedia);
             }
-            rightDrawer.setVisible(true);
-            rightDrawer.setManaged(true);
+            setRightDrawerShownImmediate(true);
             rightDrawer.getChildren().setAll(groupManagementDrawer);
             buildConversationList();
         }
@@ -1798,12 +1841,7 @@ public class UserMainWorkspace extends BorderPane {
         if (chatConversationView != null) {
             chatConversationView.setDrawerActive(isDrawerOpen);
         }
-        double targetW = Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH,
-                LAYOUT_PREFS.getDouble("layout.drawerWidth", DEFAULT_DRAWER_WIDTH)));
-        if (isDrawerOpen) {
-            JavaFXTheme.animateDrawerOpen(rightDrawer, targetW);
-        } else {
-            JavaFXTheme.animateDrawerClose(rightDrawer, targetW, null);
-        }
+        double targetW = getSavedDrawerWidth();
+        JavaFXTheme.animateCollapsiblePanel(rightDrawerSlot, rightDrawer, rightResizeHandle, targetW, isDrawerOpen, null);
     }
 }
