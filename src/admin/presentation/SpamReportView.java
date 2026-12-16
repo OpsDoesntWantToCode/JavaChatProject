@@ -31,6 +31,7 @@ final class SpamReportView extends VBox implements AdminPage
     private final FilteredList<AdminRows.SpamRow> filtered = new FilteredList<>(rows);
     private final TableView<AdminRows.SpamRow> table = new TableView<>();
     private final TextField username = new TextField();
+    private final TextField email = new TextField();
     private final DatePicker from = AdminTableSupport.picker("spam-from");
     private final DatePicker to = AdminTableSupport.picker("spam-to");
     private final Label error = new Label();
@@ -65,22 +66,28 @@ final class SpamReportView extends VBox implements AdminPage
         reporter.setSortable(false);
         TableColumn<AdminRows.SpamRow, String> reported = AdminTableSupport.column(
                 "Người bị báo cáo", AdminRows.SpamRow::reportedUsername, 150, value -> value);
+        TableColumn<AdminRows.SpamRow, String> reportedEmail = AdminTableSupport.column(
+                "Email bị báo cáo", AdminRows.SpamRow::reportedEmail, 180, value -> value);
+        reportedEmail.setSortable(false);
         TableColumn<AdminRows.SpamRow, String> reason = AdminTableSupport.column(
                 "Lý do", AdminRows.SpamRow::reason, 210, value -> value);
         reason.setSortable(false);
         TableColumn<AdminRows.SpamRow, UserRow.Status> status = AdminTableSupport.column(
                 "Tài khoản", AdminRows.SpamRow::reportedStatus, 115, UserRow.Status::label);
         status.setSortable(false);
-        table.getColumns().setAll(List.of(time, reporter, reported, reason, status));
+        table.getColumns().setAll(List.of(time, reporter, reported, reportedEmail, reason, status));
         time.setSortType(TableColumn.SortType.DESCENDING);
         table.getSortOrder().add(time);
         username.setId("spam-username");
         username.setPromptText("Username bị báo cáo…");
+        email.setId("spam-email");
+        email.setPromptText("Email bị báo cáo…");
         Button clear = new Button("Xóa bộ lọc");
         clear.setId("spam-clear");
         clear.getStyleClass().add("secondary-button");
         clear.setOnAction(event -> clearFilters());
         FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Username bị báo cáo", username),
+                AdminTableSupport.field("Email bị báo cáo", email),
                 AdminTableSupport.field("Từ ngày", from), AdminTableSupport.field("Đến ngày", to), clear);
         filters.setAlignment(Pos.BOTTOM_LEFT);
         lock.setId("spam-lock");
@@ -105,8 +112,9 @@ final class SpamReportView extends VBox implements AdminPage
         getChildren().addAll(filters, error, actions, table, selectionHint, feedback);
         VBox.setVgrow(table, Priority.ALWAYS);
         table.getSelectionModel().selectedItemProperty().addListener((observable, old, value) -> updateActions());
-        // Lọc username chạy ngay ở client; khoảng ngày gửi Server sau debounce.
+        // Lọc username/email chạy ngay ở client; khoảng ngày gửi Server sau debounce.
         username.textProperty().addListener((observable, old, value) -> applyClientFilter());
+        email.textProperty().addListener((observable, old, value) -> applyClientFilter());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
@@ -201,8 +209,10 @@ final class SpamReportView extends VBox implements AdminPage
         {
             return;
         }
-        String query = username.getText();
-        filtered.setPredicate(report -> AdminFilters.contains(report.reportedUsername(), query));
+        String userQuery = username.getText();
+        String emailQuery = email.getText();
+        filtered.setPredicate(report -> AdminFilters.contains(report.reportedUsername(), userQuery)
+                && AdminFilters.contains(report.reportedEmail(), emailQuery));
         count.setText(filtered.size() + " / " + rows.size() + " báo cáo");
         updateActions();
     }
@@ -268,6 +278,7 @@ final class SpamReportView extends VBox implements AdminPage
         debounce.suppressDuring(() ->
         {
             username.clear();
+            email.clear();
             AdminTableSupport.clearDate(from);
             AdminTableSupport.clearDate(to);
         });

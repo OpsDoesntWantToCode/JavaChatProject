@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import server.admin.dao.AdminUserDAO;
 import server.config.ServerConfig;
 import server.dao.DbConnectionFactory;
+import server.service.MailSender;
+import server.service.ServiceException;
 import server.util.PasswordUtil;
 import shared.dto.AdminLoginHistoryFilterDTO;
 import shared.dto.AdminPasswordResetDTO;
@@ -377,6 +379,75 @@ class AdminUserServiceTest {
         long deletedId = idOf("dung.do");
         fail(() -> service.resetPassword(new AdminPasswordResetDTO(deletedId, "NewPass#1")));
         fail(() -> service.resetPassword(new AdminPasswordResetDTO(u.id(), "12345")));
+    }
+
+    // ---------- 12b khởi tạo lại mật khẩu ngẫu nhiên + email ----------
+
+    private record SentMail(String to, String fullName, String password) {
+    }
+
+    private AdminUserService serviceWithMail(MailSender mailer) {
+        return new AdminUserService(db, new AdminUserDAO(), id -> false,
+                (id, st) -> revoked.add(id + ":" + st), Clock.system(AdminUserValidator.ZONE), mailer);
+    }
+
+    @Test
+    void randomResetEmailsNewPasswordToUser() throws SQLException {
+        UserDTO u = create();
+        List<SentMail> sent = new CopyOnWriteArrayList<>();
+        AdminUserService withMail = serviceWithMail((to, name, pwd) -> sent.add(new SentMail(to, name, pwd)));
+
+        assertTrue(withMail.resetPassword(new AdminPasswordResetDTO(u.id(), null)));
+
+        assertEquals(1, sent.size());
+        SentMail mail = sent.get(0);
+        assertEquals(u.email(), mail.to());
+        assertEquals(u.fullName(), mail.fullName());
+        assertEquals(AdminUserService.RANDOM_PASSWORD_LENGTH, mail.password().length());
+        String hash = scalar("SELECT password_hash FROM users WHERE id = ?", u.id());
+        assertTrue(PasswordUtil.verifyPassword(mail.password(), hash));
+        assertFalse(PasswordUtil.verifyPassword("Secret1!", hash));
+        assertTrue(revoked.contains(u.id() + ":PASSWORD_RESET"));
+
+        // Admin tự nhập (1.4) không gửi email.
+        assertFalse(withMail.resetPassword(new AdminPasswordResetDTO(u.id(), "Manual#1")));
+        assertEquals(1, sent.size());
+    }
+
+    @Test
+    void randomResetKeepsOldPasswordWhenMailFails() throws SQLException {
+        UserDTO u = create();
+        String before = scalar("SELECT password_hash FROM users WHERE id = ?", u.id());
+        AdminUserService failing = serviceWithMail((to, name, pwd) -> {
+            throw new ServiceException("Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.");
+        });
+
+        AdminServiceException ex = fail(() -> failing.resetPassword(new AdminPasswordResetDTO(u.id(), null)));
+
+        assertEquals("Không thể gửi email khôi phục mật khẩu. Vui lòng thử lại sau.", ex.getMessage());
+        assertEquals(before, scalar("SELECT password_hash FROM users WHERE id = ?", u.id()));
+        assertFalse(revoked.contains(u.id() + ":PASSWORD_RESET"));
+    }
+
+    @Test
+    void randomResetRejectsDeletedUserWithoutSendingMail() throws SQLException {
+        List<SentMail> sent = new CopyOnWriteArrayList<>();
+        AdminUserService withMail = serviceWithMail((to, name, pwd) -> sent.add(new SentMail(to, name, pwd)));
+        long deletedId = idOf("dung.do");
+
+        fail(() -> withMail.resetPassword(new AdminPasswordResetDTO(deletedId, null)));
+        assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void randomResetWithoutMailServiceReportsSmtpNotConfigured() throws SQLException {
+        UserDTO u = create();
+        String before = scalar("SELECT password_hash FROM users WHERE id = ?", u.id());
+
+        AdminServiceException ex = fail(() -> service.resetPassword(new AdminPasswordResetDTO(u.id(), null)));
+
+        assertEquals("Máy chủ chưa cấu hình dịch vụ gửi email SMTP.", ex.getMessage());
+        assertEquals(before, scalar("SELECT password_hash FROM users WHERE id = ?", u.id()));
     }
 
     // ---------- 13-14 login history ----------

@@ -1,6 +1,5 @@
 package server.service;
 
-import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -30,8 +29,6 @@ import shared.dto.UserDTO;
 public final class AuthService {
     private static final Logger LOGGER = Logger.getLogger(AuthService.class.getName());
     private static final String SQLSTATE_UNIQUE = "23505";
-    private static final String RANDOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$%";
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final DbConnectionFactory db;
     private final UserDAO dao;
@@ -197,7 +194,7 @@ public final class AuthService {
             throw new ServiceException("Không thể kết nối cơ sở dữ liệu.", ex);
         }
 
-        String newRawPassword = generateRandomPassword(12);
+        String newRawPassword = PasswordUtil.generateRandomPassword(12);
         String newHash = PasswordUtil.hashPassword(newRawPassword);
 
         // Gửi email trước khi mở transaction cập nhật DB để không giữ row lock qua I/O SMTP
@@ -361,14 +358,6 @@ public final class AuthService {
         } catch (IllegalArgumentException ex) {
             throw new ServiceException("Mã phiên session_id không đúng định dạng UUID.");
         }
-    }
-
-    private static String generateRandomPassword(int length) {
-        StringBuilder sb = new StringBuilder(length);
-        for (int i = 0; i < length; i++) {
-            sb.append(RANDOM_CHARS.charAt(RANDOM.nextInt(RANDOM_CHARS.length())));
-        }
-        return sb.toString();
     }
 
     private static void rollbackQuietly(Connection conn) {

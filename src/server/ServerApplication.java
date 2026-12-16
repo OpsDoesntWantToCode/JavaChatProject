@@ -19,6 +19,7 @@ import server.dispatcher.Dispatcher;
 import server.handler.UserRequestHandler;
 import server.network.ClientHandler;
 import server.network.SessionManager;
+import server.service.MailService;
 
 /**
  * Máy chủ TCP Socket chính của Java Chat System, dùng Java 21 Virtual Threads cho mỗi Client.
@@ -62,8 +63,8 @@ public final class ServerApplication {
         }
         SessionManager sessionManager = new SessionManager();
         Dispatcher dispatcher = new Dispatcher();
-        // H3 + H4: đăng ký 17 action ADMIN_* vào route table
-        AdminRequestHandler.registerAll(dispatcher, db, sessionManager);
+        // H3 + H4: đăng ký 17 action ADMIN_* vào route table (MailService cho khởi tạo lại mật khẩu ngẫu nhiên)
+        AdminRequestHandler.registerAll(dispatcher, db, sessionManager, new MailService(config.mail()));
         // M2-M5: đăng ký 35 action User/Auth và presence listener
         UserRequestHandler.registerAll(dispatcher, config, db, sessionManager);
         ServerApplication app = new ServerApplication(config, sessionManager, dispatcher);

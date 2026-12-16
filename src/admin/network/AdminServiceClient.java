@@ -104,8 +104,15 @@ public final class AdminServiceClient {
     }
 
     public CompletableFuture<Void> resetPassword(long userId, String newPassword) {
-        return call(SocketAction.ADMIN_USER_RESET_PASSWORD, new AdminPasswordResetDTO(userId, newPassword),
+        return call(SocketAction.ADMIN_USER_RESET_PASSWORD,
+                new AdminPasswordResetDTO(userId, Objects.requireNonNull(newPassword, "newPassword")),
                 p -> null, "userId");
+    }
+
+    /** Khởi tạo lại mật khẩu: Server sinh mật khẩu ngẫu nhiên và gửi tới email của người dùng. */
+    public CompletableFuture<Void> resetPasswordByEmail(long userId) {
+        return call(SocketAction.ADMIN_USER_RESET_PASSWORD, new AdminPasswordResetDTO(userId, null),
+                p -> null, "userId", "emailed");
     }
 
     public CompletableFuture<List<LoginHistoryDTO>> userLoginHistory(long userId, Integer limit) {

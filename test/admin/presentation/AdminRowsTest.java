@@ -60,10 +60,11 @@ class AdminRowsTest {
 
     @Test
     void spamRowMapsReportedStatus() {
-        SpamReportDTO dto = new SpamReportDTO(3, 1, "a", 2, "b", "LOCKED", "spam", "2026-11-02T01:00:00Z");
+        SpamReportDTO dto = new SpamReportDTO(3, 1, "a", 2, "b", "LOCKED", "spam", "2026-11-02T01:00:00Z", "b@example.com");
         AdminRows.SpamRow row = AdminRows.SpamRow.from(dto);
         assertEquals(UserRow.Status.LOCKED, row.reportedStatus());
         assertEquals("b", row.reportedUsername());
+        assertEquals("b@example.com", row.reportedEmail());
     }
 
     @Test

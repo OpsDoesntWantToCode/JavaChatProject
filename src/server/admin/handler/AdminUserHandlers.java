@@ -71,9 +71,10 @@ public final class AdminUserHandlers {
     public SocketResponse handleResetPassword(SocketRequest req, ClientSession session) {
         return respond(SocketAction.ADMIN_USER_RESET_PASSWORD, () -> {
             AdminPasswordResetDTO dto = parse(req, AdminPasswordResetDTO.class, true);
-            service.resetPassword(dto);
+            boolean emailed = service.resetPassword(dto);
             JsonObject out = new JsonObject();
             out.addProperty("userId", dto.userId());
+            out.addProperty("emailed", emailed);
             return out;
         });
     }

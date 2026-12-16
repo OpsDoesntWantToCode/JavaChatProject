@@ -67,10 +67,12 @@ public final class AdminLiveUiWalkthroughRunner {
 
         try (CleanRoomE2EHarness harness = CleanRoomE2EHarness.start(CleanRoomE2EHarness.ProviderMode.LOOPBACK)) {
             try {
+            final UserDTO[] uiUserHolder = new UserDTO[1];
             // Tạo thêm dữ liệu Spam, DM & Nhóm thực tế để bảng Spam/Groups/ActiveUsers có dòng lọc
             try (E2eFixtures.UserSession u1 = E2eFixtures.openUser(harness);
                  E2eFixtures.UserSession u2 = E2eFixtures.openUser(harness)) {
                 UserDTO a = E2eFixtures.registerAndLogin(u1, "adm_ui_a");
+                uiUserHolder[0] = a;
                 UserDTO b = E2eFixtures.registerAndLogin(u2, "adm_ui_b");
                 u2.api().sendDirectMessage(a.id(), "Tin làm phiền UI").get(8, TimeUnit.SECONDS);
                 u1.api().submitSpamReport(b.id(), "Spam kiểm thử Admin UI").get(8, TimeUnit.SECONDS);
@@ -147,6 +149,7 @@ public final class AdminLiveUiWalkthroughRunner {
 
             // 3. Duyệt đủ 9 trang (Light Mode) + verify bộ lọc/sắp xếp/biểu đồ/X14
             visitAndVerifyPage(harness, scene, AdminNavigation.Page.USERS, "user-error", "02_admin_users_light.png");
+            verifyRandomPasswordResetByEmail(harness, scene, stageHolder[0], uiUserHolder[0]);
             visitAndVerifyPage(harness, scene, AdminNavigation.Page.LOGIN_HISTORY, "login-error", "03_admin_login_history_light.png");
             verifyLoginLimit(scene);
 
@@ -155,9 +158,11 @@ public final class AdminLiveUiWalkthroughRunner {
 
             visitAndVerifyPage(harness, scene, AdminNavigation.Page.SPAM_REPORTS, "spam-error", "05_admin_spam_light.png");
             verifySpamClientFilter(scene);
+            verifySpamEmailFilter(harness, scene);
 
             visitAndVerifyPage(harness, scene, AdminNavigation.Page.NEW_USERS, "new-users-error", "06_admin_new_users_light.png");
             verifyNewUsersClientFilterAndBadRange(scene);
+            verifyNewUsersEmailFilter(harness, scene);
 
             visitAndVerifyPage(harness, scene, AdminNavigation.Page.REGISTRATION_CHART, "registration-chart-error", "07_admin_reg_chart_light.png");
             verifyChart12Months(scene, "#registration-chart-plot");
@@ -182,34 +187,7 @@ public final class AdminLiveUiWalkthroughRunner {
             // 5. Logout (mở AdminDialogs.confirm showAndWait -> chạy non-blocking rồi bấm nút xác nhận)
             java.util.concurrent.CompletableFuture.runAsync(
                     () -> Platform.runLater(() -> ((Button) scene.lookup("#logout-button")).fire()));
-            CleanRoomE2EHarness.awaitUntil(() -> {
-                final boolean[] clicked = {false};
-                try {
-                    CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
-                        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
-                            if (w != stageHolder[0] && w.isShowing() && w.getScene() != null
-                                    && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane dp) {
-                                Button ok = (Button) dp.lookupButton(javafx.scene.control.ButtonType.OK);
-                                if (ok == null) {
-                                    ok = dp.getButtonTypes().stream()
-                                            .filter(bt -> bt.getButtonData() == javafx.scene.control.ButtonBar.ButtonData.OK_DONE
-                                                    || bt.getButtonData() == javafx.scene.control.ButtonBar.ButtonData.YES)
-                                            .map(bt -> (Button) dp.lookupButton(bt))
-                                            .filter(Objects::nonNull)
-                                            .findFirst().orElse(null);
-                                }
-                                if (ok != null) {
-                                    ok.fire();
-                                    clicked[0] = true;
-                                    break;
-                                }
-                            }
-                        }
-                    });
-                } catch (Exception ignored) {
-                }
-                return clicked[0];
-            }, Duration.ofSeconds(6), "Xác nhận hộp thoại Đăng xuất Admin");
+            confirmOpenDialog(stageHolder[0], null, null, "Xác nhận hộp thoại Đăng xuất Admin");
             CleanRoomE2EHarness.awaitUntil(loggedOutBack::get, Duration.ofSeconds(6), "Admin logout sạch");
 
             socket.close();
@@ -332,6 +310,143 @@ public final class AdminLiveUiWalkthroughRunner {
             table.getSortOrder().setAll(List.of(table.getColumns().get(0)));
             table.sort();
         }
+    }
+
+    /**
+     * Bấm nút xác nhận của hộp thoại đang mở (khác cửa sổ chính); nếu có {@code pngOut} thì chụp hộp thoại trước khi bấm.
+     */
+    private static void confirmOpenDialog(Stage main, CleanRoomE2EHarness harness, Path pngOut, String description)
+            throws Exception {
+        CleanRoomE2EHarness.awaitUntil(() -> {
+            final boolean[] clicked = {false};
+            try {
+                CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
+                    for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+                        if (w != main && w.isShowing() && w.getScene() != null
+                                && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane dp) {
+                            Button ok = (Button) dp.lookupButton(javafx.scene.control.ButtonType.OK);
+                            if (ok == null) {
+                                ok = dp.getButtonTypes().stream()
+                                        .filter(bt -> bt.getButtonData() == javafx.scene.control.ButtonBar.ButtonData.OK_DONE
+                                                || bt.getButtonData() == javafx.scene.control.ButtonBar.ButtonData.YES)
+                                        .map(bt -> (Button) dp.lookupButton(bt))
+                                        .filter(Objects::nonNull)
+                                        .findFirst().orElse(null);
+                            }
+                            if (ok != null) {
+                                if (harness != null && pngOut != null) {
+                                    harness.captureSceneEvidence(w.getScene(), pngOut, null);
+                                }
+                                ok.fire();
+                                clicked[0] = true;
+                                break;
+                            }
+                        }
+                    }
+                });
+            } catch (Exception ignored) {
+            }
+            return clicked[0];
+        }, Duration.ofSeconds(6), description);
+    }
+
+    /** 1.5: chọn user → "Khởi tạo lại mật khẩu" → xác nhận → email chứa mật khẩu mới tới hộp thư loopback. */
+    private static void verifyRandomPasswordResetByEmail(CleanRoomE2EHarness harness, Scene scene, Stage main,
+            UserDTO target) throws Exception {
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() ->
+                ((TextField) scene.lookup("#filter-username")).setText(target.username()));
+        CleanRoomE2EHarness.awaitUntil(() -> {
+            final boolean[] selected = {false};
+            try {
+                CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
+                    TableView<?> table = (TableView<?>) scene.lookup("#users-table");
+                    if (table.getItems().size() == 1) {
+                        table.getSelectionModel().select(0);
+                        selected[0] = true;
+                    }
+                });
+            } catch (Exception ignored) {
+            }
+            return selected[0];
+        }, Duration.ofSeconds(6), "1.5 lọc đúng 1 user " + target.username());
+        String before = harness.queryScalar("SELECT password_hash FROM users WHERE id = ?", target.id());
+        harness.smtpLoopback().clear();
+        java.util.concurrent.CompletableFuture.runAsync(
+                () -> Platform.runLater(() -> ((Button) scene.lookup("#user-password-random")).fire()));
+        confirmOpenDialog(main, harness, OUT_DIR.resolve("02b_admin_random_reset_confirm.png"),
+                "1.5 xác nhận khởi tạo lại mật khẩu");
+        e2e.LocalSmtpLoopback.CapturedEmail mail =
+                harness.smtpLoopback().awaitEmailFor(target.email(), Duration.ofSeconds(10));
+        String emailed = E2eFixtures.extractResetPassword(mail.bodyUtf8());
+        CleanRoomE2EHarness.awaitUntil(() -> {
+            final String[] text = {""};
+            try {
+                CleanRoomE2EHarness.runOnFxThreadAndWait(() ->
+                        text[0] = ((Label) scene.lookup("#user-feedback")).getText());
+            } catch (Exception ignored) {
+            }
+            return text[0].startsWith("Đã khởi tạo lại mật khẩu");
+        }, Duration.ofSeconds(6), "1.5 thông báo đã gửi email");
+        String after = harness.queryScalar("SELECT password_hash FROM users WHERE id = ?", target.id());
+        if (after.equals(before) || !server.util.PasswordUtil.verifyPassword(emailed, after)) {
+            throw new AssertionError("1.5 mật khẩu trong email phải khớp password_hash mới");
+        }
+        harness.captureSceneEvidence(scene, OUT_DIR.resolve("02c_admin_random_reset_done.png"), null);
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() -> ((Button) scene.lookup("#clear-user-filters")).fire());
+    }
+
+    /** 4.2: lọc báo cáo spam theo email người bị báo cáo. */
+    private static void verifySpamEmailFilter(CleanRoomE2EHarness harness, Scene scene) throws Exception {
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
+            TableView<?> table = findTable(scene.lookup("#spam-reports"));
+            int total = table.getItems().size();
+            TextField email = (TextField) scene.lookup("#spam-email");
+            email.setText("@khong-co-domain-nay.test");
+            if (!table.getItems().isEmpty()) {
+                throw new AssertionError("4.2 lọc email không khớp phải rỗng bảng");
+            }
+            email.setText("ADM_UI_B");
+            if (table.getItems().isEmpty() || table.getItems().size() > total) {
+                throw new AssertionError("4.2 lọc email (không phân biệt hoa thường) phải thấy báo cáo adm_ui_b");
+            }
+        });
+        harness.captureSceneEvidence(scene, OUT_DIR.resolve("05b_admin_spam_email_filter.png"), null);
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() -> ((Button) scene.lookup("#spam-clear")).fire());
+        Thread.sleep(300);
+    }
+
+    /** 5.2: lọc người đăng ký mới theo email. */
+    private static void verifyNewUsersEmailFilter(CleanRoomE2EHarness harness, Scene scene) throws Exception {
+        // Bước trước vừa xóa bộ lọc ngày → bảng tải lại bất đồng bộ; chờ có dữ liệu.
+        CleanRoomE2EHarness.awaitUntil(() -> {
+            final int[] n = {0};
+            try {
+                CleanRoomE2EHarness.runOnFxThreadAndWait(() -> n[0] = findTable(scene.lookup("#new-users")).getItems().size());
+            } catch (Exception ignored) {
+            }
+            return n[0] >= 2;
+        }, Duration.ofSeconds(8), "5.2 bảng người đăng ký mới tải xong");
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
+            TableView<?> table = findTable(scene.lookup("#new-users"));
+            int total = table.getItems().size();
+            TextField email = (TextField) scene.lookup("#new-users-email");
+            email.setText("adm_ui_a");
+            int narrowed = table.getItems().size();
+            if (narrowed == 0 || narrowed >= total) {
+                throw new AssertionError("5.2 lọc email adm_ui_a phải thu hẹp còn user vừa đăng ký (" + narrowed + "/" + total + ")");
+            }
+            if (((TextField) scene.lookup("#new-users-email")).getText().isEmpty()) {
+                throw new AssertionError("5.2 ô lọc email trống");
+            }
+        });
+        harness.captureSceneEvidence(scene, OUT_DIR.resolve("06b_admin_new_users_email_filter.png"), null);
+        CleanRoomE2EHarness.runOnFxThreadAndWait(() -> {
+            ((Button) scene.lookup("#new-users-clear")).fire();
+            if (!((TextField) scene.lookup("#new-users-email")).getText().isEmpty()) {
+                throw new AssertionError("5.2 Xóa bộ lọc phải xóa ô email");
+            }
+        });
+        Thread.sleep(300);
     }
 
     private static void verifySpamClientFilter(Scene scene) throws Exception {

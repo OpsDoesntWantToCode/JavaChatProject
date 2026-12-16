@@ -106,7 +106,8 @@ public class AdminStatsService {
         OffsetDateTime[] r = resolveRange(range);
         return read("ADMIN_SPAM_LIST", c -> dao.spamReports(c, r[0], r[1]).stream()
                 .map(s -> new SpamReportDTO(s.id(), s.reporterId(), s.reporterUsername(), s.reportedId(),
-                        s.reportedUsername(), s.reportedStatus(), s.reason(), AdminMapping.iso(s.createdAt())))
+                        s.reportedUsername(), s.reportedStatus(), s.reason(), AdminMapping.iso(s.createdAt()),
+                        s.reportedEmail()))
                 .toList());
     }
 
