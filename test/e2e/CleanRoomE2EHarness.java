@@ -19,14 +19,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
@@ -46,17 +45,36 @@ import shared.ClientConfig;
  * Clean-room E2E harness: cô lập DB {@code java_chat_e2e_test}, nạp {@code database.sql} + {@code seed_demo.sql},
  * sao chép 3 Fat JAR ra thư mục tạm ngoài repo, khởi chạy tiến trình {@code Server.jar} thật và thu thập artifact khi lỗi.
  */
-final class CleanRoomE2EHarness implements AutoCloseable {
+public final class CleanRoomE2EHarness implements AutoCloseable {
+    public enum ProviderMode {
+        LOOPBACK,
+        REAL
+    }
+
+    @FunctionalInterface
+    public interface FxThrowingRunnable {
+        void run() throws Exception;
+    }
+
     static final String E2E_DB_NAME = "java_chat_e2e_test";
+    static final String DEFAULT_LLM_REPLY = "Mình đã nhận được thông tin, sẽ phản hồi bạn sớm nhé!";
+    private static final String DEFAULT_LLM_JSON =
+            "{\"choices\":[{\"message\":{\"content\":\"" + DEFAULT_LLM_REPLY + "\"}}]}";
     private static final Pattern SECRET_JSON_FIELD = Pattern.compile(
-            "\"(password|currentPassword|newPassword|apiKey|kek)\"\\s*:\\s*\"([^\"]*)\"");
+            "\"(password|currentPassword|newPassword|apiKey|kek|senderPassword)\"\\s*:\\s*\"([^\"]*)\"");
+    private static final Pattern BEARER_PATTERN = Pattern.compile("(?i)Bearer\\s+[A-Za-z0-9._\\-+/=]+");
     private static final AtomicBoolean FX_STARTED = new AtomicBoolean(false);
 
     private final Path cleanRoomDir;
+    private final Path clientConfigPath;
+    private final String dbName;
     private final int serverPort;
     private final DbConnectionFactory db;
-    private final ServerConfig.DbConfig baseDb;
+    private final ServerConfig baseConfig;
     private final HttpServer mockLlmServer;
+    private final LocalSmtpLoopback smtpLoopback;
+    private final AtomicInteger nextLlmStatus = new AtomicInteger(200);
+    private final AtomicReference<String> nextLlmBody = new AtomicReference<>(DEFAULT_LLM_JSON);
     private final Process serverProcess;
     private final Path serverStdoutFile;
     private final Path serverStderrFile;
@@ -66,24 +84,34 @@ final class CleanRoomE2EHarness implements AutoCloseable {
 
     private CleanRoomE2EHarness(
             Path cleanRoomDir,
+            Path clientConfigPath,
+            String dbName,
             int serverPort,
             DbConnectionFactory db,
-            ServerConfig.DbConfig baseDb,
+            ServerConfig baseConfig,
             HttpServer mockLlmServer,
+            LocalSmtpLoopback smtpLoopback,
             Process serverProcess,
             Path serverStdoutFile,
             Path serverStderrFile) {
         this.cleanRoomDir = cleanRoomDir;
+        this.clientConfigPath = clientConfigPath;
+        this.dbName = dbName;
         this.serverPort = serverPort;
         this.db = db;
-        this.baseDb = baseDb;
+        this.baseConfig = baseConfig;
         this.mockLlmServer = mockLlmServer;
+        this.smtpLoopback = smtpLoopback;
         this.serverProcess = serverProcess;
         this.serverStdoutFile = serverStdoutFile;
         this.serverStderrFile = serverStderrFile;
     }
 
-    static CleanRoomE2EHarness start() throws Exception {
+    public static CleanRoomE2EHarness start() throws Exception {
+        return start(ProviderMode.LOOPBACK);
+    }
+
+    public static CleanRoomE2EHarness start(ProviderMode mode) throws Exception {
         Path serverJar = Path.of("target", "Server.jar");
         Path adminJar = Path.of("target", "Admin.jar");
         Path userJar = Path.of("target", "User.jar");
@@ -92,29 +120,72 @@ final class CleanRoomE2EHarness implements AutoCloseable {
                     "Thiếu Fat JAR trong target/ (Server.jar, Admin.jar, User.jar). Hãy chạy mvn package -DskipTests trước khi chạy E2E.");
         }
 
-        ServerConfig.DbConfig configured = ServerConfig.load().db();
+        ServerConfig baseConfig = ServerConfig.load();
+        ServerConfig.DbConfig rawDb = baseConfig.db();
+        // Pin "localhost" -> "127.0.0.1" so psql and pgJDBC always hit the same IPv4 PostgreSQL instance
+        // when multiple PostgreSQL services (e.g. 14 & 18) listen on IPv4 vs IPv6 on the same port.
+        String pinnedHost = pinHost(rawDb.host());
+        ServerConfig.DbConfig configured = new ServerConfig.DbConfig(
+                pinnedHost, rawDb.port(), rawDb.name(), rawDb.username(), rawDb.password());
+        String dbName = E2E_DB_NAME + "_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         ServerConfig.DbConfig e2eDbCfg = new ServerConfig.DbConfig(
-                configured.host(), configured.port(), E2E_DB_NAME, configured.username(), configured.password());
+                configured.host(), configured.port(), dbName, configured.username(), configured.password());
 
-        resetDatabaseSchemaAndSeed(configured);
+        resetDatabaseSchemaAndSeed(configured, dbName);
 
         Path cleanRoomDir = Files.createTempDirectory("java-chat-e2e-cleanroom-");
         Files.copy(serverJar, cleanRoomDir.resolve("Server.jar"));
         Files.copy(adminJar, cleanRoomDir.resolve("Admin.jar"));
         Files.copy(userJar, cleanRoomDir.resolve("User.jar"));
 
-        HttpServer llmServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        llmServer.createContext("/v1/chat/completions", exchange -> {
-            byte[] body = "{\"choices\":[{\"message\":{\"content\":\"Mình đã nhận được thông tin, sẽ phản hồi bạn sớm nhé!\"}}]}"
-                    .getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json; charset=UTF-8");
-            exchange.sendResponseHeaders(200, body.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(body);
-            }
-        });
-        llmServer.start();
-        int llmPort = llmServer.getAddress().getPort();
+        HttpServer llmServer = null;
+        LocalSmtpLoopback smtp = null;
+        AtomicInteger llmStatusRef = new AtomicInteger(200);
+        AtomicReference<String> llmBodyRef = new AtomicReference<>(DEFAULT_LLM_JSON);
+
+        String mailHost;
+        int mailPort;
+        boolean mailAuth;
+        boolean mailTls;
+        String mailEmail;
+        String mailPass;
+        String llmUrl;
+        String llmKey;
+        String llmModel;
+
+        if (mode == ProviderMode.REAL) {
+            mailHost = baseConfig.mail().smtpHost();
+            mailPort = baseConfig.mail().smtpPort();
+            mailAuth = baseConfig.mail().smtpAuth();
+            mailTls = baseConfig.mail().starttlsEnable();
+            mailEmail = baseConfig.mail().senderEmail();
+            mailPass = baseConfig.mail().senderPassword();
+            llmUrl = baseConfig.llm().apiUrl();
+            llmKey = baseConfig.llm().apiKey();
+            llmModel = baseConfig.llm().model();
+        } else {
+            smtp = new LocalSmtpLoopback();
+            llmServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            llmServer.createContext("/v1/chat/completions", exchange -> {
+                int code = llmStatusRef.get();
+                byte[] body = llmBodyRef.get().getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json; charset=UTF-8");
+                exchange.sendResponseHeaders(code, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            });
+            llmServer.start();
+            mailHost = "127.0.0.1";
+            mailPort = smtp.port();
+            mailAuth = false;
+            mailTls = false;
+            mailEmail = "e2e-noreply@example.test";
+            mailPass = "";
+            llmUrl = "http://127.0.0.1:" + llmServer.getAddress().getPort() + "/v1/chat/completions";
+            llmKey = "e2e-sandbox-key";
+            llmModel = "e2e-sandbox-model";
+        }
 
         int port;
         try (ServerSocket ss = new ServerSocket(0)) {
@@ -132,33 +203,42 @@ final class CleanRoomE2EHarness implements AutoCloseable {
                 db.name=%s
                 db.username=%s
                 db.password=%s
-                mail.smtp.host=127.0.0.1
-                mail.smtp.port=587
-                mail.smtp.auth=false
-                mail.smtp.starttls.enable=false
-                mail.sender.email=e2e-noreply@example.test
-                mail.sender.password=
-                llm.api.url=http://127.0.0.1:%d/v1/chat/completions
-                llm.api.key=e2e-sandbox-key
-                llm.model=e2e-sandbox-model
+                mail.smtp.host=%s
+                mail.smtp.port=%d
+                mail.smtp.auth=%s
+                mail.smtp.starttls.enable=%s
+                mail.sender.email=%s
+                mail.sender.password=%s
+                llm.api.url=%s
+                llm.api.key=%s
+                llm.model=%s
                 security.kek.secret=%s
                 """.formatted(
                 port,
                 configured.host(),
                 configured.port(),
-                E2E_DB_NAME,
+                dbName,
                 configured.username(),
                 configured.password(),
-                llmPort,
+                mailHost,
+                mailPort,
+                mailAuth,
+                mailTls,
+                mailEmail,
+                mailPass,
+                llmUrl,
+                llmKey,
+                llmModel,
                 kekB64);
         Files.writeString(cleanRoomDir.resolve("server.properties"), serverProps, StandardCharsets.UTF_8);
 
+        Path clientConfigPath = cleanRoomDir.resolve("client.properties");
         String clientProps = """
                 server.host=127.0.0.1
                 server.port=%d
-                connect.timeout.ms=4000
+                connect.timeout.ms=5000
                 """.formatted(port);
-        Files.writeString(cleanRoomDir.resolve("client.properties"), clientProps, StandardCharsets.UTF_8);
+        Files.writeString(clientConfigPath, clientProps, StandardCharsets.UTF_8);
 
         Path stdoutFile = cleanRoomDir.resolve("server-stdout.log");
         Path stderrFile = cleanRoomDir.resolve("server-stderr.log");
@@ -171,7 +251,11 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         Process proc = pb.start();
 
         CleanRoomE2EHarness harness = new CleanRoomE2EHarness(
-                cleanRoomDir, port, new DbConnectionFactory(e2eDbCfg), configured, llmServer, proc, stdoutFile, stderrFile);
+                cleanRoomDir, clientConfigPath, dbName, port, new DbConnectionFactory(e2eDbCfg),
+                baseConfig, llmServer, smtp, proc, stdoutFile, stderrFile);
+        // Share atomic references so setLlmNextResponse mutates the running HttpServer handler
+        harness.nextLlmStatusHolder = llmStatusRef;
+        harness.nextLlmBodyHolder = llmBodyRef;
         try {
             awaitUntil(() -> {
                 if (!proc.isAlive()) {
@@ -184,7 +268,7 @@ final class CleanRoomE2EHarness implements AutoCloseable {
                     return false;
                 }
             }, Duration.ofSeconds(15), "Server.jar sẵn sàng lắng nghe cổng " + port);
-            harness.trace("Server.jar clean-room started on 127.0.0.1:" + port + " (dir=" + cleanRoomDir + ")");
+            harness.trace("Server.jar clean-room started on 127.0.0.1:" + port + " (mode=" + mode + ")");
             return harness;
         } catch (Throwable ex) {
             harness.dumpFailureArtifacts("harness-startup", ex);
@@ -193,18 +277,31 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    private static void resetDatabaseSchemaAndSeed(ServerConfig.DbConfig baseDb) throws Exception {
+    private AtomicInteger nextLlmStatusHolder = nextLlmStatus;
+    private AtomicReference<String> nextLlmBodyHolder = nextLlmBody;
+
+    public void setLlmNextResponse(int statusCode, String rawJsonBody) {
+        nextLlmStatusHolder.set(statusCode);
+        nextLlmBodyHolder.set(rawJsonBody == null ? "" : rawJsonBody);
+    }
+
+    public void resetLlmDefaultResponse() {
+        nextLlmStatusHolder.set(200);
+        nextLlmBodyHolder.set(DEFAULT_LLM_JSON);
+    }
+
+    private static void resetDatabaseSchemaAndSeed(ServerConfig.DbConfig baseDb, String dbName) throws Exception {
         String psql = findPsqlExecutable();
         DbConnectionFactory postgresAdmin = new DbConnectionFactory(
                 new ServerConfig.DbConfig(baseDb.host(), baseDb.port(), "postgres", baseDb.username(), baseDb.password()));
         try (Connection c = postgresAdmin.getConnection();
              var st = c.createStatement()) {
-            st.execute("DROP DATABASE IF EXISTS " + E2E_DB_NAME + " WITH (FORCE)");
-            st.execute("CREATE DATABASE " + E2E_DB_NAME);
+            st.execute("DROP DATABASE IF EXISTS " + dbName + " WITH (FORCE)");
+            st.execute("CREATE DATABASE " + dbName);
         }
 
-        runPsqlFile(psql, baseDb, E2E_DB_NAME, Path.of("script", "database.sql"));
-        runPsqlFile(psql, baseDb, E2E_DB_NAME, Path.of("script", "seed_demo.sql"));
+        runPsqlFile(psql, baseDb, dbName, Path.of("script", "database.sql"));
+        runPsqlFile(psql, baseDb, dbName, Path.of("script", "seed_demo.sql"));
     }
 
     private static String findPsqlExecutable() {
@@ -254,7 +351,7 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    static void awaitUntil(BooleanSupplier condition, Duration timeout, String description) throws InterruptedException {
+    public static void awaitUntil(BooleanSupplier condition, Duration timeout, String description) throws InterruptedException {
         long deadlineNanos = System.nanoTime() + timeout.toNanos();
         Throwable lastError = null;
         while (System.nanoTime() < deadlineNanos) {
@@ -270,18 +367,13 @@ final class CleanRoomE2EHarness implements AutoCloseable {
                 lastError = ex;
             }
             Thread.onSpinWait();
-            try {
-                TimeUnit.MILLISECONDS.sleep(30);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                throw ex;
-            }
+            TimeUnit.MILLISECONDS.sleep(30);
         }
         String suffix = lastError == null ? "" : " (lastError=" + lastError.getMessage() + ")";
         throw new AssertionError("Timeout (" + timeout.toMillis() + "ms) chờ: " + description + suffix);
     }
 
-    static void ensureFxStarted() throws InterruptedException {
+    public static void ensureFxStarted() throws InterruptedException {
         if (FX_STARTED.compareAndSet(false, true)) {
             CountDownLatch latch = new CountDownLatch(1);
             try {
@@ -296,7 +388,7 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    static void runOnFxThreadAndWait(FxThrowingRunnable action) throws Exception {
+    public static void runOnFxThreadAndWait(FxThrowingRunnable action) throws Exception {
         ensureFxStarted();
         if (Platform.isFxApplicationThread()) {
             try {
@@ -333,23 +425,35 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    ClientConfig clientConfig() {
-        return new ClientConfig("127.0.0.1", serverPort, 4000);
+    public ClientConfig clientConfig() {
+        return new ClientConfig("127.0.0.1", serverPort, 5000);
     }
 
-    int serverPort() {
+    public Path clientConfigPath() {
+        return clientConfigPath;
+    }
+
+    public int serverPort() {
         return serverPort;
     }
 
-    Path cleanRoomDir() {
+    public Path cleanRoomDir() {
         return cleanRoomDir;
     }
 
-    DbConnectionFactory db() {
+    public DbConnectionFactory db() {
         return db;
     }
 
-    String queryScalar(String sql, Object... args) throws SQLException {
+    public LocalSmtpLoopback smtpLoopback() {
+        return smtpLoopback;
+    }
+
+    public ServerConfig baseServerConfig() {
+        return baseConfig;
+    }
+
+    public String queryScalar(String sql, Object... args) throws SQLException {
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             for (int i = 0; i < args.length; i++) {
                 ps.setObject(i + 1, args[i]);
@@ -360,7 +464,7 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    void execSql(String sql, Object... args) throws SQLException {
+    public void execSql(String sql, Object... args) throws SQLException {
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             for (int i = 0; i < args.length; i++) {
                 ps.setObject(i + 1, args[i]);
@@ -369,33 +473,52 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    void clearLogsForNewScenario(String scenarioName) {
+    public void clearLogsForNewScenario(String scenarioName) {
         traceLines.clear();
         networkLines.clear();
         activeSceneForDiagnostics = null;
         trace("START scenario=" + scenarioName);
     }
 
-    void setActiveSceneForDiagnostics(Scene scene) {
+    public void setActiveSceneForDiagnostics(Scene scene) {
         this.activeSceneForDiagnostics = scene;
     }
 
-    void trace(String step) {
-        traceLines.add(Instant.now() + " | " + step);
+    public void trace(String step) {
+        traceLines.add(Instant.now() + " | " + redactSecrets(step));
     }
 
-    void recordNetwork(String direction, String rawLine) {
-        String masked = rawLine == null ? "" : SECRET_JSON_FIELD.matcher(rawLine).replaceAll("\"$1\":\"***\"");
-        networkLines.add(Instant.now() + " | " + direction + " | " + masked);
+    public void recordNetwork(String direction, String rawLine) {
+        networkLines.add(Instant.now() + " | " + direction + " | " + redactSecrets(rawLine));
     }
 
-    Path dumpFailureArtifacts(String scenarioName, Throwable failure) {
+    public String redactSecrets(String input) {
+        if (input == null || input.isEmpty()) {
+            return "";
+        }
+        String out = SECRET_JSON_FIELD.matcher(input).replaceAll("\"$1\":\"***\"");
+        out = BEARER_PATTERN.matcher(out).replaceAll("Bearer ***");
+        out = replaceLiteralSecret(out, baseConfig.db().password());
+        out = replaceLiteralSecret(out, baseConfig.mail().senderPassword());
+        out = replaceLiteralSecret(out, baseConfig.llm().apiKey());
+        out = replaceLiteralSecret(out, baseConfig.securityKekSecret());
+        return out;
+    }
+
+    private static String replaceLiteralSecret(String text, String secret) {
+        if (secret == null || secret.isBlank()) {
+            return text;
+        }
+        return text.replace(secret, "***");
+    }
+
+    public Path dumpFailureArtifacts(String scenarioName, Throwable failure) {
         String safeName = scenarioName.replaceAll("[^A-Za-z0-9._-]", "_");
         Path outDir = Path.of("target", "e2e-artifacts", safeName);
         try {
             Files.createDirectories(outDir);
             StringBuilder md = new StringBuilder("# E2E Failure Trace: ").append(safeName).append("\n\n");
-            md.append("- Failure: `").append(failure == null ? "none" : failure.toString()).append("`\n");
+            md.append("- Failure: `").append(failure == null ? "none" : redactSecrets(failure.toString())).append("`\n");
             md.append("- Server port: ").append(serverPort).append("\n\n## Timeline\n");
             for (String line : traceLines) {
                 md.append("- ").append(line).append('\n');
@@ -404,12 +527,12 @@ final class CleanRoomE2EHarness implements AutoCloseable {
             Files.writeString(outDir.resolve("network-transcript.ndjson"),
                     String.join("\n", networkLines) + "\n", StandardCharsets.UTF_8);
             if (Files.isRegularFile(serverStdoutFile)) {
-                Files.copy(serverStdoutFile, outDir.resolve("server-stdout.log"),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                String stdout = new String(Files.readAllBytes(serverStdoutFile), StandardCharsets.UTF_8);
+                Files.writeString(outDir.resolve("server-stdout.log"), redactSecrets(stdout), StandardCharsets.UTF_8);
             }
             if (Files.isRegularFile(serverStderrFile)) {
-                Files.copy(serverStderrFile, outDir.resolve("server-stderr.log"),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                String stderr = new String(Files.readAllBytes(serverStderrFile), StandardCharsets.UTF_8);
+                Files.writeString(outDir.resolve("server-stderr.log"), redactSecrets(stderr), StandardCharsets.UTF_8);
             }
             Scene scene = activeSceneForDiagnostics;
             if (scene != null) {
@@ -420,13 +543,23 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         return outDir;
     }
 
-    void captureSceneEvidence(Scene scene, String fileName) {
+    public void captureSceneEvidence(Scene scene, String fileName) {
         Path outDir = Path.of("target", "e2e-artifacts", "ui-smoke");
         try {
             Files.createDirectories(outDir);
             captureSceneSnapshot(scene, outDir.resolve(fileName), outDir.resolve(fileName + ".nodes.txt"));
         } catch (Exception ignored) {
         }
+    }
+
+    public void captureSceneEvidence(Scene scene, Path pngOut, Path treeOut) throws Exception {
+        if (pngOut.getParent() != null) {
+            Files.createDirectories(pngOut.getParent());
+        }
+        if (treeOut != null && treeOut.getParent() != null) {
+            Files.createDirectories(treeOut.getParent());
+        }
+        captureSceneSnapshot(scene, pngOut, treeOut);
     }
 
     private static void captureSceneSnapshot(Scene scene, Path pngOut, Path treeOut) throws Exception {
@@ -448,11 +581,13 @@ final class CleanRoomE2EHarness implements AutoCloseable {
             ImageIO.write(bImg, "png", baos);
             Files.write(pngOut, baos.toByteArray());
 
-            StringBuilder tree = new StringBuilder();
-            if (root != null) {
-                dumpNodeTree(root, 0, tree);
+            if (treeOut != null) {
+                StringBuilder tree = new StringBuilder();
+                if (root != null) {
+                    dumpNodeTree(root, 0, tree);
+                }
+                Files.writeString(treeOut, tree.toString(), StandardCharsets.UTF_8);
             }
-            Files.writeString(treeOut, tree.toString(), StandardCharsets.UTF_8);
         });
     }
 
@@ -487,6 +622,9 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         if (mockLlmServer != null) {
             mockLlmServer.stop(0);
         }
+        if (smtpLoopback != null) {
+            smtpLoopback.close();
+        }
         try (var walk = Files.walk(cleanRoomDir)) {
             List<Path> paths = walk.sorted((a, b) -> b.getNameCount() - a.getNameCount()).toList();
             for (Path p : paths) {
@@ -495,8 +633,10 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         } catch (IOException ignored) {
         }
         try {
+            String pinnedHost = pinHost(baseConfig.db().host());
             DbConnectionFactory postgresAdmin = new DbConnectionFactory(
-                    new ServerConfig.DbConfig(baseDb.host(), baseDb.port(), "postgres", baseDb.username(), baseDb.password()));
+                    new ServerConfig.DbConfig(pinnedHost, baseConfig.db().port(), "postgres",
+                            baseConfig.db().username(), baseConfig.db().password()));
             try (Connection c = postgresAdmin.getConnection(); var st = c.createStatement()) {
                 st.execute("DROP DATABASE IF EXISTS " + E2E_DB_NAME + " WITH (FORCE)");
             }
@@ -504,8 +644,7 @@ final class CleanRoomE2EHarness implements AutoCloseable {
         }
     }
 
-    @FunctionalInterface
-    interface FxThrowingRunnable {
-        void run() throws Exception;
+    private static String pinHost(String host) {
+        return "localhost".equalsIgnoreCase(host) ? "127.0.0.1" : host;
     }
 }

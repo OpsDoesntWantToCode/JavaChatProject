@@ -87,4 +87,22 @@ class LlmServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void rejectsDefaultPlaceholderApiUrl() {
+        LlmService defaultUrl = new LlmService(
+                new ServerConfig.LlmConfig(ServerConfig.LlmConfig.DEFAULT_API_URL, "real-looking-key", "test-model"),
+                new Gson());
+        ServiceException ex1 = assertThrows(ServiceException.class,
+                () -> defaultUrl.suggest(new LlmSuggestRequestDTO("hi", null, null)));
+        assertEquals("Máy chủ chưa cấu hình đường dẫn LLM API.", ex1.getMessage());
+
+        LlmService mixedCaseUrl = new LlmService(
+                new ServerConfig.LlmConfig("  HTTPS://API.EXAMPLE.COM/v1/chat/completions  ", "real-looking-key",
+                        "test-model"),
+                new Gson());
+        ServiceException ex2 = assertThrows(ServiceException.class,
+                () -> mixedCaseUrl.suggest(new LlmSuggestRequestDTO("hi", null, null)));
+        assertEquals("Máy chủ chưa cấu hình đường dẫn LLM API.", ex2.getMessage());
+    }
 }
