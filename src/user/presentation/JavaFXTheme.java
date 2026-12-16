@@ -1,10 +1,16 @@
 package user.presentation;
 
+import javafx.animation.Animation;
 import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
 import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
+import javafx.animation.Timeline;
 import javafx.animation.TranslateTransition;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -20,6 +26,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Popup;
 import javafx.stage.Stage;
@@ -602,11 +609,146 @@ public final class JavaFXTheme {
         new ParallelTransition(tt, ft).play();
     }
 
+    private static final String COLLAPSE_ANIM_KEY = "jfx.collapsible.anim";
+    private static final String COLLAPSE_CLIP_KEY = "jfx.collapsible.clip";
+    private static final double RESIZE_HANDLE_WIDTH = 8.0;
+
+    /**
+     * Dừng animation đóng/mở đang chạy (nếu có) trên một panel có thể thu gọn.
+     */
+    public static void stopCollapsibleAnimation(Node slot) {
+        if (slot == null) return;
+        Object running = slot.getProperties().remove(COLLAPSE_ANIM_KEY);
+        if (running instanceof Animation anim) {
+            anim.stop();
+        }
+    }
+
+    /**
+     * Hiệu ứng đóng/mở mượt cho cột bên (Sidebar trái / Drawer phải) nằm trong StackPane cắt khung (clip):
+     * - Nội dung bên trong ({@code content}) luôn giữ nguyên bề rộng {@code targetWidth} nên không bị bóp/nhảy chữ.
+     * - Khung chứa ({@code slot}) co giãn mượt từ 0 ↔ {@code targetWidth} kèm clip tạm thời trong lúc chạy,
+     *   giúp vùng chat ở giữa giãn/co đồng bộ theo từng khung hình, không chồng chéo lên NavRail hay khung chat.
+     * - Tự động hủy và đảo chiều mượt từ vị trí hiện tại nếu người dùng bấm liên tiếp.
+     */
+    public static void animateCollapsiblePanel(
+            StackPane slot,
+            Region content,
+            Region resizeHandle,
+            double targetWidth,
+            boolean open,
+            Runnable onComplete) {
+        if (slot == null || content == null) return;
+        stopCollapsibleAnimation(slot);
+
+        double safeTargetW = Math.max(0.0, targetWidth);
+        content.setMinWidth(safeTargetW);
+        content.setPrefWidth(safeTargetW);
+        content.setMaxWidth(safeTargetW);
+        content.setTranslateX(0);
+
+        double currentW = (slot.isVisible() && slot.isManaged())
+                ? Math.max(0.0, slot.getWidth() > 0 ? slot.getWidth() : slot.getPrefWidth())
+                : 0.0;
+        double startProgress = safeTargetW > 0
+                ? Math.max(0.0, Math.min(1.0, currentW / safeTargetW))
+                : (open ? 0.0 : 1.0);
+        double endProgress = open ? 1.0 : 0.0;
+
+        if (open) {
+            slot.setVisible(true);
+            slot.setManaged(true);
+        }
+
+        if (Math.abs(endProgress - startProgress) < 1e-3) {
+            applyCollapsibleFinalState(slot, content, resizeHandle, safeTargetW, open);
+            if (onComplete != null) {
+                onComplete.run();
+            }
+            return;
+        }
+
+        Rectangle clip = (Rectangle) slot.getProperties().get(COLLAPSE_CLIP_KEY);
+        if (clip == null) {
+            clip = new Rectangle();
+            clip.widthProperty().bind(slot.widthProperty());
+            clip.heightProperty().bind(slot.heightProperty());
+            slot.getProperties().put(COLLAPSE_CLIP_KEY, clip);
+        }
+        slot.setClip(clip);
+
+        applyCollapsibleFrame(slot, content, resizeHandle, safeTargetW, startProgress);
+
+        DoubleProperty progress = new SimpleDoubleProperty(startProgress);
+        progress.addListener((obs, ov, nv) ->
+                applyCollapsibleFrame(slot, content, resizeHandle, safeTargetW, nv.doubleValue()));
+
+        double baseMs = open ? 220.0 : 190.0;
+        double durationMs = Math.max(85.0, baseMs * Math.abs(endProgress - startProgress));
+        Timeline tl = new Timeline(
+                new KeyFrame(Duration.millis(durationMs),
+                        new KeyValue(progress, endProgress, FLUENT_DECELERATE)));
+        slot.getProperties().put(COLLAPSE_ANIM_KEY, tl);
+        tl.setOnFinished(e -> {
+            if (slot.getProperties().get(COLLAPSE_ANIM_KEY) == tl) {
+                slot.getProperties().remove(COLLAPSE_ANIM_KEY);
+            }
+            applyCollapsibleFinalState(slot, content, resizeHandle, safeTargetW, open);
+            if (onComplete != null) {
+                onComplete.run();
+            }
+        });
+        tl.play();
+    }
+
+    private static void applyCollapsibleFrame(
+            StackPane slot, Region content, Region resizeHandle, double targetW, double rawProgress) {
+        double p = Math.max(0.0, Math.min(1.0, rawProgress));
+        double w = targetW * p;
+        slot.setMinWidth(w);
+        slot.setPrefWidth(w);
+        slot.setMaxWidth(w);
+        content.setOpacity(p);
+        if (resizeHandle != null) {
+            double hw = RESIZE_HANDLE_WIDTH * p;
+            resizeHandle.setMinWidth(hw);
+            resizeHandle.setPrefWidth(hw);
+            resizeHandle.setMaxWidth(hw);
+            resizeHandle.setOpacity(p);
+        }
+    }
+
+    private static void applyCollapsibleFinalState(
+            StackPane slot, Region content, Region resizeHandle, double targetW, boolean open) {
+        slot.setClip(null);
+        content.setOpacity(1.0);
+        if (open) {
+            slot.setVisible(true);
+            slot.setManaged(true);
+            slot.setMinWidth(targetW);
+            slot.setPrefWidth(targetW);
+            slot.setMaxWidth(targetW);
+        } else {
+            slot.setVisible(false);
+            slot.setManaged(false);
+            slot.setMinWidth(0);
+            slot.setPrefWidth(0);
+            slot.setMaxWidth(0);
+        }
+        if (resizeHandle != null) {
+            resizeHandle.setMinWidth(RESIZE_HANDLE_WIDTH);
+            resizeHandle.setPrefWidth(RESIZE_HANDLE_WIDTH);
+            resizeHandle.setMaxWidth(RESIZE_HANDLE_WIDTH);
+            resizeHandle.setOpacity(1.0);
+        }
+    }
+
     /**
      * Hiệu ứng trượt mở Drawer cạnh bên (Fluent 2 Decelerate 220ms, TranslateX -> 0 + Opacity 0 -> 1)
      */
     public static void animateDrawerOpen(Region drawer, double width) {
         if (drawer == null) return;
+        stopCollapsibleAnimation(drawer);
         drawer.setVisible(true);
         drawer.setManaged(true);
         drawer.setOpacity(0.0);
@@ -620,7 +762,14 @@ public final class JavaFXTheme {
         ft.setToValue(1.0);
         ft.setInterpolator(FLUENT_DECELERATE);
 
-        new ParallelTransition(tt, ft).play();
+        ParallelTransition pt = new ParallelTransition(tt, ft);
+        drawer.getProperties().put(COLLAPSE_ANIM_KEY, pt);
+        pt.setOnFinished(e -> {
+            if (drawer.getProperties().get(COLLAPSE_ANIM_KEY) == pt) {
+                drawer.getProperties().remove(COLLAPSE_ANIM_KEY);
+            }
+        });
+        pt.play();
     }
 
     /**
@@ -628,6 +777,7 @@ public final class JavaFXTheme {
      */
     public static void animateDrawerClose(Region drawer, double width, Runnable onComplete) {
         if (drawer == null) return;
+        stopCollapsibleAnimation(drawer);
 
         TranslateTransition tt = new TranslateTransition(Duration.millis(160), drawer);
         tt.setToX(width);
@@ -638,10 +788,15 @@ public final class JavaFXTheme {
         ft.setInterpolator(FLUENT_ACCELERATE);
 
         ParallelTransition pt = new ParallelTransition(tt, ft);
+        drawer.getProperties().put(COLLAPSE_ANIM_KEY, pt);
         pt.setOnFinished(e -> {
+            if (drawer.getProperties().get(COLLAPSE_ANIM_KEY) == pt) {
+                drawer.getProperties().remove(COLLAPSE_ANIM_KEY);
+            }
             drawer.setVisible(false);
             drawer.setManaged(false);
             drawer.setTranslateX(0);
+            drawer.setOpacity(1.0);
             if (onComplete != null) {
                 onComplete.run();
             }
@@ -654,6 +809,7 @@ public final class JavaFXTheme {
      */
     public static void animateLeftDrawerOpen(Region drawer, double width) {
         if (drawer == null) return;
+        stopCollapsibleAnimation(drawer);
         drawer.setVisible(true);
         drawer.setManaged(true);
         drawer.setOpacity(0.0);
@@ -667,7 +823,14 @@ public final class JavaFXTheme {
         ft.setToValue(1.0);
         ft.setInterpolator(FLUENT_DECELERATE);
 
-        new ParallelTransition(tt, ft).play();
+        ParallelTransition pt = new ParallelTransition(tt, ft);
+        drawer.getProperties().put(COLLAPSE_ANIM_KEY, pt);
+        pt.setOnFinished(e -> {
+            if (drawer.getProperties().get(COLLAPSE_ANIM_KEY) == pt) {
+                drawer.getProperties().remove(COLLAPSE_ANIM_KEY);
+            }
+        });
+        pt.play();
     }
 
     /**
@@ -675,6 +838,7 @@ public final class JavaFXTheme {
      */
     public static void animateLeftDrawerClose(Region drawer, double width, Runnable onComplete) {
         if (drawer == null) return;
+        stopCollapsibleAnimation(drawer);
 
         TranslateTransition tt = new TranslateTransition(Duration.millis(160), drawer);
         tt.setToX(-width);
@@ -685,10 +849,15 @@ public final class JavaFXTheme {
         ft.setInterpolator(FLUENT_ACCELERATE);
 
         ParallelTransition pt = new ParallelTransition(tt, ft);
+        drawer.getProperties().put(COLLAPSE_ANIM_KEY, pt);
         pt.setOnFinished(e -> {
+            if (drawer.getProperties().get(COLLAPSE_ANIM_KEY) == pt) {
+                drawer.getProperties().remove(COLLAPSE_ANIM_KEY);
+            }
             drawer.setVisible(false);
             drawer.setManaged(false);
             drawer.setTranslateX(0);
+            drawer.setOpacity(1.0);
             if (onComplete != null) {
                 onComplete.run();
             }
