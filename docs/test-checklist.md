@@ -15,7 +15,7 @@
 - [x] `DirectChatServiceTest` (2/2 trên `java_chat_test`): Watermark `conversation_clears` và `message_hidden` chỉ ẩn phía người xóa; bên đối thoại vẫn còn nguyên.
 - [x] `FriendServiceTest` (2/2 trên `java_chat_test`): Block xóa quan hệ bạn bè, hủy lời mời `PENDING` (`REJECTED`), ẩn kết quả tìm kiếm và chặn gửi kết bạn lại.
 - [x] `AdminStatsServiceTest` (13/13) & `AdminStatsHandlersDbTest` (4/4) trên `java_chat_test`: FOF loại trừ bản thân và bạn trực tiếp; biểu đồ 12 tháng trả đủ 12 tháng (có tháng `0`); `OPEN_APP` không bị đếm trùng khi cùng `session_id`.
-- [x] `AuthServiceTest` (4/4) & `GroupServiceTest` (2/2) trên `java_chat_test` + toàn bộ unit/UI test khác (tổng **163/163 PASS**).
+- [x] `AuthServiceTest` (4/4) & `GroupServiceTest` (2/2) trên `java_chat_test` + toàn bộ unit/UI test khác (tổng **164/164 PASS**).
 
 ---
 

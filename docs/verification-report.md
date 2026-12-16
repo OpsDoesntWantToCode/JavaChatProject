@@ -7,15 +7,15 @@
 
 ## 1. Thông tin Bản Build & Kết quả Thực thi Cuối cùng
 
-- **Nhánh & Commit gốc trước Đợt 1:** `feat/user-ui` tại `cd8d077` (*chore: merge origin/main (PR #15) into feat/user-ui*, bao gồm toàn bộ thay đổi của `origin/main`, `feat/admin-db` `36b7d4c` và PR #15) + các chỉnh sửa Đợt 1 chưa commit.
-- **3 Fat JAR cuối cùng trong `release/` (SHA-256 trùng khớp 100% với `target/`):**
+- **Nhánh & Commit bản build cuối:** `feat/user-ui` tại `53721d6` (*fix(user): render inline color emoji and map offsets in RichTextComposer*, bao gồm toàn bộ thay đổi của `origin/main` / PR #15, `feat/admin-db` `36b7d4c` và 5 commit Đợt 1 `9bd2061..53721d6`).
+- **3 Fat JAR cuối cùng trong `release/` (SHA-256 trùng khớp 100% với `target/` sau `53721d6`):**
   - `Server.jar`: `DF5EE4222A1CFF255072FF7DDB220F6C9BF6406128F9B5F818B877D559D33F3F`
   - `Admin.jar`: `F347DBF3FEB819901D89C8F8C2E8C0E7BDD0C4693263DCF1EC481159421B0B70`
-  - `User.jar`: `E7250104225C4FD9A8F9CDC1663C4A6202B89E03999BD93D3A1638F9466BA63C`
+  - `User.jar`: `7F0F335936B48135CA7A82BCA34E8A6ACD799E56AA9D68035F0C8EC202C318E9`
 - **Tổng hợp lệnh kiểm chứng đã chạy trên bản cuối:**
   1. `script/database.sql` + `script/tests/email-uniqueness.sql` + `script/tests/schema-smoke.sql` trên DB tạm `java_chat_email_test_<12 hex>` (đã xóa sau khi chạy): **PASS**.
-  2. `mvn clean package` trên `java_chat_test` (đã nạp `database.sql` + `seed_demo.sql`): **163/163 PASS** (toàn bộ 7 class DB đều chạy `> 0` test: `AdminStatsHandlersDbTest=4`, `AdminStatsServiceTest=13`, `AdminUserServiceTest=15`, `AuthServiceTest=4`, `DirectChatServiceTest=2`, `FriendServiceTest=2`, `GroupServiceTest=2`).
-  3. `script/tests/verify-release.ps1 -SkipBuild -IncludeAdmin -RunFullE2E -ServerConfigPath <temp-config>` (cấu hình tạm trỏ `java_chat_test`, không chạm `java_chat_db`): **PASS** (`SystemCriticalJourneysE2ETest`: **34/34 PASS** — 24 P0 + 10 P1).
+  2. `mvn clean package` trên `java_chat_test` (đã nạp `database.sql` + `seed_demo.sql`): **164/164 PASS** (gồm thêm test emoji/variation selector trong `RichComposerDocumentTest=4`; toàn bộ 7 class DB đều chạy `> 0` test: `AdminStatsHandlersDbTest=4`, `AdminStatsServiceTest=13`, `AdminUserServiceTest=15`, `AuthServiceTest=4`, `DirectChatServiceTest=2`, `FriendServiceTest=2`, `GroupServiceTest=2`).
+  3. `script/tests/verify-release.ps1 -SkipBuild -IncludeAdmin -RunFullE2E -ServerConfigPath <temp-config>` (cấu hình tạm trỏ `java_chat_test`, không chạm `java_chat_db`): **PASS** (`CLEAN-ROOM VERIFICATION PASSED (Port 18888)`, chạy lại toàn bộ `SystemCriticalJourneysE2ETest` sau `53721d6`).
   4. `mvn test -Dtest=RealProvidersE2ETest -De2e.excludedGroups= -De2e.realProviders=true`: **2/2 PASS** (Gemini LLM thật `gemini-3.5-flash-lite` + 1 email Gmail SMTP thật).
   5. `e2e.CleanRoomUserUiLauncher` (`LiveUiWalkthroughRunner`): **EXIT 0**, `Uncaught exceptions: 0`, PNG tại `target/ui-verification/user/`.
   6. `admin.presentation.AdminLiveUiWalkthroughRunner`: **EXIT 0**, `ADMIN_UI_UNCAUGHT=0`, PNG tại `target/ui-verification/admin/`.
