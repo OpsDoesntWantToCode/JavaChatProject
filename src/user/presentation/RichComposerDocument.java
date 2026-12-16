@@ -203,6 +203,9 @@ public final class RichComposerDocument {
         int clamped = Math.max(0, Math.min(chars.length(), pos));
         if (clamped <= 0) return 0;
         int prev = clamped - 1;
+        if (chars.charAt(prev) == '\uFE0F' && prev > 0) {
+            prev--;
+        }
         if (prev > 0 && Character.isLowSurrogate(chars.charAt(prev))
                 && Character.isHighSurrogate(chars.charAt(prev - 1))) {
             return prev - 1;
@@ -216,7 +219,10 @@ public final class RichComposerDocument {
         int next = clamped + 1;
         if (next < chars.length() && Character.isHighSurrogate(chars.charAt(clamped))
                 && Character.isLowSurrogate(chars.charAt(next))) {
-            return next + 1;
+            next++;
+        }
+        if (next < chars.length() && chars.charAt(next) == '\uFE0F') {
+            next++;
         }
         return next;
     }
