@@ -130,15 +130,6 @@
 .page-title { -fx-font-size: 25px; -fx-font-weight: bold; }
 .page-description { -fx-text-fill: -admin-muted; -fx-font-size: 13px; -fx-line-spacing: 4; }
 .page-content { -fx-padding: 0 24 24 24; }
-.content-scroll, .content-scroll > .viewport { -fx-background-color: transparent; }
-.content-scroll { -fx-padding: 0; -fx-border-width: 0; -fx-background-insets: 0; }
-.preview-card { -fx-background-color: -admin-surface; -fx-background-radius: 12; -fx-border-color: -admin-border; -fx-border-radius: 12; -fx-padding: 24; }
-.preview-badge { -fx-text-fill: -admin-accent; -fx-background-color: -admin-soft; -fx-background-radius: 5; -fx-padding: 6 10; -fx-font-size: 11px; -fx-font-weight: bold; }
-.preview-title { -fx-font-size: 21px; -fx-font-weight: bold; }
-.feature-heading { -fx-text-fill: -admin-muted; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 8 0 0 0; }
-.feature-row { -fx-background-color: -admin-soft; -fx-padding: 12; -fx-background-radius: 7; }
-.feature-number { -fx-text-fill: -admin-accent; -fx-font-weight: bold; -fx-min-width: 22; }
-.preview-note { -fx-text-fill: -admin-muted; -fx-font-size: 12px; -fx-padding: 4 0 0 0; }
 .admin-dialog { -fx-background-color: -admin-surface; }
 .admin-dialog > .content.label, .admin-dialog > .header-panel .label { -fx-text-fill: -admin-text; }
 .admin-dialog > .header-panel { -fx-background-color: -admin-soft; }
@@ -214,7 +205,6 @@
 .status-active { -fx-text-fill: -admin-success-text; -fx-background-color: -admin-success-bg; }
 .status-locked { -fx-text-fill: -admin-warning-text; -fx-background-color: -admin-warning-bg; }
 .status-deleted { -fx-text-fill: -admin-danger-text; -fx-background-color: -admin-danger-bg; }
-.demo-note { -fx-text-fill: -admin-muted; -fx-font-size: 12px; -fx-background-color: -admin-soft; -fx-padding: 12; -fx-background-radius: 5; }
 .validation-message { -fx-text-fill: -admin-danger; -fx-font-size: 12px; -fx-padding: 8; -fx-border-width: 2; -fx-border-color: transparent; -fx-border-radius: 5; }
 .validation-message:focused { -fx-border-color: -admin-danger; }
 .empty-state { -fx-padding: 24; }

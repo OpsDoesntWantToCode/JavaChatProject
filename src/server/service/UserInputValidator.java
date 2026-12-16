@@ -171,9 +171,6 @@ public final class UserInputValidator {
     }
 
     public static String formatInstant(Instant instant) {
-        if (instant == null) {
-            return null;
-        }
-        return OffsetDateTime.ofInstant(instant, ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        return server.util.TimestampUtil.formatInstant(instant);
     }
 }

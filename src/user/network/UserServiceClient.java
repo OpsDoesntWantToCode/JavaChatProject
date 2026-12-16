@@ -87,7 +87,10 @@ public final class UserServiceClient {
 
     public CompletableFuture<Void> changePassword(String currentPassword, String newPassword) {
         return call(SocketAction.AUTH_CHANGE_PASSWORD,
-                new ChangePasswordRequestDTO(currentPassword, newPassword), p -> null);
+                new ChangePasswordRequestDTO(currentPassword, newPassword), p -> {
+                    socket.updateActivePassword(newPassword);
+                    return null;
+                });
     }
 
     public CompletableFuture<UserDTO> getProfile() {
@@ -239,6 +242,9 @@ public final class UserServiceClient {
 
     public CompletableFuture<GroupLeaveResult> leaveGroup(long groupId) {
         return call(SocketAction.GROUP_LEAVE, new GroupRefDTO(groupId, null, null), p -> {
+            if (p == null || !p.isJsonObject()) {
+                return new GroupLeaveResult(groupId, true, null);
+            }
             JsonObject obj = p.getAsJsonObject();
             long gid = getLong(p, "groupId", groupId);
             boolean left = getBool(p, "left", true);

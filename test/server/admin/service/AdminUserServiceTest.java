@@ -357,6 +357,7 @@ class AdminUserServiceTest {
             assertEquals("1", scalar("SELECT COUNT(*) FROM users WHERE role='ADMIN' AND status='ACTIVE'"));
         } finally {
             pool.shutdownNow();
+            pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
             exec("DELETE FROM users WHERE id = ?", t);
             restoreAdmins(others);
         }

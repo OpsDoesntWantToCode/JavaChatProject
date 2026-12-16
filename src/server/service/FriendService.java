@@ -157,8 +157,15 @@ public final class FriendService {
                 }
 
                 AdvisoryLockUtil.lockFriendPair(conn, req.senderId(), req.receiverId());
-                if (accept && friendDao.isBlockedEitherWay(conn, req.senderId(), req.receiverId())) {
-                    throw new ServiceException("Không thể kết bạn do có trạng thái chặn giữa hai tài khoản.");
+                if (accept) {
+                    UserRow sender = userDao.findById(conn, req.senderId())
+                            .orElseThrow(() -> new ServiceException("Tài khoản người gửi lời mời không còn tồn tại."));
+                    if (!"ACTIVE".equals(sender.status())) {
+                        throw new ServiceException("Tài khoản người gửi lời mời hiện không hoạt động.");
+                    }
+                    if (friendDao.isBlockedEitherWay(conn, req.senderId(), req.receiverId())) {
+                        throw new ServiceException("Không thể kết bạn do có trạng thái chặn giữa hai tài khoản.");
+                    }
                 }
 
                 String newStatus = accept ? "ACCEPTED" : "REJECTED";
@@ -269,7 +276,9 @@ public final class FriendService {
                     sessionManager.sendToUser(friendId, resp);
                 }
             }
-        } catch (SQLException ignored) {
+        } catch (SQLException ex) {
+            java.util.logging.Logger.getLogger(FriendService.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Không thể phát trạng thái online/offline cho userId=" + userId, ex);
         }
     }
 
@@ -310,7 +319,9 @@ public final class FriendService {
     private static void rollbackQuietly(Connection conn) {
         try {
             conn.rollback();
-        } catch (SQLException ignored) {
+        } catch (SQLException ex) {
+            java.util.logging.Logger.getLogger(FriendService.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Rollback thất bại", ex);
         }
     }
 }

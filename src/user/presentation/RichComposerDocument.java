@@ -171,9 +171,12 @@ public final class RichComposerDocument {
         }
         if (caret <= 0) return;
         pushUndo();
-        caret--;
-        chars.deleteCharAt(caret);
-        styles.remove(caret);
+        int prev = prevBoundary(caret);
+        chars.delete(prev, caret);
+        for (int i = caret - 1; i >= prev; i--) {
+            styles.remove(i);
+        }
+        caret = prev;
         anchor = caret;
         syncActiveMaskFromCaret();
     }
@@ -187,10 +190,41 @@ public final class RichComposerDocument {
         }
         if (caret >= chars.length()) return;
         pushUndo();
-        chars.deleteCharAt(caret);
-        styles.remove(caret);
+        int next = nextBoundary(caret);
+        chars.delete(caret, next);
+        for (int i = next - 1; i >= caret; i--) {
+            styles.remove(i);
+        }
         anchor = caret;
         syncActiveMaskFromCaret();
+    }
+
+    public int prevBoundary(int pos) {
+        int clamped = Math.max(0, Math.min(chars.length(), pos));
+        if (clamped <= 0) return 0;
+        int prev = clamped - 1;
+        if (chars.charAt(prev) == '\uFE0F' && prev > 0) {
+            prev--;
+        }
+        if (prev > 0 && Character.isLowSurrogate(chars.charAt(prev))
+                && Character.isHighSurrogate(chars.charAt(prev - 1))) {
+            return prev - 1;
+        }
+        return prev;
+    }
+
+    public int nextBoundary(int pos) {
+        int clamped = Math.max(0, Math.min(chars.length(), pos));
+        if (clamped >= chars.length()) return chars.length();
+        int next = clamped + 1;
+        if (next < chars.length() && Character.isHighSurrogate(chars.charAt(clamped))
+                && Character.isLowSurrogate(chars.charAt(next))) {
+            next++;
+        }
+        if (next < chars.length() && chars.charAt(next) == '\uFE0F') {
+            next++;
+        }
+        return next;
     }
 
     public void clear() {
@@ -212,6 +246,7 @@ public final class RichComposerDocument {
                 byte mask = switch (span.type()) {
                     case BOLD -> STYLE_BOLD;
                     case ITALIC -> STYLE_ITALIC;
+                    case BOLD_ITALIC -> (byte) (STYLE_BOLD | STYLE_ITALIC);
                     case CODE -> STYLE_CODE;
                     case PLAIN -> STYLE_PLAIN;
                 };
@@ -268,6 +303,8 @@ public final class RichComposerDocument {
                 if (seg.isEmpty()) continue;
                 if (run.isCode()) {
                     out.append('`').append(seg).append('`');
+                } else if (run.isBold() && run.isItalic()) {
+                    out.append("***").append(seg).append("***");
                 } else if (run.isBold()) {
                     out.append("**").append(seg).append("**");
                 } else if (run.isItalic()) {

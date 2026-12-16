@@ -80,4 +80,27 @@ class RichComposerDocumentTest {
         assertEquals(3, runs.size());
         assertEquals(RichComposerDocument.STYLE_PLAIN, runs.get(1).styleMask());
     }
+
+    @Test
+    void movesAndDeletesAcrossEmojiSurrogatesAndVariationSelector() {
+        RichComposerDocument doc = new RichComposerDocument();
+        doc.insertText("A❤️😂B");
+        // 'A'(0), '❤'(1), '\uFE0F'(2), '\uD83D'(3), '\uDE02'(4), 'B'(5) -> length 6
+        assertEquals(6, doc.length());
+        assertEquals(5, doc.prevBoundary(6)); // before 'B'
+        assertEquals(3, doc.prevBoundary(5)); // before '😂'
+        assertEquals(1, doc.prevBoundary(3)); // before '❤️'
+        assertEquals(0, doc.prevBoundary(1)); // before 'A'
+
+        assertEquals(1, doc.nextBoundary(0)); // after 'A'
+        assertEquals(3, doc.nextBoundary(1)); // after '❤️'
+        assertEquals(5, doc.nextBoundary(3)); // after '😂'
+        assertEquals(6, doc.nextBoundary(5)); // after 'B'
+
+        doc.moveCaret(5, false);
+        doc.backspace(); // xóa trọn 😂
+        assertEquals("A❤️B", doc.getPlainText());
+        doc.backspace(); // xóa trọn ❤️
+        assertEquals("AB", doc.getPlainText());
+    }
 }

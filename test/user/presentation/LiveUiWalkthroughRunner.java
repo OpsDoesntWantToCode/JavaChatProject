@@ -58,7 +58,7 @@ import shared.dto.UserDTO;
  */
 public final class LiveUiWalkthroughRunner {
     private static final Path OUT_DIR = Path.of(
-            "C:\\Users\\ASUS\\.gemini\\antigravity\\brain\\491d9aad-ac45-49f5-94e3-5b4b0f60e7db\\screenshots_live");
+            System.getProperty("walkthrough.out.dir", "target/live-walkthrough"));
     private static final String PASS = "QaTest@2026";
     private static final String ALICE_USER = "qa_ui_alice";
     private static final String BOB_USER = "qa_ui_bob";
@@ -161,7 +161,7 @@ public final class LiveUiWalkthroughRunner {
         auditWindow("01_login_light", stage);
         captureScene("01_login_light.png", stage.getScene());
 
-        // Test wrong password error modal
+        // Test wrong password inline error banner (#e2e-login-error)
         callFx(() -> {
             TextField txtUser = findOne(stage.getScene().getRoot(), TextField.class,
                     tf -> !(tf instanceof PasswordField) && tf.isVisible());
@@ -172,17 +172,19 @@ public final class LiveUiWalkthroughRunner {
             btnLogin.fire();
             return null;
         });
-        Stage errAlert = waitForModalWindow(stage, 8000);
+        waitUntil(8000, () -> callFx(() -> {
+            Node err = stage.getScene().lookup("#e2e-login-error");
+            return err instanceof Label lbl && lbl.isVisible() && lbl.getText() != null && !lbl.getText().isBlank();
+        }));
         sleep(250);
-        captureScene("01b_login_error_alert.png", errAlert.getScene());
-        dismissAlert(errAlert);
-        sleep(250);
+        captureScene("01b_login_error_inline.png", stage.getScene());
 
         // 2. FORGOT PASSWORD VIEW
         callFx(() -> {
-            Label linkForgot = findOne(stage.getScene().getRoot(), Label.class,
+            javafx.scene.control.Hyperlink linkForgot = findOne(stage.getScene().getRoot(),
+                    javafx.scene.control.Hyperlink.class,
                     l -> l.getText() != null && l.getText().contains("Quên mật khẩu"));
-            fireMouseClick(linkForgot);
+            linkForgot.fire();
             return null;
         });
         waitUntil(5000, () -> callFx(() -> stage.getScene().getRoot().lookupAll(".button").stream()
@@ -205,9 +207,10 @@ public final class LiveUiWalkthroughRunner {
 
         // Back to Login
         callFx(() -> {
-            Label lblBack = findOne(stage.getScene().getRoot(), Label.class,
+            javafx.scene.control.Hyperlink lblBack = findOne(stage.getScene().getRoot(),
+                    javafx.scene.control.Hyperlink.class,
                     l -> l.getText() != null && l.getText().contains("Quay lại Đăng nhập"));
-            fireMouseClick(lblBack);
+            lblBack.fire();
             return null;
         });
         waitUntil(5000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Đăng nhập").isPresent()));
@@ -215,9 +218,10 @@ public final class LiveUiWalkthroughRunner {
 
         // 3. REGISTER VIEW
         callFx(() -> {
-            Label linkReg = findOne(stage.getScene().getRoot(), Label.class,
+            javafx.scene.control.Hyperlink linkReg = findOne(stage.getScene().getRoot(),
+                    javafx.scene.control.Hyperlink.class,
                     l -> l.getText() != null && l.getText().startsWith("Đăng ký"));
-            fireMouseClick(linkReg);
+            linkReg.fire();
             return null;
         });
         waitUntil(5000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Đăng ký tài khoản").isPresent()));
@@ -232,7 +236,7 @@ public final class LiveUiWalkthroughRunner {
                     tf -> tf.isVisible() && tf.getPromptText() != null);
             for (TextField tf : textFields) {
                 String p = tf.getPromptText();
-                if (p.contains("minh_tran")) tf.setText(previewUsername);
+                if (p.contains("ten_dang_nhap") || p.contains("minh_tran")) tf.setText(previewUsername);
                 else if (p.contains("Nhập họ tên")) tf.setText("Nguyễn Minh Anh");
                 else if (p.contains("email@domain.com")) tf.setText(previewUsername + "@javachat.local");
                 else if (p.contains("Địa chỉ")) tf.setText("Quận 1, TP. Hồ Chí Minh");
@@ -264,9 +268,14 @@ public final class LiveUiWalkthroughRunner {
             waitUntil(5000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Đăng nhập").isPresent()));
         } else {
             callFx(() -> {
-                Label lblLogin = findOne(stage.getScene().getRoot(), Label.class,
+                javafx.scene.control.Labeled lblLogin = findOne(stage.getScene().getRoot(),
+                        javafx.scene.control.Labeled.class,
                         l -> l.getText() != null && l.getText().equals("Đăng nhập"));
-                fireMouseClick(lblLogin);
+                if (lblLogin instanceof javafx.scene.control.Hyperlink hl) {
+                    hl.fire();
+                } else {
+                    fireMouseClick(lblLogin);
+                }
                 return null;
             });
             waitUntil(5000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Đăng nhập").isPresent()));
@@ -334,10 +343,15 @@ public final class LiveUiWalkthroughRunner {
         callFx(() -> {
             FriendsManagementView fv = findOne(stage.getScene().getRoot(), FriendsManagementView.class, Node::isVisible);
             fv.refreshAll();
+            return null;
+        });
+        sleep(500);
+        callFx(() -> {
+            FriendsManagementView fv = findOne(stage.getScene().getRoot(), FriendsManagementView.class, Node::isVisible);
             findButtonByText(fv, "Tất cả bạn bè").fire();
             return null;
         });
-        waitUntil(6000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Nhắn tin").isPresent()));
+        waitUntil(8000, () -> callFx(() -> findOptionalButton(stage.getScene().getRoot(), "Nhắn tin").isPresent()));
         sleep(300);
         auditWindow("05_friends_light", stage);
         captureScene("05_friends_light.png", stage.getScene());
@@ -488,7 +502,7 @@ public final class LiveUiWalkthroughRunner {
         captureScene("08b_dm_internal_search.png", stage.getScene());
         callFx(() -> {
             ChatConversationView cv = findOne(stage.getScene().getRoot(), ChatConversationView.class, LiveUiWalkthroughRunner::isTreeVisible);
-            findButtonByText(cv, "✕").fire();
+            findButtonByTooltip(cv, "Đóng tìm kiếm (Esc)").fire();
             if (findOptional(stage.getScene().getRoot(), UserDirectDrawer.class, LiveUiWalkthroughRunner::isTreeVisible).isEmpty()) {
                 findButtonByTooltip(cv, "Thông tin chi tiết hội thoại").fire();
             }
@@ -626,7 +640,7 @@ public final class LiveUiWalkthroughRunner {
         sleep(300);
 
         // Switch through tabs in UserSettingsDialog & switch theme to Dark
-        for (String tabName : List.of("Bảo mật & Đổi mật khẩu", "Giao diện & Chủ đề")) {
+        for (String tabName : List.of("Bảo mật & Mật khẩu", "Giao diện & Chủ đề")) {
             callFx(() -> {
                 findButtonByText(settingsStage.getScene().getRoot(), tabName).fire();
                 return null;

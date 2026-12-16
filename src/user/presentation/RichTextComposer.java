@@ -1,5 +1,7 @@
 package user.presentation;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -11,6 +13,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
@@ -73,6 +76,8 @@ public final class RichTextComposer extends StackPane {
     private boolean caretBlinkVisible = true;
     private boolean hasTrailingGhost = false;
     private String imeComposedText = "";
+    private int[] docToFlowMap = new int[]{0};
+    private int[] flowToDocMap = new int[]{0};
 
     public RichTextComposer() {
         setFocusTraversable(true);
@@ -370,12 +375,12 @@ public final class RichTextComposer extends StackPane {
                     e.consume();
                 }
                 case LEFT -> {
-                    doc.moveCaret(doc.getCaret() - 1, e.isShiftDown());
+                    doc.moveCaret(doc.prevBoundary(doc.getCaret()), e.isShiftDown());
                     resetBlinkAndRefresh();
                     e.consume();
                 }
                 case RIGHT -> {
-                    doc.moveCaret(doc.getCaret() + 1, e.isShiftDown());
+                    doc.moveCaret(doc.nextBoundary(doc.getCaret()), e.isShiftDown());
                     resetBlinkAndRefresh();
                     e.consume();
                 }
@@ -473,30 +478,42 @@ public final class RichTextComposer extends StackPane {
         Color normalFill = Color.web(dark ? "#ECEFF5" : "#192230");
         Color codeFill = Color.web(dark ? "#93C5FD" : "#3653C4");
 
+        int docLen = doc.length();
+        int[] d2f = new int[docLen + 1];
+        List<Integer> f2d = new ArrayList<>(docLen + imeComposedText.length() + 1);
+        d2f[0] = 0;
+        f2d.add(0);
+        int[] cursors = new int[]{0, 0}; // [0] = docCursor, [1] = flowCursor
+
         int caretPos = doc.getCaret();
-        int cursor = 0;
         boolean imeInserted = imeComposedText.isEmpty();
 
         for (StyledRun run : doc.getRuns()) {
             String runText = run.text();
-            int runEnd = cursor + runText.length();
-            if (!imeInserted && caretPos >= cursor && caretPos <= runEnd) {
-                int split = caretPos - cursor;
+            int runStart = cursors[0];
+            int runEnd = runStart + runText.length();
+            if (!imeInserted && caretPos >= runStart && caretPos <= runEnd) {
+                int split = caretPos - runStart;
                 if (split > 0) {
-                    textFlow.getChildren().add(createStyledRunText(runText.substring(0, split), run, baseFs, normalFill, codeFill));
+                    appendRunSegment(runText.substring(0, split), run, baseFs, normalFill, codeFill, d2f, f2d, cursors);
                 }
-                textFlow.getChildren().add(createImeComposedNode(imeComposedText, baseFs, normalFill));
+                appendImeSegment(imeComposedText, baseFs, normalFill, f2d, cursors);
                 if (split < runText.length()) {
-                    textFlow.getChildren().add(createStyledRunText(runText.substring(split), run, baseFs, normalFill, codeFill));
+                    appendRunSegment(runText.substring(split), run, baseFs, normalFill, codeFill, d2f, f2d, cursors);
                 }
                 imeInserted = true;
             } else {
-                textFlow.getChildren().add(createStyledRunText(runText, run, baseFs, normalFill, codeFill));
+                appendRunSegment(runText, run, baseFs, normalFill, codeFill, d2f, f2d, cursors);
             }
-            cursor = runEnd;
         }
         if (!imeInserted) {
-            textFlow.getChildren().add(createImeComposedNode(imeComposedText, baseFs, normalFill));
+            appendImeSegment(imeComposedText, baseFs, normalFill, f2d, cursors);
+        }
+
+        docToFlowMap = d2f;
+        flowToDocMap = new int[f2d.size()];
+        for (int i = 0; i < f2d.size(); i++) {
+            flowToDocMap[i] = f2d.get(i);
         }
 
         String plain = doc.getPlainText();
@@ -525,6 +542,77 @@ public final class RichTextComposer extends StackPane {
             updateCodeBackgrounds();
             updateCaretAndSelection();
         });
+    }
+
+    private void appendRunSegment(
+            String seg, StyledRun run, double baseFs, Color normalFill, Color codeFill,
+            int[] d2f, List<Integer> f2d, int[] cursors) {
+        if (seg.isEmpty()) return;
+        if (run.isCode()) {
+            textFlow.getChildren().add(createStyledRunText(seg, run, baseFs, normalFill, codeFill));
+            for (int k = 0; k < seg.length(); k++) {
+                cursors[0]++;
+                cursors[1]++;
+                d2f[cursors[0]] = cursors[1];
+                f2d.add(cursors[0]);
+            }
+            return;
+        }
+        for (ColorEmojiFactory.Token tok : ColorEmojiFactory.tokenize(seg)) {
+            if (tok.emoji()) {
+                textFlow.getChildren().add(createEmojiNode(tok.text(), baseFs));
+                int tokLen = tok.text().length();
+                for (int k = 1; k < tokLen; k++) {
+                    cursors[0]++;
+                    d2f[cursors[0]] = cursors[1];
+                }
+                cursors[0]++;
+                cursors[1]++;
+                d2f[cursors[0]] = cursors[1];
+                f2d.add(cursors[0]);
+            } else {
+                String txt = tok.text();
+                textFlow.getChildren().add(createStyledRunText(txt, run, baseFs, normalFill, codeFill));
+                for (int k = 0; k < txt.length(); k++) {
+                    cursors[0]++;
+                    cursors[1]++;
+                    d2f[cursors[0]] = cursors[1];
+                    f2d.add(cursors[0]);
+                }
+            }
+        }
+    }
+
+    private void appendImeSegment(
+            String ime, double baseFs, Color normalFill, List<Integer> f2d, int[] cursors) {
+        if (ime == null || ime.isEmpty()) return;
+        textFlow.getChildren().add(createImeComposedNode(ime, baseFs, normalFill));
+        for (int k = 0; k < ime.length(); k++) {
+            cursors[1]++;
+            f2d.add(cursors[0]);
+        }
+    }
+
+    private Node createEmojiNode(String emojiText, double baseFs) {
+        double size = baseFs + 3.0;
+        Node em = ColorEmojiFactory.create(emojiText, size);
+        StackPane wrapper = new StackPane(em);
+        wrapper.setPadding(new Insets(0, 1.5, 0, 1.5));
+        wrapper.setTranslateY(2.0);
+        wrapper.setMouseTransparent(true);
+        return wrapper;
+    }
+
+    private int docToFlow(int docIdx) {
+        if (docToFlowMap == null || docToFlowMap.length == 0) return 0;
+        int clamped = Math.max(0, Math.min(docToFlowMap.length - 1, docIdx));
+        return docToFlowMap[clamped];
+    }
+
+    private int flowToDoc(int flowIdx) {
+        if (flowToDocMap == null || flowToDocMap.length == 0) return 0;
+        int clamped = Math.max(0, Math.min(flowToDocMap.length - 1, flowIdx));
+        return flowToDocMap[clamped];
     }
 
     private Text createStyledRunText(String text, StyledRun run, double baseFs, Color normalFill, Color codeFill) {
@@ -559,7 +647,7 @@ public final class RichTextComposer extends StackPane {
         for (StyledRun run : doc.getRuns()) {
             int len = run.text().length();
             if (run.isCode() && len > 0) {
-                PathElement[] shape = textFlow.rangeShape(offset, offset + len);
+                PathElement[] shape = textFlow.rangeShape(docToFlow(offset), docToFlow(offset + len));
                 if (shape != null && shape.length > 0) {
                     Path tmp = new Path(shape);
                     Bounds b = tmp.getLayoutBounds();
@@ -594,14 +682,17 @@ public final class RichTextComposer extends StackPane {
 
         selectionPath.getElements().clear();
         if (doc.hasSelection() && !doc.isEmpty()) {
-            PathElement[] selEls = textFlow.rangeShape(doc.getSelectionStart(), doc.getSelectionEnd());
+            PathElement[] selEls = textFlow.rangeShape(
+                    docToFlow(doc.getSelectionStart()),
+                    docToFlow(doc.getSelectionEnd()));
             selectionPath.getElements().addAll(selEls);
         }
 
         caretPath.getElements().clear();
         if (isFocused() && caretBlinkVisible) {
-            int caretIdx = Math.min(doc.getCaret() + imeComposedText.length(), doc.length() + imeComposedText.length());
-            PathElement[] caretEls = textFlow.caretShape(caretIdx, true);
+            int maxFlowIdx = Math.max(0, flowToDocMap.length - 1);
+            int caretFlowIdx = Math.min(docToFlow(doc.getCaret()) + imeComposedText.length(), maxFlowIdx);
+            PathElement[] caretEls = textFlow.caretShape(caretFlowIdx, true);
             if (caretEls.length == 0) {
                 caretPath.getElements().add(new javafx.scene.shape.MoveTo(0, 0));
                 caretPath.getElements().add(new javafx.scene.shape.LineTo(0, 18));
@@ -628,8 +719,8 @@ public final class RichTextComposer extends StackPane {
 
     private int clampIndexToText(HitInfo hit) {
         if (hit == null) return doc.length();
-        int idx = hit.getInsertionIndex();
-        return Math.max(0, Math.min(doc.length(), idx));
+        int flowIdx = hit.getInsertionIndex();
+        return Math.max(0, Math.min(doc.length(), flowToDoc(flowIdx)));
     }
 
     private void selectWordAt(int pos) {

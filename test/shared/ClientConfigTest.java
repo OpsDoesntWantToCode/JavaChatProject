@@ -41,11 +41,16 @@ class ClientConfigTest {
     @Test
     void rejectsMissingExplicitSystemPropertyPath(@TempDir Path tempDir) {
         String missing = tempDir.resolve("nonexistent.properties").toString();
+        String previous = System.getProperty("client.config");
         System.setProperty("client.config", missing);
         try {
             assertThrows(IllegalArgumentException.class, ClientConfig::load);
         } finally {
-            System.clearProperty("client.config");
+            if (previous == null) {
+                System.clearProperty("client.config");
+            } else {
+                System.setProperty("client.config", previous);
+            }
         }
     }
 }

@@ -8,7 +8,11 @@ import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.function.LongPredicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.postgresql.util.PSQLException;
 import server.dao.DbConnectionFactory;
 import server.dao.UserDAO;
 import server.dao.UserRow;
@@ -24,6 +28,7 @@ import shared.dto.UserDTO;
  * Nghiệp vụ Xác thực, Phiên đăng nhập (`OPEN_APP` UUID idempotent), Hồ sơ &amp; Quên mật khẩu.
  */
 public final class AuthService {
+    private static final Logger LOGGER = Logger.getLogger(AuthService.class.getName());
     private static final String SQLSTATE_UNIQUE = "23505";
     private static final String RANDOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$%";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -32,6 +37,7 @@ public final class AuthService {
     private final UserDAO dao;
     private final MailSender mailSender;
     private final LongPredicate onlineCheck;
+    private final LongConsumer onPasswordReset;
     private final UserInputValidator validator;
 
     public AuthService(
@@ -41,10 +47,22 @@ public final class AuthService {
             LongPredicate onlineCheck,
             Clock clock
     ) {
+        this(db, dao, mailSender, onlineCheck, id -> {}, clock);
+    }
+
+    public AuthService(
+            DbConnectionFactory db,
+            UserDAO dao,
+            MailSender mailSender,
+            LongPredicate onlineCheck,
+            LongConsumer onPasswordReset,
+            Clock clock
+    ) {
         this.db = Objects.requireNonNull(db, "db");
         this.dao = Objects.requireNonNull(dao, "dao");
         this.mailSender = Objects.requireNonNull(mailSender, "mailSender");
         this.onlineCheck = Objects.requireNonNull(onlineCheck, "onlineCheck");
+        this.onPasswordReset = Objects.requireNonNull(onPasswordReset, "onPasswordReset");
         this.validator = new UserInputValidator(Objects.requireNonNull(clock, "clock"));
     }
 
@@ -70,8 +88,17 @@ public final class AuthService {
             } catch (SQLException ex) {
                 rollbackQuietly(conn);
                 if (SQLSTATE_UNIQUE.equals(ex.getSQLState())) {
+                    String constraint = (ex instanceof PSQLException psql && psql.getServerErrorMessage() != null)
+                            ? psql.getServerErrorMessage().getConstraint()
+                            : null;
+                    if ("uq_users_email_not_deleted".equals(constraint)) {
+                        throw new ServiceException("Email này đã được sử dụng bởi tài khoản khác.");
+                    }
+                    if ("uq_users_username".equals(constraint)) {
+                        throw new ServiceException("Tên đăng nhập đã tồn tại.");
+                    }
                     String msg = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase(Locale.ROOT);
-                    if (msg.contains("email")) {
+                    if (msg.contains("uq_users_email") || msg.contains("key (lower(email")) {
                         throw new ServiceException("Email này đã được sử dụng bởi tài khoản khác.");
                     }
                     throw new ServiceException("Tên đăng nhập đã tồn tại.");
@@ -125,7 +152,7 @@ public final class AuthService {
                 // Nếu đăng nhập từ User.jar, hạ effective role về USER để không bao giờ gọi được ADMIN_*
                 String effectiveRole = "ADMIN".equals(clientType) ? "ADMIN" : "USER";
                 session.bindUser(refreshed.id(), refreshed.username(), effectiveRole, sessionUuid.toString());
-                return toDto(refreshed);
+                return toDto(refreshed, "USER".equals(clientType) || onlineCheck.test(refreshed.id()));
             } catch (ServiceException ex) {
                 rollbackQuietly(conn);
                 throw ex;
@@ -147,33 +174,41 @@ public final class AuthService {
         try (Connection conn = db.getConnection()) {
             dao.updateLastSeenAt(conn, userId);
         } catch (SQLException ex) {
-            // Bỏ qua lỗi cập nhật last_seen_at khi đăng xuất để luôn giải phóng phiên phía server
+            LOGGER.log(Level.WARNING, "Không cập nhật được last_seen_at khi đăng xuất userId=" + userId, ex);
         }
     }
 
     public void forgotPassword(String identityRaw) {
         String s = UserInputValidator.strip(identityRaw);
-        if (s == null) {
-            throw new ServiceException("Vui lòng nhập email hoặc tên đăng nhập.");
-        }
-        if (s.startsWith("@")) {
+        if (s != null && s.startsWith("@")) {
             s = s.substring(1).strip();
         }
+        if (s == null || s.isEmpty()) {
+            throw new ServiceException("Vui lòng nhập email hoặc tên đăng nhập.");
+        }
         String normalized = s.toLowerCase(Locale.ROOT);
+
+        UserRow user;
+        try (Connection conn = db.getConnection()) {
+            user = dao.findActiveByIdentity(conn, normalized)
+                    .orElseThrow(() -> new ServiceException(
+                            "Không tìm thấy tài khoản đang hoạt động khớp với thông tin đã nhập."));
+        } catch (SQLException ex) {
+            throw new ServiceException("Không thể kết nối cơ sở dữ liệu.", ex);
+        }
+
         String newRawPassword = generateRandomPassword(12);
         String newHash = PasswordUtil.hashPassword(newRawPassword);
+
+        // Gửi email trước khi mở transaction cập nhật DB để không giữ row lock qua I/O SMTP
+        mailSender.sendPasswordResetEmail(user.email(), user.fullName(), newRawPassword);
 
         try (Connection conn = db.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                UserRow user = dao.findActiveByIdentity(conn, normalized)
-                        .orElseThrow(() -> new ServiceException(
-                                "Không tìm thấy tài khoản đang hoạt động khớp với thông tin đã nhập."));
-
                 if (!dao.updatePasswordHash(conn, user.id(), newHash)) {
                     throw new ServiceException("Không thể đặt lại mật khẩu cho tài khoản này.");
                 }
-                mailSender.sendPasswordResetEmail(user.email(), user.fullName(), newRawPassword);
                 conn.commit();
             } catch (ServiceException ex) {
                 rollbackQuietly(conn);
@@ -184,6 +219,30 @@ public final class AuthService {
             }
         } catch (SQLException ex) {
             throw new ServiceException("Không thể kết nối cơ sở dữ liệu.", ex);
+        }
+
+        try {
+            onPasswordReset.accept(user.id());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Kiểm tra nhanh tài khoản còn ACTIVE để chặn phiên bị khóa/xóa giữ kết nối cũ. */
+    public String checkUserActive(long userId) {
+        try (Connection conn = db.getConnection()) {
+            UserRow user = dao.findById(conn, userId).orElse(null);
+            if (user == null || "DELETED".equals(user.status())) {
+                return "Tài khoản không còn hoạt động.";
+            }
+            if ("LOCKED".equals(user.status())) {
+                return "Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.";
+            }
+            if (!"ACTIVE".equals(user.status())) {
+                return "Tài khoản không còn hoạt động.";
+            }
+            return null;
+        } catch (SQLException ex) {
+            return null;
         }
     }
 
@@ -260,6 +319,10 @@ public final class AuthService {
     }
 
     private UserDTO toDto(UserRow row) {
+        return toDto(row, onlineCheck.test(row.id()));
+    }
+
+    private static UserDTO toDto(UserRow row, boolean online) {
         return new UserDTO(
                 row.id(),
                 row.username(),
@@ -270,7 +333,7 @@ public final class AuthService {
                 row.email(),
                 row.status(),
                 row.role(),
-                onlineCheck.test(row.id()),
+                online,
                 UserInputValidator.formatInstant(row.lastSeenAt()),
                 UserInputValidator.formatInstant(row.createdAt())
         );

@@ -6,7 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
-import server.service.UserInputValidator;
+import server.util.TimestampUtil;
 import shared.dto.SpamReportDTO;
 
 /**
@@ -43,7 +43,7 @@ public final class SpamReportDAO {
                         rs.getString("reported_username"),
                         rs.getString("reported_status"),
                         rs.getString("reason"),
-                        ts == null ? null : UserInputValidator.formatInstant(ts.toInstant())
+                        ts == null ? null : TimestampUtil.formatInstant(ts.toInstant())
                 );
             }
         }

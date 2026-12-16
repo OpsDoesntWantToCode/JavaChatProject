@@ -79,18 +79,19 @@ class ServerConfigTest {
         Path cfg = tempDir.resolve("custom-server.properties");
         Files.writeString(cfg, "server.port=7777\n", StandardCharsets.UTF_8);
 
+        String previous = System.getProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY);
         System.setProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY, cfg.toString());
         try {
             assertEquals(7777, ServerConfig.load().serverPort());
-        } finally {
-            System.clearProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY);
-        }
 
-        System.setProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY, tempDir.resolve("missing.properties").toString());
-        try {
+            System.setProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY, tempDir.resolve("missing.properties").toString());
             assertThrows(IllegalArgumentException.class, ServerConfig::load);
         } finally {
-            System.clearProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY);
+            if (previous == null) {
+                System.clearProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY);
+            } else {
+                System.setProperty(ServerConfig.DEFAULT_CONFIG_PROPERTY, previous);
+            }
         }
     }
 

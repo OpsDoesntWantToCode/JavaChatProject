@@ -73,7 +73,8 @@ public final class GroupDAO {
     public Optional<GroupRow> findGroupForUpdate(Connection conn, long groupId) throws SQLException {
         String sql = "SELECT g.id, g.group_name, g.created_by, u.username AS creator_username, "
                 + "g.is_encrypted, g.wrapped_encryption_key, "
-                + "(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id) AS member_count, "
+                + "(SELECT COUNT(*) FROM group_members gm JOIN users mu ON mu.id = gm.user_id "
+                + " WHERE gm.group_id = g.id AND mu.status <> 'DELETED') AS member_count, "
                 + "g.created_at "
                 + "FROM chat_groups g JOIN users u ON u.id = g.created_by "
                 + "WHERE g.id = ? FOR UPDATE OF g";
@@ -88,7 +89,8 @@ public final class GroupDAO {
     public Optional<GroupRow> findGroupSummary(Connection conn, long groupId) throws SQLException {
         String sql = "SELECT g.id, g.group_name, g.created_by, u.username AS creator_username, "
                 + "g.is_encrypted, g.wrapped_encryption_key, "
-                + "(SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id) AS member_count, "
+                + "(SELECT COUNT(*) FROM group_members gm JOIN users mu ON mu.id = gm.user_id "
+                + " WHERE gm.group_id = g.id AND mu.status <> 'DELETED') AS member_count, "
                 + "g.created_at "
                 + "FROM chat_groups g JOIN users u ON u.id = g.created_by WHERE g.id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -102,7 +104,8 @@ public final class GroupDAO {
     public List<GroupRow> listGroupsForUser(Connection conn, long userId) throws SQLException {
         String sql = "SELECT g.id, g.group_name, g.created_by, u.username AS creator_username, "
                 + "g.is_encrypted, g.wrapped_encryption_key, "
-                + "(SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id) AS member_count, "
+                + "(SELECT COUNT(*) FROM group_members gm2 JOIN users mu ON mu.id = gm2.user_id "
+                + " WHERE gm2.group_id = g.id AND mu.status <> 'DELETED') AS member_count, "
                 + "g.created_at "
                 + "FROM chat_groups g "
                 + "JOIN group_members gm ON gm.group_id = g.id AND gm.user_id = ? "
@@ -130,7 +133,8 @@ public final class GroupDAO {
     }
 
     public boolean isMember(Connection conn, long groupId, long userId) throws SQLException {
-        String sql = "SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?";
+        String sql = "SELECT 1 FROM group_members gm JOIN users u ON u.id = gm.user_id "
+                + "WHERE gm.group_id = ? AND gm.user_id = ? AND u.status <> 'DELETED'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             ps.setLong(2, userId);
@@ -141,7 +145,8 @@ public final class GroupDAO {
     }
 
     public boolean isGroupAdmin(Connection conn, long groupId, long userId) throws SQLException {
-        String sql = "SELECT is_admin FROM group_members WHERE group_id = ? AND user_id = ?";
+        String sql = "SELECT gm.is_admin FROM group_members gm JOIN users u ON u.id = gm.user_id "
+                + "WHERE gm.group_id = ? AND gm.user_id = ? AND u.status <> 'DELETED'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             ps.setLong(2, userId);
@@ -154,7 +159,8 @@ public final class GroupDAO {
     public List<GroupMemberRow> listMembers(Connection conn, long groupId) throws SQLException {
         String sql = "SELECT gm.group_id, gm.user_id, u.username, u.full_name, gm.is_admin, gm.joined_at "
                 + "FROM group_members gm JOIN users u ON u.id = gm.user_id "
-                + "WHERE gm.group_id = ? ORDER BY gm.is_admin DESC, u.full_name ASC, u.id ASC";
+                + "WHERE gm.group_id = ? AND u.status <> 'DELETED' "
+                + "ORDER BY gm.is_admin DESC, u.full_name ASC, u.id ASC";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -168,7 +174,8 @@ public final class GroupDAO {
     }
 
     public List<Long> listMemberUserIds(Connection conn, long groupId) throws SQLException {
-        String sql = "SELECT user_id FROM group_members WHERE group_id = ?";
+        String sql = "SELECT gm.user_id FROM group_members gm JOIN users u ON u.id = gm.user_id "
+                + "WHERE gm.group_id = ? AND u.status <> 'DELETED'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -211,7 +218,8 @@ public final class GroupDAO {
     }
 
     public int countAdmins(Connection conn, long groupId) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM group_members WHERE group_id = ? AND is_admin = TRUE";
+        String sql = "SELECT COUNT(*) FROM group_members gm JOIN users u ON u.id = gm.user_id "
+                + "WHERE gm.group_id = ? AND gm.is_admin = TRUE AND u.status <> 'DELETED'";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -222,8 +230,9 @@ public final class GroupDAO {
     }
 
     public Optional<Long> findEarliestMemberId(Connection conn, long groupId) throws SQLException {
-        String sql = "SELECT user_id FROM group_members WHERE group_id = ? "
-                + "ORDER BY joined_at ASC, user_id ASC LIMIT 1";
+        String sql = "SELECT gm.user_id FROM group_members gm JOIN users u ON u.id = gm.user_id "
+                + "WHERE gm.group_id = ? AND u.status <> 'DELETED' "
+                + "ORDER BY CASE WHEN u.status = 'ACTIVE' THEN 0 ELSE 1 END, gm.joined_at ASC, gm.user_id ASC LIMIT 1";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, groupId);
             try (ResultSet rs = ps.executeQuery()) {

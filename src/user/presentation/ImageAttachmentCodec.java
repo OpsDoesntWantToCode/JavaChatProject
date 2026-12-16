@@ -70,7 +70,28 @@ public final class ImageAttachmentCodec {
         if (payload == null || payload.base64() == null || payload.base64().isBlank()) {
             return new byte[0];
         }
-        return Base64.getDecoder().decode(payload.base64());
+        try {
+            return Base64.getDecoder().decode(payload.base64());
+        } catch (IllegalArgumentException ex) {
+            return new byte[0];
+        }
+    }
+
+    public static String sanitizeFileName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return "image.jpg";
+        }
+        String cleaned = rawName.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        while (cleaned.contains("..")) {
+            cleaned = cleaned.replace("..", "_");
+        }
+        if (cleaned.isEmpty() || ".".equals(cleaned)) {
+            return "image.jpg";
+        }
+        if (cleaned.length() > 64) {
+            cleaned = cleaned.substring(0, 64);
+        }
+        return cleaned;
     }
 
     public static void saveToFile(ImagePayload payload, Path target) throws IOException {

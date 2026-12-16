@@ -19,9 +19,14 @@ public final class SessionManagerRevoker implements AccountSessionRevoker {
 
     @Override
     public boolean revoke(long userId, String newStatus) {
-        String message = "DELETED".equals(newStatus)
-                ? "Tài khoản của bạn đã bị quản trị viên xóa."
-                : "Tài khoản của bạn đã bị quản trị viên khóa.";
+        String message;
+        if ("DELETED".equals(newStatus)) {
+            message = "Tài khoản của bạn đã bị quản trị viên xóa.";
+        } else if ("PASSWORD_RESET".equals(newStatus)) {
+            message = "Mật khẩu tài khoản của bạn đã được đặt lại. Vui lòng đăng nhập lại.";
+        } else {
+            message = "Tài khoản của bạn đã bị quản trị viên khóa.";
+        }
         SocketResponse push = SocketResponse.success(
                 SocketAction.PUSH_ACCOUNT_LOCKED,
                 gson.toJsonTree(new AccountLockedPushDTO(newStatus, message)));

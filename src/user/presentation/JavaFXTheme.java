@@ -702,13 +702,24 @@ public final class JavaFXTheme {
     public static void applyContextMenuTheme(ContextMenu cm) {
         if (cm == null) return;
         java.net.URL cssUrl = JavaFXTheme.class.getResource("/user/theme.css");
-        if (cssUrl != null) {
-            cm.setOnShowing(e -> {
-                if (cm.getScene() != null && !cm.getScene().getStylesheets().contains(cssUrl.toExternalForm())) {
+        cm.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, e -> {
+            if (cm.getScene() != null) {
+                if (cssUrl != null && !cm.getScene().getStylesheets().contains(cssUrl.toExternalForm())) {
                     cm.getScene().getStylesheets().add(cssUrl.toExternalForm());
                 }
-            });
-        }
+                javafx.scene.Parent root = cm.getScene().getRoot();
+                if (root != null) {
+                    root.getStyleClass().remove("theme-dark");
+                    if (isDarkMode()) {
+                        root.getStyleClass().add("theme-dark");
+                    }
+                }
+            }
+            cm.getStyleClass().remove("theme-dark");
+            if (isDarkMode()) {
+                cm.getStyleClass().add("theme-dark");
+            }
+        });
     }
 
     /**

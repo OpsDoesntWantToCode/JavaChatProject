@@ -1,7 +1,7 @@
 # ==============================================================================
-# CLIENT CONFIGURATION TEMPLATE — JAVA CHAT SYSTEM
-# Hướng dẫn: Sao chép tệp này thành "client.properties" đặt cạnh Admin.jar / User.jar.
-# Lưu ý: Client CHỈ cấu hình kết nối tới TCP Server, KHÔNG chứa thông tin CSDL/SMTP/LLM.
+# CLIENT CONFIGURATION TEMPLATE - JAVA CHAT SYSTEM
+# Copy this file to "client.properties" next to Admin.jar / User.jar.
+# Note: Client only configures TCP Server connection (no DB/SMTP/LLM secrets).
 # ==============================================================================
 
 server.host=127.0.0.1

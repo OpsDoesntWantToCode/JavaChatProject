@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Kiểm tra tuân thủ hệ thống token Mây & Chàm (Sáng/Tối):
  * 1. Không rò rỉ mã màu tối Obsidian cũ trong theme.css ngoài khối khai báo .root / .theme-dark.
- * 2. Không rò rỉ inline hex tối cũ trong src/user/*.java.
+ * 2. Không rò rỉ inline hex tối cũ trong src/user/presentation/*.java.
  * 3. Không sót nhãn học thuật ("(Mục ...", "(Cột 4)", "Mã hóa nhóm · Mẫu") trên UI.
  * 4. Tất cả Dialog đều gọi JavaFXTheme.applySavedTheme hoặc applyDialogTheme.
  */
@@ -48,7 +48,7 @@ class UiThemeComplianceTest {
         List<String> violations = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             int lineNo = i + 1;
-            if (lineNo <= 76) continue; // Cho phép trong khối khai báo token .root và .theme-dark
+            if (lineNo <= 102) continue; // Cho phép trong khối khai báo token .root và .theme-dark
             String line = lines.get(i);
             String trimmed = line.trim();
             if (trimmed.startsWith("/*") || trimmed.startsWith("*")) continue;
@@ -79,7 +79,7 @@ class UiThemeComplianceTest {
                 }
             }
         }
-        assertTrue(violations.isEmpty(), "Còn hex tối hardcode trong src/user/*.java:\n" + String.join("\n", violations));
+        assertTrue(violations.isEmpty(), "Còn hex tối hardcode trong src/user/presentation/*.java:\n" + String.join("\n", violations));
     }
 
     @Test

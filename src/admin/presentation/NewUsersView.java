@@ -35,6 +35,7 @@ final class NewUsersView extends VBox implements AdminPage
     private final Label count = new Label();
     private final AdminAsync.Latest load = new AdminAsync.Latest(this);
     private final AdminAsync.Debouncer debounce = new AdminAsync.Debouncer(this::autoReload);
+    private boolean rangeInvalid;
     private String lastKey;
 
     NewUsersView(AdminServiceClient service)
@@ -66,9 +67,12 @@ final class NewUsersView extends VBox implements AdminPage
         clear.getStyleClass().add("secondary-button");
         clear.setOnAction(event ->
         {
-            name.clear();
-            AdminTableSupport.clearDate(from);
-            AdminTableSupport.clearDate(to);
+            debounce.suppressDuring(() ->
+            {
+                name.clear();
+                AdminTableSupport.clearDate(from);
+                AdminTableSupport.clearDate(to);
+            });
             debounce.now();
         });
         FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Họ tên", name),
@@ -88,8 +92,15 @@ final class NewUsersView extends VBox implements AdminPage
         name.textProperty().addListener((observable, old, value) -> applyClientFilter());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
-        from.valueProperty().addListener((observable, old, value) -> debounce.now());
-        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
+        to.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(to, value, debounce));
+    }
+
+    @Override
+    public void deactivate()
+    {
+        debounce.stop();
+        load.cancel();
     }
 
     private void autoReload()
@@ -109,11 +120,13 @@ final class NewUsersView extends VBox implements AdminPage
         try
         {
             range = AdminDateRange.parse(from.getEditor().getText(), to.getEditor().getText());
+            rangeInvalid = false;
         }
         catch (DateTimeException | IllegalArgumentException exception)
         {
             load.cancel();
             lastKey = null;
+            rangeInvalid = true;
             loaded.clear();
             rows.clear();
             AdminTableSupport.showError(error, exception instanceof DateTimeException
@@ -149,6 +162,10 @@ final class NewUsersView extends VBox implements AdminPage
 
     private void applyClientFilter()
     {
+        if (rangeInvalid)
+        {
+            return;
+        }
         String query = name.getText();
         rows.setAll(loaded.stream().filter(user -> AdminFilters.contains(user.fullName(), query)).toList());
         count.setText(rows.size() + " / " + loaded.size() + " người đăng ký");

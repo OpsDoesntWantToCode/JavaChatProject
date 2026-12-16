@@ -12,6 +12,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -19,6 +20,7 @@ import javafx.stage.StageStyle;
 import javafx.util.Duration;
 import shared.ClientConfig;
 import shared.dto.UserDTO;
+import java.io.UncheckedIOException;
 
 /**
  * Ứng dụng JavaFX chính thức cho phân hệ User (Minh phụ trách)
@@ -47,7 +49,15 @@ public class UserLoginApp extends Application {
     @Override
     public void start(Stage stage) {
         this.primaryStage = stage;
-        this.socketClient = new UserSocketClient(ClientConfig.load());
+        ClientConfig config;
+        try {
+            config = ClientConfig.load();
+        } catch (IllegalArgumentException | UncheckedIOException ex) {
+            new Alert(Alert.AlertType.ERROR, "Cấu hình máy chủ không hợp lệ: " + ex.getMessage()).showAndWait();
+            Platform.exit();
+            return;
+        }
+        this.socketClient = new UserSocketClient(config);
         this.api = new UserServiceClient(socketClient);
 
         stage.initStyle(StageStyle.UNDECORATED);
@@ -89,7 +99,8 @@ public class UserLoginApp extends Application {
         if (cssUrl != null) {
             scene.getStylesheets().add(cssUrl.toExternalForm());
         } else {
-            System.err.println("WARNING: theme.css not found in classpath!");
+            java.util.logging.Logger.getLogger(UserLoginApp.class.getName())
+                    .warning("Không tìm thấy tài nguyên /user/theme.css trong classpath.");
         }
         JavaFXTheme.applySavedTheme(scene);
 

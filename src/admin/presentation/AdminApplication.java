@@ -29,7 +29,7 @@ public final class AdminApplication extends Application {
     private AdminSocketClient socket;
     private AdminServiceClient service;
     private AdminLoginDialog login;
-    private UserDTO currentAdmin;
+    private AdminMainView workspace;
     private String lastUsername;
 
     @Override
@@ -73,19 +73,31 @@ public final class AdminApplication extends Application {
     }
 
     private void onLoginSuccess(UserDTO admin) {
-        currentAdmin = admin;
         lastUsername = admin.username();
-        scene.setRoot(new AdminMainView(admin, service, this::logout));
+        workspace = new AdminMainView(admin, service, this::logout, updated -> {
+            if (updated != null && updated.username() != null) {
+                lastUsername = updated.username();
+            }
+        });
+        scene.setRoot(workspace);
     }
 
     private void logout() {
         scene.getRoot().setDisable(true);
         service.logout().whenComplete((ignored, error) ->
-                Platform.runLater(() -> showLogin("Bạn đã đăng xuất.")));
+                Platform.runLater(() -> {
+                    if (scene.getRoot() != login) {
+                        showLogin("Bạn đã đăng xuất.");
+                    }
+                }));
     }
 
     /** Về màn đăng nhập (FX thread): đóng cửa sổ con, ngắt socket, giữ sẵn username. */
     private void showLogin(String message) {
+        if (workspace != null) {
+            workspace.deactivateAll();
+            workspace = null;
+        }
         if (scene.getRoot() == login) {
             login.reset(lastUsername, message);
             return;
@@ -98,7 +110,6 @@ public final class AdminApplication extends Application {
         socket.disconnect();
         scene.setRoot(login);
         login.reset(lastUsername, message);
-        currentAdmin = null;
     }
 
     @Override

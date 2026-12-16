@@ -118,7 +118,7 @@ public class MemberAddDialog {
         HBox lblPrompt = JavaFXTheme.createFieldLabel("Nhập username thành viên", true);
 
         TextField txtInput = new TextField();
-        txtInput.setPromptText("Ví dụ: @lananh_design hoặc lan.nguyen...");
+        txtInput.setPromptText("Ví dụ: @username hoặc username...");
         txtInput.getStyleClass().add("text-field");
         txtInput.setStyle("-fx-pref-height: 42px; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 0 14px;");
 

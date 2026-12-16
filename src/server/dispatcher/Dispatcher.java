@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.function.LongFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import server.network.ClientSession;
@@ -30,6 +31,7 @@ public final class Dispatcher {
     private final Gson gson;
     private final Map<SocketAction, BiFunction<SocketRequest, ClientSession, SocketResponse>> routes =
             new ConcurrentHashMap<>();
+    private volatile LongFunction<String> sessionActiveValidator;
 
     public Dispatcher() {
         this(new Gson());
@@ -37,6 +39,15 @@ public final class Dispatcher {
 
     public Dispatcher(Gson gson) {
         this.gson = Objects.requireNonNull(gson, "gson");
+    }
+
+    public void setSessionActiveValidator(LongFunction<String> sessionActiveValidator) {
+        this.sessionActiveValidator = sessionActiveValidator;
+    }
+
+    public String validateSessionActive(long userId) {
+        LongFunction<String> validator = this.sessionActiveValidator;
+        return validator == null ? null : validator.apply(userId);
     }
 
     public void register(
@@ -79,6 +90,13 @@ public final class Dispatcher {
         }
         if (!PUBLIC_ACTIONS.contains(action) && !session.isAuthenticated()) {
             return SocketResponse.error(action, "Phiên làm việc chưa đăng nhập hoặc đã hết hạn.");
+        }
+        if (!PUBLIC_ACTIONS.contains(action) && action != SocketAction.AUTH_LOGOUT) {
+            String inactiveReason = validateSessionActive(session.userId());
+            if (inactiveReason != null) {
+                session.clear();
+                return SocketResponse.error(action, inactiveReason);
+            }
         }
         if (action.name().startsWith("ADMIN_") && !session.isAdmin()) {
             return SocketResponse.error(action, "Không có quyền truy cập chức năng quản trị.");

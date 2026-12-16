@@ -3,6 +3,7 @@ package user.network;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonSyntaxException;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.io.OutputStreamWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -49,7 +51,7 @@ public final class UserSocketClient implements AutoCloseable {
 
     private final ClientConfig config;
     private final Gson gson = new Gson();
-    private final String sessionId = UUID.randomUUID().toString();
+    private volatile String sessionId = UUID.randomUUID().toString();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "user-socket-timeout");
@@ -67,12 +69,14 @@ public final class UserSocketClient implements AutoCloseable {
     private volatile UserPushListener pushListener;
     private volatile boolean closed = false;
     private volatile boolean reconnectEnabled = false;
-    private volatile boolean reconnecting = false;
+    private volatile boolean reauthInProgress = false;
+    private final AtomicBoolean reconnecting = new AtomicBoolean(false);
     private final AtomicBoolean manualReconnectRequested = new AtomicBoolean(false);
+    private volatile Thread reconnectThread;
 
     // Thông tin đăng nhập giữ trong RAM suốt phiên để tự AUTH_LOGIN lại khi rớt mạng
     private volatile String activeUsername;
-    private volatile String activePassword;
+    private volatile char[] activePasswordChars;
 
     private record PendingRequest(SocketAction action, CompletableFuture<SocketResponse> future) {
     }
@@ -99,7 +103,7 @@ public final class UserSocketClient implements AutoCloseable {
 
     public CompletableFuture<UserDTO> authenticate(String username, String password) {
         this.activeUsername = username;
-        this.activePassword = password;
+        setActivePassword(password);
         this.reconnectEnabled = true;
         LoginRequestDTO dto = new LoginRequestDTO(username, password, "USER");
         return sendAsync(SocketAction.AUTH_LOGIN, dto).handle((resp, ex) -> {
@@ -122,17 +126,26 @@ public final class UserSocketClient implements AutoCloseable {
         });
     }
 
+    public void updateActivePassword(String newPassword) {
+        if (this.activeUsername != null && newPassword != null && !newPassword.isEmpty()) {
+            setActivePassword(newPassword);
+        }
+    }
+
     public CompletableFuture<Void> logout() {
         clearCredentials();
         this.reconnectEnabled = false;
+        interruptReconnectThread();
         if (state != ConnectionState.CONNECTED) {
-            closeTransportOnly();
+            closeTransport(this.socket, false);
+            this.sessionId = UUID.randomUUID().toString();
             updateState(ConnectionState.DISCONNECTED, null);
             return CompletableFuture.completedFuture(null);
         }
         return sendAsync(SocketAction.AUTH_LOGOUT, null)
                 .handle((resp, ex) -> {
-                    closeTransportOnly();
+                    closeTransport(this.socket, false);
+                    this.sessionId = UUID.randomUUID().toString();
                     updateState(ConnectionState.DISCONNECTED, null);
                     return null;
                 });
@@ -144,19 +157,23 @@ public final class UserSocketClient implements AutoCloseable {
                     new UserSocketException("Kết nối ứng dụng đã đóng.", true));
         }
         return CompletableFuture.supplyAsync(() -> {
-            ensureConnected();
-            return sendAndAwait(action, payloadObj);
+            ensureConnected(action);
+            return sendAndAwait(action, payloadObj, false);
         }, executor);
     }
 
     public void triggerReconnectNow() {
         manualReconnectRequested.set(true);
-        if (!reconnecting && reconnectEnabled && !closed && activeUsername != null) {
-            executor.submit(this::runReconnectLoop);
+        Thread t = this.reconnectThread;
+        if (t != null) {
+            t.interrupt();
+        }
+        if (reconnectEnabled && !closed && activeUsername != null) {
+            startReconnectLoopIfNeeded();
         }
     }
 
-    private SocketResponse sendAndAwait(SocketAction action, Object payloadObj) {
+    private SocketResponse sendAndAwait(SocketAction action, Object payloadObj, boolean allowDuringReauth) {
         JsonElement payloadTree = payloadObj == null ? null : gson.toJsonTree(payloadObj);
         String json = gson.toJson(new SocketRequest(action, sessionId, payloadTree));
         CompletableFuture<SocketResponse> future = new CompletableFuture<>();
@@ -166,9 +183,12 @@ public final class UserSocketClient implements AutoCloseable {
                 ? LONG_TIMEOUT_MS
                 : DEFAULT_TIMEOUT_MS;
 
+        final Socket usedSocket;
         synchronized (writeLock) {
             BufferedWriter w = this.writer;
-            if (w == null || state != ConnectionState.CONNECTED) {
+            usedSocket = this.socket;
+            boolean allowedState = state == ConnectionState.CONNECTED || (allowDuringReauth && reauthInProgress);
+            if (w == null || usedSocket == null || !allowedState) {
                 throw new UserSocketException("Mất kết nối tới máy chủ.", true);
             }
             pendingQueue.add(pending);
@@ -178,7 +198,7 @@ public final class UserSocketClient implements AutoCloseable {
                 w.flush();
             } catch (IOException ex) {
                 pendingQueue.remove(pending);
-                closeTransportOnly();
+                closeTransport(usedSocket, !allowDuringReauth);
                 throw new UserSocketException("Không thể gửi yêu cầu tới máy chủ.", true, ex);
             }
         }
@@ -188,7 +208,7 @@ public final class UserSocketClient implements AutoCloseable {
                 future.completeExceptionally(
                         new UserSocketException("Hết thời gian chờ phản hồi từ máy chủ.", true));
                 // Đóng socket để tránh lệch thứ tự FIFO nếu phản hồi đến muộn
-                closeTransportOnly();
+                closeTransport(usedSocket, !allowDuringReauth);
             }
         }, timeoutMs, TimeUnit.MILLISECONDS);
 
@@ -207,20 +227,37 @@ public final class UserSocketClient implements AutoCloseable {
         }
     }
 
-    private void ensureConnected() {
+    private void ensureConnected(SocketAction action) {
         if (state == ConnectionState.CONNECTED && socket != null && !socket.isClosed()) {
             return;
+        }
+        if (reauthInProgress || reconnecting.get() || state == ConnectionState.RECONNECTING) {
+            throw new UserSocketException("Đang kết nối lại máy chủ, vui lòng đợi giây lát.", true);
+        }
+        boolean publicAction = action == SocketAction.AUTH_LOGIN
+                || action == SocketAction.AUTH_REGISTER
+                || action == SocketAction.AUTH_FORGOT_PASSWORD;
+        if (!publicAction && reconnectEnabled && activeUsername != null) {
+            startReconnectLoopIfNeeded();
+            throw new UserSocketException("Đang kết nối lại máy chủ, vui lòng thử lại sau giây lát.", true);
         }
         synchronized (socketLock) {
             if (state == ConnectionState.CONNECTED && socket != null && !socket.isClosed()) {
                 return;
             }
-            connectLocked();
+            connectLocked(true);
         }
     }
 
-    private void connectLocked() {
-        updateState(ConnectionState.CONNECTING, "Đang kết nối máy chủ...");
+    private void connectLocked(boolean markConnected) {
+        closeQuietly(this.socket);
+        synchronized (writeLock) {
+            this.socket = null;
+            this.writer = null;
+        }
+        if (markConnected) {
+            updateState(ConnectionState.CONNECTING, "Đang kết nối máy chủ...");
+        }
         Socket s = new Socket();
         try {
             s.connect(new InetSocketAddress(config.host(), config.port()), config.connectTimeoutMs());
@@ -232,11 +269,16 @@ public final class UserSocketClient implements AutoCloseable {
                 this.socket = s;
                 this.writer = w;
             }
-            updateState(ConnectionState.CONNECTED, null);
+            if (markConnected) {
+                updateState(ConnectionState.CONNECTED, null);
+            }
             executor.submit(() -> readLoop(s, r));
         } catch (IOException ex) {
             closeQuietly(s);
-            updateState(ConnectionState.DISCONNECTED, "Không thể kết nối tới " + config.host() + ":" + config.port());
+            if (markConnected) {
+                updateState(ConnectionState.DISCONNECTED,
+                        "Không thể kết nối tới " + config.host() + ":" + config.port());
+            }
             throw new UserSocketException(
                     "Không thể kết nối tới máy chủ (" + config.host() + ":" + config.port() + ").", true, ex);
         }
@@ -249,41 +291,63 @@ public final class UserSocketClient implements AutoCloseable {
                 if (line.isBlank()) {
                     continue;
                 }
-                SocketResponse resp = gson.fromJson(line, SocketResponse.class);
-                if (resp == null || resp.action() == null) {
+                SocketResponse resp;
+                try {
+                    resp = gson.fromJson(line, SocketResponse.class);
+                } catch (JsonSyntaxException ex) {
+                    LOGGER.log(Level.WARNING, "Nhận JSON không hợp lệ từ server", ex);
+                    continue;
+                }
+                if (resp == null) {
+                    continue;
+                }
+                if (resp.action() == null) {
+                    PendingRequest head = pendingQueue.poll();
+                    if (head != null) {
+                        head.future().complete(resp);
+                    }
                     continue;
                 }
                 if (isPushAction(resp.action())) {
-                    handlePush(resp);
-                } else {
-                    PendingRequest req = pendingQueue.poll();
-                    if (req != null) {
-                        req.future().complete(resp);
+                    try {
+                        handlePush(resp);
+                    } catch (RuntimeException ex) {
+                        LOGGER.log(Level.WARNING, "Lỗi xử lý gói PUSH " + resp.action(), ex);
                     }
+                } else {
+                    completeMatchingPending(resp);
                 }
             }
         } catch (IOException ex) {
-            if (!closed) {
+            if (!closed && this.socket == mySocket) {
                 LOGGER.log(Level.FINE, "Ngắt luồng đọc socket: {0}", ex.getMessage());
             }
         } finally {
-            if (this.socket == mySocket) {
-                closeTransportOnly();
-                failAllPending("Mất kết nối tới máy chủ.");
-                if (!closed && reconnectEnabled && activeUsername != null) {
-                    executor.submit(this::runReconnectLoop);
-                } else {
-                    updateState(ConnectionState.DISCONNECTED, null);
-                }
+            closeTransport(mySocket, true);
+        }
+    }
+
+    private void completeMatchingPending(SocketResponse resp) {
+        PendingRequest req;
+        while ((req = pendingQueue.poll()) != null) {
+            if (req.action() == resp.action()) {
+                req.future().complete(resp);
+                return;
             }
+            req.future().completeExceptionally(
+                    new UserSocketException("Phản hồi máy chủ không khớp thứ tự yêu cầu.", true));
+        }
+    }
+
+    private void startReconnectLoopIfNeeded() {
+        if (!closed && reconnectEnabled && activeUsername != null
+                && reconnecting.compareAndSet(false, true)) {
+            executor.submit(this::runReconnectLoop);
         }
     }
 
     private void runReconnectLoop() {
-        if (reconnecting || closed || !reconnectEnabled || activeUsername == null) {
-            return;
-        }
-        reconnecting = true;
+        reconnectThread = Thread.currentThread();
         try {
             for (int attempt = 1; attempt <= MAX_RECONNECT_ATTEMPTS && !closed && reconnectEnabled; attempt++) {
                 long delay = RECONNECT_DELAYS_MS[Math.min(attempt - 1, RECONNECT_DELAYS_MS.length - 1)];
@@ -293,31 +357,50 @@ public final class UserSocketClient implements AutoCloseable {
                     try {
                         Thread.sleep(delay);
                     } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                        return;
+                        if (closed || !reconnectEnabled) {
+                            return;
+                        }
+                        // Nếu được đánh thức bởi triggerReconnectNow(), thử kết nối lại ngay
+                        if (!manualReconnectRequested.getAndSet(false)) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
                     }
                 }
                 if (closed || !reconnectEnabled || activeUsername == null) {
                     return;
                 }
                 try {
+                    String password = readActivePassword();
+                    if (password == null) {
+                        return;
+                    }
+                    Socket loginSocket;
                     synchronized (socketLock) {
-                        connectLocked();
+                        reauthInProgress = true;
+                        connectLocked(false);
+                        loginSocket = this.socket;
                     }
                     SocketResponse loginResp = sendAndAwait(
                             SocketAction.AUTH_LOGIN,
-                            new LoginRequestDTO(activeUsername, activePassword, "USER"));
+                            new LoginRequestDTO(activeUsername, password, "USER"),
+                            true);
                     if (loginResp.isSuccess()) {
-                        UserDTO refreshed = extractObject(loginResp.payload(), "user", UserDTO.class);
-                        UserPushListener listener = this.pushListener;
-                        if (listener != null) {
-                            listener.onReconnected(refreshed);
+                        reauthInProgress = false;
+                        if (this.socket == loginSocket) {
+                            updateState(ConnectionState.CONNECTED, null);
+                            UserDTO refreshed = extractObject(loginResp.payload(), "user", UserDTO.class);
+                            UserPushListener listener = this.pushListener;
+                            if (listener != null) {
+                                listener.onReconnected(refreshed);
+                            }
                         }
                         return;
                     } else {
+                        reauthInProgress = false;
                         clearCredentials();
                         reconnectEnabled = false;
-                        closeTransportOnly();
+                        closeTransport(loginSocket, false);
                         updateState(ConnectionState.DISCONNECTED, loginResp.error());
                         UserPushListener listener = this.pushListener;
                         if (listener != null) {
@@ -327,13 +410,19 @@ public final class UserSocketClient implements AutoCloseable {
                         return;
                     }
                 } catch (UserSocketException ex) {
+                    reauthInProgress = false;
+                    closeTransport(this.socket, false);
                     LOGGER.log(Level.FINE, "Reconnect lần {0} thất bại: {1}",
                             new Object[]{attempt, ex.getMessage()});
                 }
             }
-            updateState(ConnectionState.DISCONNECTED, "Không thể kết nối lại máy chủ.");
+            if (!closed && reconnectEnabled) {
+                updateState(ConnectionState.DISCONNECTED, "Không thể kết nối lại máy chủ.");
+            }
         } finally {
-            reconnecting = false;
+            reauthInProgress = false;
+            reconnectThread = null;
+            reconnecting.set(false);
         }
     }
 
@@ -376,7 +465,7 @@ public final class UserSocketClient implements AutoCloseable {
                 this.reconnectEnabled = false;
                 clearCredentials();
                 AccountLockedPushDTO locked = gson.fromJson(payload, AccountLockedPushDTO.class);
-                closeTransportOnly();
+                closeTransport(this.socket, false);
                 updateState(ConnectionState.DISCONNECTED,
                         locked != null ? locked.message() : "Tài khoản đã bị khóa.");
                 if (listener != null) {
@@ -422,17 +511,51 @@ public final class UserSocketClient implements AutoCloseable {
         }
     }
 
-    private void clearCredentials() {
-        this.activeUsername = null;
-        this.activePassword = null;
+    private synchronized void setActivePassword(String password) {
+        if (activePasswordChars != null) {
+            Arrays.fill(activePasswordChars, '\0');
+        }
+        activePasswordChars = password == null ? null : password.toCharArray();
     }
 
-    private void closeTransportOnly() {
-        synchronized (writeLock) {
-            this.writer = null;
+    private synchronized String readActivePassword() {
+        return activePasswordChars == null ? null : new String(activePasswordChars);
+    }
+
+    private synchronized void clearCredentials() {
+        this.activeUsername = null;
+        if (activePasswordChars != null) {
+            Arrays.fill(activePasswordChars, '\0');
+            activePasswordChars = null;
         }
-        closeQuietly(this.socket);
-        this.socket = null;
+    }
+
+    private void interruptReconnectThread() {
+        Thread t = this.reconnectThread;
+        if (t != null) {
+            t.interrupt();
+        }
+    }
+
+    private void closeTransport(Socket targetSocket, boolean triggerReconnectIfEnabled) {
+        Socket toClose = null;
+        synchronized (socketLock) {
+            if (targetSocket != null && this.socket != targetSocket) {
+                return;
+            }
+            toClose = this.socket;
+            this.socket = null;
+            synchronized (writeLock) {
+                this.writer = null;
+            }
+        }
+        closeQuietly(toClose);
+        failAllPending("Mất kết nối tới máy chủ.");
+        if (triggerReconnectIfEnabled && !closed && reconnectEnabled && activeUsername != null) {
+            startReconnectLoopIfNeeded();
+        } else if (!closed && !reconnecting.get() && state != ConnectionState.RECONNECTING) {
+            updateState(ConnectionState.DISCONNECTED, null);
+        }
     }
 
     private static void closeQuietly(Socket s) {
@@ -449,7 +572,8 @@ public final class UserSocketClient implements AutoCloseable {
         closed = true;
         reconnectEnabled = false;
         clearCredentials();
-        closeTransportOnly();
+        interruptReconnectThread();
+        closeTransport(this.socket, false);
         failAllPending("Ứng dụng đang đóng.");
         scheduler.shutdownNow();
         executor.shutdownNow();

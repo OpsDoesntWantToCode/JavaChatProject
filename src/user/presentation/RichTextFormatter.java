@@ -10,7 +10,7 @@ import java.util.List;
 public final class RichTextFormatter {
 
     public enum SpanType {
-        PLAIN, BOLD, ITALIC, CODE
+        PLAIN, BOLD, ITALIC, BOLD_ITALIC, CODE
     }
 
     public record TextSpan(SpanType type, String text) {}
@@ -36,6 +36,14 @@ public final class RichTextFormatter {
                     flushPlain(spans, plainBuf);
                     spans.add(new TextSpan(SpanType.CODE, text.substring(i + 1, end)));
                     i = end + 1;
+                    continue;
+                }
+            } else if (c == '*' && i + 2 < len && text.charAt(i + 1) == '*' && text.charAt(i + 2) == '*') {
+                int end = text.indexOf("***", i + 3);
+                if (end > i + 3) {
+                    flushPlain(spans, plainBuf);
+                    spans.add(new TextSpan(SpanType.BOLD_ITALIC, text.substring(i + 3, end)));
+                    i = end + 3;
                     continue;
                 }
             } else if (c == '*' && i + 1 < len && text.charAt(i + 1) == '*') {

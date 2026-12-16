@@ -199,15 +199,19 @@ public class CustomTitleBar extends HBox {
             }
         });
 
-        // 6. Hỗ trợ phím tắt F11 toàn cục để Phóng to / Khôi phục
+        // 6. Hỗ trợ phím tắt F11 toàn cục để Phóng to / Khôi phục (dọn handler khi rời Scene)
+        final javafx.event.EventHandler<KeyEvent> f11Filter = event -> {
+            if (event.getCode() == KeyCode.F11) {
+                event.consume();
+                toggleMaximize();
+            }
+        };
         sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, f11Filter);
+            }
             if (newScene != null) {
-                newScene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-                    if (event.getCode() == KeyCode.F11) {
-                        event.consume();
-                        toggleMaximize();
-                    }
-                });
+                newScene.addEventFilter(KeyEvent.KEY_PRESSED, f11Filter);
             }
         });
     }

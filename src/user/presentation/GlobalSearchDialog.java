@@ -138,7 +138,7 @@ public class GlobalSearchDialog {
 
         StackPane lblSearchIcon = JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEARCH, 16, JavaFXTheme.IconTone.ACCENT);
 
-        txtSearchInput.setPromptText("Nhập từ khóa tìm kiếm (ví dụ: database, báo cáo, họp nhóm)...");
+        txtSearchInput.setPromptText("Nhập từ khóa tìm kiếm cuộc trò chuyện hoặc tin nhắn...");
         txtSearchInput.getStyleClass().add("search-inner-input");
         txtSearchInput.setStyle("-fx-font-size: 14px;");
         HBox.setHgrow(txtSearchInput, Priority.ALWAYS);
@@ -208,7 +208,10 @@ public class GlobalSearchDialog {
         StackPane modalWrap = JavaFXTheme.wrapModalCard(root);
         Scene scene = new Scene(modalWrap);
         scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(getClass().getResource("/user/theme.css").toExternalForm());
+        java.net.URL cssUrl = getClass().getResource("/user/theme.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
         JavaFXTheme.applySavedTheme(scene);
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -232,6 +235,7 @@ public class GlobalSearchDialog {
         if (initialQuery != null && !initialQuery.trim().isEmpty()) {
             String q = initialQuery.trim();
             txtSearchInput.setText(q);
+            searchDebounce.stop();
             btnClear.setVisible(true);
             executeSearch(q);
             Platform.runLater(() -> txtSearchInput.positionCaret(q.length()));
@@ -292,21 +296,11 @@ public class GlobalSearchDialog {
         Label lblEmptyTitle = new Label("Tìm kiếm nội dung tin nhắn xuyên suốt tất cả cuộc trò chuyện");
         lblEmptyTitle.setStyle("-fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -text-normal;");
 
-        Label lblEmptyDesc = new Label("Bạn có thể thử bấm vào các từ khóa mẫu bên dưới để xem kết quả tức thì:");
+        Label lblEmptyDesc = new Label("Nhập từ khóa vào ô tìm kiếm phía trên để tra cứu tên cuộc trò chuyện và nội dung tin nhắn.");
         lblEmptyDesc.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
+        lblEmptyDesc.setWrapText(true);
 
-        HBox sampleChips = new HBox(8);
-        sampleChips.setAlignment(Pos.CENTER);
-        String[] samples = {"báo cáo", "database", "icon", "họp nhóm", "AES-GCM", "đá bóng"};
-        for (String sample : samples) {
-            Button btnSample = new Button(sample);
-            btnSample.getStyleClass().add("smart-reply-chip");
-            btnSample.setOnAction(e -> txtSearchInput.setText(sample));
-            JavaFXTheme.applyTactileButton(btnSample);
-            sampleChips.getChildren().add(btnSample);
-        }
-
-        suggestBox.getChildren().addAll(lblEmptyTitle, lblEmptyDesc, sampleChips);
+        suggestBox.getChildren().addAll(lblEmptyTitle, lblEmptyDesc);
         resultsContainer.getChildren().add(suggestBox);
     }
 
@@ -336,7 +330,9 @@ public class GlobalSearchDialog {
                 return;
             }
             if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
                 renderSearchResults(query, chatMatches, List.of());
+                lblResultSummary.setText("Không thể tìm tin nhắn trên máy chủ: " + cause.getMessage());
                 return;
             }
             renderSearchResults(query, chatMatches, hits);

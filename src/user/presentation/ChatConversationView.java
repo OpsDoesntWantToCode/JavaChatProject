@@ -103,20 +103,6 @@ public class ChatConversationView extends BorderPane {
     // =========================================================================
     // HELPER: MÀU AVATAR & CHỮ CÁI VIẾT TẮT
     // =========================================================================
-    public static String getUserAvatarColor(String name) {
-        if (name == null || name.trim().isEmpty()) return "#4E6BF2";
-        if (name.contains("Minh")) return "#3B82F6";  // Tuấn Minh: Sapphire Blue
-        if (name.contains("Hải")) return "#10B981";  // Chí Hải: Emerald Green
-        if (name.contains("Anh")) return "#EC4899";  // Lan Anh: Rose Pink
-        if (name.contains("Nam")) return "#8B5CF6";  // Hoàng Nam: Purple
-        if (name.contains("Huy")) return "#F59E0B";  // Đức Huy: Amber Orange
-        if (name.contains("AI") || name.contains("Bot")) return "#8B5CF6";
-
-        String[] palette = { "#3B82F6", "#10B981", "#EC4899", "#8B5CF6", "#F59E0B", "#06B6D4", "#6366F1" };
-        int idx = Math.abs(name.hashCode()) % palette.length;
-        return palette[idx];
-    }
-
     public static String getUserInitials(String name) {
         if (name == null || name.trim().isEmpty()) return "?";
         String[] parts = name.trim().split("\\s+");
@@ -253,6 +239,7 @@ public class ChatConversationView extends BorderPane {
     private Runnable onToggleSidebar;
     private Consumer<String> onTriggerGlobalSearch;
     private Consumer<Long> onDirectMessagesChanged;
+    private Consumer<GroupMessageDTO> onGroupMessageSent;
     private Consumer<List<SharedMediaItem>> onSharedMediaChanged;
     private Consumer<Long> onOpenDirectByUserId;
     private Consumer<Long> onBlockUserById;
@@ -647,6 +634,19 @@ public class ChatConversationView extends BorderPane {
             updateMatchDisplayAndNavigate();
         } else {
             lblSearchCount.setText("0/0");
+            if (currentKey != null && !currentKey.group() && hasMoreHistory) {
+                ConversationKey expectedKey = this.currentKey;
+                String rawKw = keyword.trim();
+                api.searchDmLocal(expectedKey.id(), rawKw, 50).whenComplete((hits, ex) -> Platform.runLater(() -> {
+                    if (ex != null || hits == null || hits.isEmpty() || !expectedKey.equals(this.currentKey)) {
+                        return;
+                    }
+                    if (!rawKw.equalsIgnoreCase(txtSearchBox.getText().trim())) {
+                        return;
+                    }
+                    loadOlderUntilFound(expectedKey, hits.get(0).id(), 5);
+                }));
+            }
         }
     }
 
@@ -900,8 +900,12 @@ public class ChatConversationView extends BorderPane {
                 JavaFXTheme.showInfoAlert(ownerStage, "Không thể xóa tin nhắn", null, cause.getMessage());
                 return;
             }
+            if (currentKey == null || currentKey.group() || currentKey.id() != partnerId) {
+                return;
+            }
             messagesList.removeAll(selected);
             setMultiSelectMode(false);
+            notifySharedMediaChanged();
             if (onDirectMessagesChanged != null) {
                 onDirectMessagesChanged.accept(partnerId);
             }
@@ -1068,6 +1072,8 @@ public class ChatConversationView extends BorderPane {
         btnAiToggle.setOnAction(e -> toggleAiSmartReplies());
         JavaFXTheme.applyTactileButton(btnAiToggle);
 
+        txtMessageInput.setId("e2e-chat-input");
+        btnSend.setId("e2e-chat-send");
         btnSend.getStyleClass().setAll("btn-composer-send");
         btnSend.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SEND, 14, JavaFXTheme.IconTone.ON_ACCENT));
         btnSend.setGraphicTextGap(6);
@@ -1382,7 +1388,10 @@ public class ChatConversationView extends BorderPane {
         int start = Math.max(0, messagesList.size() - 6);
         for (int i = start; i < messagesList.size(); i++) {
             MessageItem m = messagesList.get(i);
-            ctx.append(m.getSenderName()).append(": ").append(m.getContent()).append('\n');
+            String preview = RichMessageCodec.toPreviewText(m.getContent());
+            if (!preview.isBlank()) {
+                ctx.append(m.getSenderName()).append(": ").append(preview).append('\n');
+            }
         }
         String contextStr = ctx.toString().trim();
 
@@ -1450,6 +1459,9 @@ public class ChatConversationView extends BorderPane {
                 if (idx >= 0) {
                     messagesList.set(idx, toMessageItem(dto));
                 }
+                if (onGroupMessageSent != null) {
+                    onGroupMessageSent.accept(dto);
+                }
             }));
         } else {
             api.sendDirectMessage(sentKey.id(), msg).whenComplete((dto, ex) -> Platform.runLater(() -> {
@@ -1512,6 +1524,17 @@ public class ChatConversationView extends BorderPane {
         e2eeBannerContainer.setManaged(false);
     }
 
+    public void setPreviewGroupHeader(GroupDTO group) {
+        if (group == null) return;
+        this.currentKey = ConversationKey.group(group.id());
+        this.currentPartner = null;
+        updateGroupHeader(group);
+        btnToggleMulti.setVisible(false);
+        btnToggleMulti.setManaged(false);
+        btnReportSpam.setVisible(false);
+        btnReportSpam.setManaged(false);
+    }
+
     public void loadDirectConversation(UserDTO partner, Long jumpToMsgId) {
         if (partner == null) return;
         this.currentKey = ConversationKey.direct(partner.id());
@@ -1520,6 +1543,12 @@ public class ChatConversationView extends BorderPane {
         this.oldestMessageId = null;
         this.hasMoreHistory = false;
         messagesList.clear();
+        clearPendingReply();
+        clearPendingImage();
+        txtMessageInput.clear();
+        aiResultRow.setVisible(false);
+        aiResultRow.setManaged(false);
+        notifySharedMediaChanged();
         closeSearchBar();
         setMultiSelectMode(false);
         updateLoadOlderButton();
@@ -1552,7 +1581,12 @@ public class ChatConversationView extends BorderPane {
 
         ConversationKey expectedKey = this.currentKey;
         api.getDmHistory(partner.id(), 100, null).whenComplete((list, ex) -> Platform.runLater(() -> {
-            if (!expectedKey.equals(this.currentKey) || ex != null) return;
+            if (!expectedKey.equals(this.currentKey)) return;
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(ownerStage, "Không thể tải lịch sử chat", null, cause.getMessage());
+                return;
+            }
             for (DirectMessageDTO dto : list) {
                 addMessageInternal(toMessageItem(dto));
             }
@@ -1562,7 +1596,9 @@ public class ChatConversationView extends BorderPane {
             }
             updateLoadOlderButton();
             if (jumpToMsgId != null) {
-                highlightAndScrollToMessage(String.valueOf(jumpToMsgId));
+                if (!highlightAndScrollToMessage(String.valueOf(jumpToMsgId)) && hasMoreHistory) {
+                    loadOlderUntilFound(expectedKey, jumpToMsgId, 5);
+                }
             } else if (!messagesList.isEmpty()) {
                 messageListView.scrollTo(messagesList.size() - 1);
             }
@@ -1578,6 +1614,12 @@ public class ChatConversationView extends BorderPane {
         this.oldestMessageId = null;
         this.hasMoreHistory = false;
         messagesList.clear();
+        clearPendingReply();
+        clearPendingImage();
+        txtMessageInput.clear();
+        aiResultRow.setVisible(false);
+        aiResultRow.setManaged(false);
+        notifySharedMediaChanged();
         closeSearchBar();
         setMultiSelectMode(false);
         updateLoadOlderButton();
@@ -1590,7 +1632,12 @@ public class ChatConversationView extends BorderPane {
 
         ConversationKey expectedKey = this.currentKey;
         api.getGroupHistory(group.id(), 100, null).whenComplete((list, ex) -> Platform.runLater(() -> {
-            if (!expectedKey.equals(this.currentKey) || ex != null) return;
+            if (!expectedKey.equals(this.currentKey)) return;
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                JavaFXTheme.showInfoAlert(ownerStage, "Không thể tải tin nhắn nhóm", null, cause.getMessage());
+                return;
+            }
             for (GroupMessageDTO dto : list) {
                 addMessageInternal(toMessageItem(dto));
             }
@@ -1600,11 +1647,37 @@ public class ChatConversationView extends BorderPane {
             }
             updateLoadOlderButton();
             if (jumpToMsgId != null) {
-                highlightAndScrollToMessage(String.valueOf(jumpToMsgId));
+                if (!highlightAndScrollToMessage(String.valueOf(jumpToMsgId)) && hasMoreHistory) {
+                    loadOlderUntilFound(expectedKey, jumpToMsgId, 5);
+                }
             } else if (!messagesList.isEmpty()) {
                 messageListView.scrollTo(messagesList.size() - 1);
             }
         }));
+    }
+
+    private void loadOlderUntilFound(ConversationKey expectedKey, long targetMsgId, int remainingPages) {
+        if (remainingPages <= 0 || !hasMoreHistory || oldestMessageId == null || !expectedKey.equals(this.currentKey)) {
+            return;
+        }
+        Long cursor = this.oldestMessageId;
+        if (expectedKey.group()) {
+            api.getGroupHistory(expectedKey.id(), 100, cursor).whenComplete((list, ex) -> Platform.runLater(() -> {
+                if (!expectedKey.equals(this.currentKey) || ex != null || list == null || list.isEmpty()) return;
+                prependGroupMessages(list);
+                if (!highlightAndScrollToMessage(String.valueOf(targetMsgId)) && hasMoreHistory) {
+                    loadOlderUntilFound(expectedKey, targetMsgId, remainingPages - 1);
+                }
+            }));
+        } else {
+            api.getDmHistory(expectedKey.id(), 100, cursor).whenComplete((list, ex) -> Platform.runLater(() -> {
+                if (!expectedKey.equals(this.currentKey) || ex != null || list == null || list.isEmpty()) return;
+                prependDirectMessages(list);
+                if (!highlightAndScrollToMessage(String.valueOf(targetMsgId)) && hasMoreHistory) {
+                    loadOlderUntilFound(expectedKey, targetMsgId, remainingPages - 1);
+                }
+            }));
+        }
     }
 
     public void updateGroupHeader(GroupDTO group) {
@@ -1834,6 +1907,9 @@ public class ChatConversationView extends BorderPane {
     public void setOnTriggerGlobalSearch(java.util.function.Consumer<String> onTriggerGlobalSearch) {
         this.onTriggerGlobalSearch = onTriggerGlobalSearch;
     }
+    public void setOnGroupMessageSent(Consumer<GroupMessageDTO> onGroupMessageSent) {
+        this.onGroupMessageSent = onGroupMessageSent;
+    }
     public void setOnOpenDirectByUserId(Consumer<Long> onOpenDirectByUserId) {
         this.onOpenDirectByUserId = onOpenDirectByUserId;
     }
@@ -1891,6 +1967,12 @@ public class ChatConversationView extends BorderPane {
 
     public void clearHistory() {
         messagesList.clear();
+        oldestMessageId = null;
+        hasMoreHistory = false;
+        updateLoadOlderButton();
+        closeSearchBar();
+        setMultiSelectMode(false);
+        notifySharedMediaChanged();
     }
 
     // =========================================================================
@@ -2002,7 +2084,8 @@ public class ChatConversationView extends BorderPane {
             mAskAi.setGraphic(JavaFXTheme.createVectorIcon(JavaFXTheme.SVG_SPARKLES, 14, JavaFXTheme.IconTone.AI));
             mAskAi.setOnAction(e -> {
                 if (getItem() != null) {
-                    requestAiSuggestion("Gợi ý trả lời", "Tin nhắn cần trả lời: \"" + getItem().getContent() + "\"");
+                    String preview = RichMessageCodec.toPreviewText(getItem().getContent());
+                    requestAiSuggestion("Gợi ý trả lời", "Tin nhắn cần trả lời: \"" + preview + "\"");
                 }
             });
 
@@ -2036,11 +2119,17 @@ public class ChatConversationView extends BorderPane {
                     long msgId = Long.parseLong(target.getId());
                     long partnerId = currentKey.id();
                     api.hideDmMessages(partnerId, List.of(msgId)).whenComplete((count, ex) -> Platform.runLater(() -> {
-                        if (ex == null) {
+                        if (ex != null) {
+                            Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                            JavaFXTheme.showInfoAlert(ownerStage, "Không thể xóa tin nhắn", null, cause.getMessage());
+                            return;
+                        }
+                        if (currentKey != null && !currentKey.group() && currentKey.id() == partnerId) {
                             messagesList.remove(target);
-                            if (onDirectMessagesChanged != null) {
-                                onDirectMessagesChanged.accept(partnerId);
-                            }
+                            notifySharedMediaChanged();
+                        }
+                        if (onDirectMessagesChanged != null) {
+                            onDirectMessagesChanged.accept(partnerId);
                         }
                     }));
                 } catch (NumberFormatException ignored) {
@@ -2048,7 +2137,7 @@ public class ChatConversationView extends BorderPane {
             });
 
             SeparatorMenuItem dmSep = new SeparatorMenuItem();
-            contextMenu.setOnShowing(e -> {
+            contextMenu.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, e -> {
                 boolean isDm = currentKey != null && !currentKey.group();
                 dmSep.setVisible(isDm);
                 mSelectMode.setVisible(isDm);
@@ -2061,24 +2150,25 @@ public class ChatConversationView extends BorderPane {
 
         @Override
         protected void updateItem(MessageItem item, boolean empty) {
-            super.updateItem(item, empty);
-
-            if (highlightListener != null && getItem() != null) {
-                getItem().highlightIntensityProperty().removeListener(highlightListener);
+            MessageItem oldItem = getItem();
+            if (highlightListener != null && oldItem != null) {
+                oldItem.highlightIntensityProperty().removeListener(highlightListener);
                 highlightListener = null;
             }
-            if (selectedListener != null && getItem() != null) {
-                getItem().selectedProperty().removeListener(selectedListener);
+            if (selectedListener != null && oldItem != null) {
+                oldItem.selectedProperty().removeListener(selectedListener);
                 selectedListener = null;
             }
-            if (deliveryListener != null && getItem() != null) {
-                getItem().deliveryStatusProperty().removeListener(deliveryListener);
+            if (deliveryListener != null && oldItem != null) {
+                oldItem.deliveryStatusProperty().removeListener(deliveryListener);
                 deliveryListener = null;
             }
-            if (readerListener != null && getItem() != null) {
-                getItem().getReaders().removeListener(readerListener);
+            if (readerListener != null && oldItem != null) {
+                oldItem.getReaders().removeListener(readerListener);
                 readerListener = null;
             }
+
+            super.updateItem(item, empty);
 
             if (empty || item == null) {
                 setText(null);
@@ -2317,23 +2407,31 @@ public class ChatConversationView extends BorderPane {
         }
 
         private javafx.scene.Node buildInlineImageNode(MessageItem item, ImagePayload imgPayload) {
+            byte[] rawBytes = ImageAttachmentCodec.decodeBytes(imgPayload);
+            if (rawBytes.length == 0) {
+                Label invalid = new Label("[Ảnh không hợp lệ]");
+                invalid.setStyle("-fx-font-size: 12px; -fx-text-fill: -text-muted;");
+                return invalid;
+            }
             Image fxImg = imageCache.computeIfAbsent(item.getId(), k ->
-                    new Image(new ByteArrayInputStream(ImageAttachmentCodec.decodeBytes(imgPayload))));
+                    new Image(new ByteArrayInputStream(rawBytes)));
             ImageView iv = new ImageView(fxImg);
             iv.setPreserveRatio(true);
             iv.setSmooth(true);
             double fitW = Math.min(260, Math.max(140, imgPayload.width()));
             iv.setFitWidth(fitW);
-            double fitH = (imgPayload.width() > 0 && imgPayload.height() > 0)
+            double rawFitH = (imgPayload.width() > 0 && imgPayload.height() > 0)
                     ? fitW * imgPayload.height() / (double) imgPayload.width()
                     : fitW * 0.65;
+            double fitH = Math.min(360, Math.max(60, rawFitH));
+            iv.setFitHeight(fitH);
             javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(fitW, fitH);
             clip.setArcWidth(20);
             clip.setArcHeight(20);
             iv.layoutBoundsProperty().addListener((obs, ov, nb) -> {
                 if (nb != null && nb.getWidth() > 0 && nb.getHeight() > 0) {
-                    clip.setWidth(nb.getWidth());
-                    clip.setHeight(nb.getHeight());
+                    clip.setWidth(Math.min(260, nb.getWidth()));
+                    clip.setHeight(Math.min(360, nb.getHeight()));
                 }
             });
             iv.setClip(clip);
@@ -2397,6 +2495,7 @@ public class ChatConversationView extends BorderPane {
             switch (type) {
                 case BOLD -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-weight: bold; -fx-font-size: " + fs + "px;" + extraWeight);
                 case ITALIC -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-style: italic; -fx-font-size: " + fs + "px;" + extraWeight);
+                case BOLD_ITALIC -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-weight: bold; -fx-font-style: italic; -fx-font-size: " + fs + "px;" + extraWeight);
                 case CODE -> t.setStyle("-fx-fill: " + codeColor + "; -fx-font-family: 'Consolas', monospace; -fx-font-size: " + (fs - 1.0) + "px;" + extraWeight);
                 default -> t.setStyle("-fx-fill: " + baseColor + "; -fx-font-size: " + fs + "px;" + extraWeight);
             }

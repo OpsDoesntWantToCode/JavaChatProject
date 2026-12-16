@@ -50,6 +50,7 @@ public final class AdminSocketClient implements AutoCloseable {
     private final String sessionId = UUID.randomUUID().toString();
     private final Gson gson = new Gson();
     private final Object lock = new Object();
+    private final Object connectLock = new Object();
     private final List<Pending> queue = new ArrayList<>();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -62,6 +63,7 @@ public final class AdminSocketClient implements AutoCloseable {
     private Socket socket;
     private BufferedWriter writer;
     private long connectionId;
+    private long authenticatedConnectionId = -1;
     private long lockedConnectionId = -1;
     private boolean closed;
 
@@ -102,12 +104,16 @@ public final class AdminSocketClient implements AutoCloseable {
     private void doSend(SocketAction action, Object payload, CompletableFuture<SocketResponse> future) {
         Pending pending;
         long id;
-        synchronized (lock) {
-            if (closed) {
-                future.completeExceptionally(new AdminClientException(MSG_LOST, true));
-                return;
+        synchronized (connectLock) {
+            boolean needConnect;
+            synchronized (lock) {
+                if (closed) {
+                    future.completeExceptionally(new AdminClientException(MSG_LOST, true));
+                    return;
+                }
+                needConnect = socket == null;
             }
-            if (socket == null) {
+            if (needConnect) {
                 if (action != SocketAction.AUTH_LOGIN) {
                     future.completeExceptionally(new AdminClientException(MSG_LOST, true));
                     return;
@@ -116,19 +122,29 @@ public final class AdminSocketClient implements AutoCloseable {
                     return;
                 }
             }
-            id = connectionId;
-            pending = new Pending(action, future, id);
-            queue.add(pending);
-            try {
-                JsonElement tree = payload == null ? null : gson.toJsonTree(payload);
-                writer.write(gson.toJson(new SocketRequest(action, sessionId, tree)));
-                writer.write('\n');
-                writer.flush();
-            } catch (IOException | RuntimeException ex) {
-                LOGGER.log(Level.WARNING, "Gửi {0} thất bại: {1}",
-                        new Object[] {action, ex.getClass().getSimpleName()});
-                queue.remove(pending);
-                future.completeExceptionally(new AdminClientException(MSG_LOST, true));
+            boolean writeFailed = false;
+            synchronized (lock) {
+                if (closed || socket == null || writer == null) {
+                    future.completeExceptionally(new AdminClientException(MSG_LOST, true));
+                    return;
+                }
+                id = connectionId;
+                pending = new Pending(action, future, id);
+                queue.add(pending);
+                try {
+                    JsonElement tree = payload == null ? null : gson.toJsonTree(payload);
+                    writer.write(gson.toJson(new SocketRequest(action, sessionId, tree)));
+                    writer.write('\n');
+                    writer.flush();
+                } catch (IOException | RuntimeException ex) {
+                    LOGGER.log(Level.WARNING, "Gửi {0} thất bại: {1}",
+                            new Object[] {action, ex.getClass().getSimpleName()});
+                    queue.remove(pending);
+                    future.completeExceptionally(new AdminClientException(MSG_LOST, true));
+                    writeFailed = true;
+                }
+            }
+            if (writeFailed) {
                 closeConnection(id, true);
                 return;
             }
@@ -136,21 +152,31 @@ public final class AdminSocketClient implements AutoCloseable {
         timer.schedule(() -> onTimeout(pending), requestTimeout.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    /** Gọi trong {@code lock}. Trả {@code false} và hoàn tất future lỗi nếu không kết nối được. */
+    /** Thực hiện TCP connect ngoài {@code lock} để không làm treo UI khi đang đóng ứng dụng. */
     private boolean connect(CompletableFuture<SocketResponse> future) {
         Socket s = new Socket();
         try {
             s.connect(new InetSocketAddress(config.host(), config.port()), config.connectTimeoutMs());
             s.setTcpNoDelay(true);
             BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
-            writer = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
-            socket = s;
-            long id = ++connectionId;
+            BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8));
+            long id;
+            synchronized (lock) {
+                if (closed) {
+                    closeQuietly(s);
+                    future.completeExceptionally(new AdminClientException(MSG_LOST, true));
+                    return false;
+                }
+                closeQuietly(socket);
+                writer = newWriter;
+                socket = s;
+                id = ++connectionId;
+                authenticatedConnectionId = -1;
+            }
             executor.execute(() -> readLoop(id, reader));
             return true;
         } catch (IOException | RuntimeException ex) {
             closeQuietly(s);
-            writer = null;
             future.completeExceptionally(new AdminClientException(
                     "Không thể kết nối tới máy chủ (" + config.host() + ":" + config.port() + ").", true));
             return false;
@@ -215,6 +241,19 @@ public final class AdminSocketClient implements AutoCloseable {
             closeConnection(id, true);
             return false;
         }
+        if (pending.action() == SocketAction.AUTH_LOGIN) {
+            if (resp.isSuccess()) {
+                synchronized (lock) {
+                    if (id == connectionId) {
+                        authenticatedConnectionId = id;
+                    }
+                }
+            } else {
+                pending.future().complete(resp);
+                closeConnection(id, false);
+                return false;
+            }
+        }
         pending.future().complete(resp);
         return true;
     }
@@ -252,20 +291,19 @@ public final class AdminSocketClient implements AutoCloseable {
     }
 
     private void onTimeout(Pending pending) {
-        if (pending.future().isDone()) {
+        if (!pending.future().completeExceptionally(new AdminClientException(MSG_TIMEOUT, true))) {
             return;
         }
-        pending.future().completeExceptionally(new AdminClientException(MSG_TIMEOUT, true));
         closeConnection(pending.connectionId(), true);
     }
 
     /**
      * Đóng kết nối {@code id} nếu còn hiệu lực; mọi request đang chờ thất bại. {@code notify = true}
-     * gọi {@code onConnectionLost} một lần (trừ khi đã báo khóa).
+     * gọi {@code onConnectionLost} một lần nếu phiên đã đăng nhập (trừ khi đã báo khóa).
      */
     private void closeConnection(long id, boolean notify) {
         List<Pending> failed;
-        boolean locked;
+        boolean shouldNotify;
         synchronized (lock) {
             if (id != connectionId || socket == null) {
                 return;
@@ -275,13 +313,13 @@ public final class AdminSocketClient implements AutoCloseable {
             writer = null;
             failed = new ArrayList<>(queue);
             queue.clear();
-            locked = lockedConnectionId == id;
+            shouldNotify = notify && lockedConnectionId != id && authenticatedConnectionId == id;
         }
         for (Pending p : failed) {
             p.future().completeExceptionally(new AdminClientException(MSG_LOST, true));
         }
         AdminConnectionListener l = listener;
-        if (notify && !locked && l != null) {
+        if (shouldNotify && l != null) {
             try {
                 l.onConnectionLost(MSG_LOST_NOTICE);
             } catch (RuntimeException ex) {
@@ -310,6 +348,9 @@ public final class AdminSocketClient implements AutoCloseable {
     }
 
     private static void closeQuietly(Socket s) {
+        if (s == null) {
+            return;
+        }
         try {
             s.close();
         } catch (IOException ignored) {

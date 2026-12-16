@@ -43,19 +43,19 @@ public class UserDirectDrawer extends VBox {
     private final Runnable onBlockUser;
 
     private final Circle avatarCircle = new Circle(32, Color.web("#4E6BF2"));
-    private final Label lblInitials = new Label("CH");
+    private final Label lblInitials = new Label("?");
     private final Circle statusDot = new Circle(6, Color.web("#23A55A"));
-    private final Label lblFullName = new Label("Lưu Chí Hải");
-    private final Label lblUsername = new Label("@chihai_2026");
-    private final Label lblStatusText = new Label("● Đang hoạt động");
+    private final Label lblFullName = new Label("Người dùng");
+    private final Label lblUsername = new Label("@username");
+    private final Label lblStatusText = new Label("● Ngoại tuyến");
 
-    private final Label lblEmailVal = new Label("Email: chihai@student.fit.hcmus.edu.vn");
-    private final Label lblRoleVal = new Label("Địa chỉ: TP.HCM");
+    private final Label lblEmailVal = new Label("Email: —");
+    private final Label lblRoleVal = new Label("Địa chỉ: —");
     private final VBox mediaSection = new VBox(8);
     private final Label lblMediaHeader = new Label("ẢNH ĐÃ CHIA SẺ (0)");
     private final TilePane mediaGrid = new TilePane(6, 6);
-    private String lastDisplayName = "Lưu Chí Hải";
-    private boolean lastOnline = true;
+    private String lastDisplayName = "Người dùng";
+    private boolean lastOnline = false;
 
     public UserDirectDrawer(Stage primaryStage, Runnable onClose, Runnable onReportSpam, Runnable onClearHistory, Runnable onBlockUser) {
         this.primaryStage = primaryStage;
@@ -234,6 +234,9 @@ public class UserDirectDrawer extends VBox {
         for (int i = 0; i < limit; i++) {
             SharedMediaItem item = items.get(i);
             byte[] bytes = ImageAttachmentCodec.decodeBytes(item.image());
+            if (bytes.length == 0) {
+                continue;
+            }
             ImageView iv = JavaFXTheme.createSquareThumbnail(new Image(new ByteArrayInputStream(bytes)), 60, 8);
 
             Button thumbBtn = new Button();
@@ -241,7 +244,7 @@ public class UserDirectDrawer extends VBox {
             thumbBtn.getStyleClass().add("media-thumb-btn");
             thumbBtn.setOnAction(e -> new ImageLightboxDialog(
                     primaryStage, item.image(), item.senderName(), item.timestamp()).show());
-            Tooltip.install(thumbBtn, new Tooltip(item.image().fileName()));
+            Tooltip.install(thumbBtn, new Tooltip(ImageAttachmentCodec.sanitizeFileName(item.image().fileName())));
             mediaGrid.getChildren().add(thumbBtn);
         }
         mediaSection.setVisible(true);

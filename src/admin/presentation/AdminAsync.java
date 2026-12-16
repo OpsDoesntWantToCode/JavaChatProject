@@ -60,6 +60,7 @@ final class AdminAsync {
     static final class Debouncer {
         private final PauseTransition pause = new PauseTransition(Duration.millis(300));
         private final Runnable action;
+        private boolean suppressed;
 
         Debouncer(Runnable action) {
             this.action = action;
@@ -67,12 +68,30 @@ final class AdminAsync {
         }
 
         void trigger() {
-            pause.playFromStart();
+            if (!suppressed) {
+                pause.playFromStart();
+            }
         }
 
         void now() {
+            if (!suppressed) {
+                pause.stop();
+                action.run();
+            }
+        }
+
+        void stop() {
             pause.stop();
-            action.run();
+        }
+
+        void suppressDuring(Runnable updates) {
+            boolean prev = suppressed;
+            suppressed = true;
+            try {
+                updates.run();
+            } finally {
+                suppressed = prev;
+            }
         }
     }
 }

@@ -37,7 +37,8 @@ public final class ImageLightboxDialog {
         }
         stage.initModality(Modality.APPLICATION_MODAL);
         stage.initStyle(StageStyle.TRANSPARENT);
-        stage.setTitle(payload.fileName());
+        String safeTitle = ImageAttachmentCodec.sanitizeFileName(payload.fileName());
+        stage.setTitle(safeTitle);
 
         VBox root = new VBox(0);
         root.getStyleClass().add("lightbox-card");
@@ -164,7 +165,7 @@ public final class ImageLightboxDialog {
     private void handleSave(ImagePayload payload) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Lưu hình ảnh");
-        String defaultName = payload.fileName() != null && !payload.fileName().isBlank() ? payload.fileName() : "image.jpg";
+        String defaultName = ImageAttachmentCodec.sanitizeFileName(payload.fileName());
         if (!defaultName.toLowerCase().endsWith(".jpg") && !defaultName.toLowerCase().endsWith(".jpeg")) {
             defaultName = defaultName + ".jpg";
         }

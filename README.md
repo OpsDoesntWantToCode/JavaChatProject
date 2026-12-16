@@ -2,7 +2,7 @@
 
 Dự án **Java Chat System** phục vụ đồ án cuối kỳ môn *Lập trình ứng dụng Java* (Java 21 LTS, JavaFX 21 + CSS, PostgreSQL 16+, TCP Socket thuần + Gson).
 
-- **Trạng thái hiện tại:** Hoàn thành Mốc 20% (Giao diện JavaFX 21 cho Admin/User + CSDL PostgreSQL 13 bảng) và **đã setup cấu trúc chuẩn bị cho Mốc 80%**.
+- **Trạng thái hiện tại:** Đã hoàn thành Mốc 20% và triển khai đầy đủ Backend TCP Socket, kết nối Client Admin/User, đóng gói 3 Fat JAR cùng bộ kiểm thử đơn vị, tích hợp DB và E2E.
 
 ---
 
@@ -40,9 +40,9 @@ JavaChatProject/
 ├── src/
 │   ├── admin/                    # Phân hệ Quản trị JavaFX 21 (Hải)
 │   ├── user/                     # Phân hệ Người dùng JavaFX 21 (Minh)
-│   ├── server/                   # Máy chủ Backend TCP Socket (Sở hữu chung — đang chuẩn bị Mốc 80%)
+│   ├── server/                   # Máy chủ Backend TCP Socket (Sở hữu chung)
 │   └── shared/                   # Giao thức JSON & DTO records dùng chung (Sở hữu chung — cấm javafx.*)
-├── test/                         # Kiểm thử tự động JUnit 5 (Chuẩn bị Mốc 80%)
+├── test/                         # Kiểm thử tự động JUnit 5 & E2E
 ├── release/                      # Thư mục xuất Server.jar, Admin.jar, User.jar & cấu hình chạy
 ├── script/
 │   ├── database.sql              # DDL PostgreSQL tạo 13 bảng sạch từ DB rỗng

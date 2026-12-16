@@ -2,6 +2,7 @@ package admin.presentation;
 
 import admin.network.AdminServiceClient;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import javafx.event.ActionEvent;
@@ -51,7 +52,11 @@ final class UserEditDialog extends Dialog<UserDTO> {
                 return AdminDateRange.format(value);
             }
             @Override public LocalDate fromString(String value) {
-                return AdminDateRange.parseDate(value);
+                try {
+                    return AdminDateRange.parseDate(value);
+                } catch (DateTimeException ex) {
+                    return dob.getValue();
+                }
             }
         });
         dob.setId("profile-dob");
@@ -133,7 +138,11 @@ final class UserEditDialog extends Dialog<UserDTO> {
             return;
         }
         AdminAsync.Latest save = new AdminAsync.Latest(body);
-        setOnHidden(event -> save.cancel());
+        setOnHidden(event -> {
+            save.cancel();
+            password.clear();
+            confirm.clear();
+        });
         ButtonType saveType = new ButtonType("Lưu", ButtonBar.ButtonData.OK_DONE);
         getDialogPane().getButtonTypes().add(saveType);
         Button saveButton = (Button) getDialogPane().lookupButton(saveType);
@@ -147,7 +156,7 @@ final class UserEditDialog extends Dialog<UserDTO> {
             }
             try {
                 LocalDate birth = dob.getEditor().getText().isBlank() ? null
-                        : dob.getConverter().fromString(dob.getEditor().getText());
+                        : AdminDateRange.parseDate(dob.getEditor().getText());
                 dob.setValue(birth);
                 String pass = password.getText();
                 if (creating && (pass.isEmpty() || !pass.equals(confirm.getText()))) {

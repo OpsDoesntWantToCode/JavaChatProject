@@ -66,8 +66,8 @@ class UserRequestHandlerTest {
 
         ClientSession unauth = new ClientSession();
         for (SocketAction action : userAuthActions) {
-            SocketResponse res = dispatcher.dispatch(new SocketRequest(action, "s1", null), unauth);
-            assertNotEquals("Chức năng chưa được hỗ trợ trên máy chủ.", res.error(),
+            SocketResponse unauthRes = dispatcher.dispatch(new SocketRequest(action, "s1", null), unauth);
+            assertNotEquals("Chức năng chưa được hỗ trợ trên máy chủ.", unauthRes.error(),
                     "Action chưa được đăng ký: " + action);
         }
 
@@ -76,6 +76,33 @@ class UserRequestHandlerTest {
                 new SocketRequest(SocketAction.DM_CONVERSATION_LIST, "s1", null), unauth);
         assertFalse(blocked.isSuccess());
         assertEquals("Phiên làm việc chưa đăng nhập hoặc đã hết hạn.", blocked.error());
+
+        // Malformed payload hoặc action chưa có DB thật vẫn phải trả JSON ERROR gọn gàng, không rò stack trace
+        ClientSession malformedSession = new ClientSession();
+        malformedSession.bindUser(1L, "testuser", "USER", "s1");
+        dispatcher.setSessionActiveValidator(id -> null);
+        SocketResponse badPayload = dispatcher.dispatch(
+                new SocketRequest(SocketAction.DM_SEND, "s1", com.google.gson.JsonParser.parseString("\"not-an-object\"")),
+                malformedSession);
+        assertFalse(badPayload.isSuccess());
+        assertFalse(badPayload.error().contains("Exception"));
+
+        SocketResponse badJsonRaw = new com.google.gson.Gson().fromJson(
+                dispatcher.dispatchJson("{not-json", malformedSession), SocketResponse.class);
+        assertFalse(badJsonRaw.isSuccess());
+        assertEquals("Định dạng JSON không hợp lệ.", badJsonRaw.error());
+
+        // Khi sessionActiveValidator vượt qua (mock), toàn bộ 35 route đều phải tồn tại trong Dispatcher
+        dispatcher.setSessionActiveValidator(id -> null);
+        for (SocketAction action : userAuthActions) {
+            ClientSession authed = new ClientSession();
+            authed.bindUser(1L, "testuser", "USER", "s1");
+            SocketResponse authedRes = dispatcher.dispatch(new SocketRequest(action, "s1", null), authed);
+            assertNotEquals("Chức năng chưa được hỗ trợ trên máy chủ.", authedRes.error(),
+                    "Route chưa được đăng ký cho phiên đã đăng nhập: " + action);
+            assertNotEquals("Phiên làm việc chưa đăng nhập hoặc đã hết hạn.", authedRes.error(),
+                    "Phiên đã đăng nhập bị từ chối oan tại Dispatcher: " + action);
+        }
     }
 
     @Test

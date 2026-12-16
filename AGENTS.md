@@ -37,7 +37,7 @@
   ```powershell
   mvn clean compile
   ```
-- **Đóng gói file JAR:**
+- **Đóng gói 3 Fat JAR (`target/Server.jar`, `target/Admin.jar`, `target/User.jar`):**
   ```powershell
   mvn clean package
   ```
@@ -47,11 +47,11 @@
   ```
 - **Chạy ứng dụng Admin (Giao diện quản trị):**
   ```powershell
-  mvn compile exec:java -Dexec.mainClass="admin.AdminLauncher"
+  java -jar target/Admin.jar
   ```
 - **Chạy Máy chủ Backend (Server):**
   ```powershell
-  mvn compile exec:java -Dexec.mainClass="server.ServerApplication"
+  java -jar target/Server.jar
   ```
 - **Chạy toàn bộ kiểm thử:**
   ```powershell
@@ -97,7 +97,7 @@
 - **Quy ước Đặt tên (Naming Conventions):**
   - **Packages:** `lowercase` phân cách bằng dấu chấm (`server.service`, `server.dao`, `shared.dto`).
   - **Classes / Records:** `PascalCase` kèm hậu tố chức năng (`ClientHandler`, `ChatService`, `UserDAO`, `LoginRequestDTO`).
-  - **Socket Actions:** `UPPER_SNAKE_CASE` (`AUTH_LOGIN`, `CHAT_SEND_DM`, `ACCOUNT_LOCKED`).
+  - **Socket Actions:** `UPPER_SNAKE_CASE` (`AUTH_LOGIN`, `DM_SEND`, `PUSH_ACCOUNT_LOCKED`).
   - **CSDL (Bảng / Cột / Ràng buộc):** `snake_case` cho bảng/cột; tiền tố `pk_*`, `fk_*`, `uq_*`, `idx_*` cho ràng buộc và index.
 - **Quy ước Git:**
   - **Branches:** `kebab-case` có tiền tố (`feat/admin-db`, `feat/user-ui`, `feat/server-backend`, `fix/socket-reconnect`).
@@ -135,5 +135,5 @@ Chỉ tra cứu và đọc tài liệu chuyên sâu khi làm việc đúng ngữ
 | **CSDL, Schema & Sơ đồ ERD** | `docs/database/schema.md` | 13 bảng, 65 cột, sơ đồ Mermaid ERD, cẩm nang transaction & advisory lock. |
 | **Script tạo CSDL (DDL)** | `script/database.sql` | Mã SQL tạo CSDL sạch từ database rỗng (chạy độc lập). |
 | **Giao diện Admin (JavaFX 21 + CSS)** | `docs/admin-spec/admin-design-system.md`<br>`src/admin/admin.css` | Hệ thống token, kích thước cửa sổ 1000x700, layout và CSS Admin. |
-| **Giao diện User (JavaFX 21 + CSS)** | `docs/ui-spec/base-ui-spec.md`<br>`src/user/theme.css` | 8-point grid, token, bảng màu chat desktop, layout và CSS User. |
+| **Giao diện User (JavaFX 21 + CSS)** | `docs/user-spec/base-ui-spec.md`<br>`src/user/theme.css` | 8-point grid, token, bảng màu chat desktop, layout và CSS User. |
 | **Cấu hình môi trường Server** | `server.properties.example` | Mẫu tham số môi trường chuẩn (cổng TCP, CSDL, SMTP, LLM, KEK). |

@@ -36,8 +36,8 @@ import user.presentation.UserUiModel.GroupDetailResult;
  * Triển khai theo chuẩn docs/ui-spec/group-chat-encryption.md (Mục 12.a):
  * - Hộp thoại modal căn giữa, bo góc radius.2xl (14px), nền -bg-card (#1B1D22)
  * - Ô nhập Tên nhóm (cao 44px, bo góc 9px)
- * - Công tắc lựa chọn mã hóa nhóm mô phỏng
- * - Danh sách chọn bạn bè với CheckBox (lấy từ ma trận dummy-data-matrix.md)
+ * - Công tắc lựa chọn mã hóa nhóm AES-GCM
+ * - Danh sách chọn bạn bè với CheckBox (tải trực tiếp từ máy chủ)
  * - Ràng buộc: Nút "Tạo nhóm" chỉ kích hoạt khi có tên nhóm và tối thiểu 1 thành viên được chọn
  */
 public class GroupCreateDialog {
@@ -331,18 +331,23 @@ public class GroupCreateDialog {
         btnCreate.setStyle("-fx-pref-height: 40px; -fx-padding: 0 20px;");
         JavaFXTheme.applyTactileButton(btnCreate);
 
-        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng và có >= 1 thành viên
+        javafx.beans.property.BooleanProperty submitting = new javafx.beans.property.SimpleBooleanProperty(false);
+
+        // Ràng buộc bảo đảm: Chỉ kích hoạt khi tên không rỗng, có >= 1 thành viên và không đang gửi
         btnCreate.disableProperty().bind(
-            Bindings.createBooleanBinding(
+            submitting.or(Bindings.createBooleanBinding(
                 () -> txtGroupName.getText().trim().isEmpty()
                         || (selectedCount.get() <= 0 && txtExtraUsernames.getText().trim().isEmpty()),
                 txtGroupName.textProperty(),
                 selectedCount,
                 txtExtraUsernames.textProperty()
-            )
+            ))
         );
 
         btnCreate.setOnAction(e -> {
+            if (submitting.get()) {
+                return;
+            }
             String gName = txtGroupName.getText().trim();
             boolean isEncrypted = chkE2ee.isSelected();
             Set<String> chosenUsernames = new LinkedHashSet<>();
@@ -361,9 +366,11 @@ public class GroupCreateDialog {
                 }
             }
 
+            submitting.set(true);
             btnCancel.setDisable(true);
             api.createGroup(new GroupCreateRequestDTO(gName, isEncrypted, List.copyOf(chosenUsernames)))
                     .whenComplete((result, ex) -> Platform.runLater(() -> {
+                        submitting.set(false);
                         btnCancel.setDisable(false);
                         if (ex != null) {
                             Throwable cause = ex.getCause() != null ? ex.getCause() : ex;

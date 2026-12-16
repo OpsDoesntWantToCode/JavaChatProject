@@ -118,12 +118,15 @@ final class ActiveUsersView extends VBox implements AdminPage
         clear.getStyleClass().add("secondary-button");
         clear.setOnAction(event ->
         {
-            name.clear();
-            number.clear();
-            metric.setValue(Metric.OPEN_APP);
-            operator.setValue("=");
-            AdminTableSupport.clearDate(from);
-            AdminTableSupport.clearDate(to);
+            debounce.suppressDuring(() ->
+            {
+                name.clear();
+                number.clear();
+                metric.setValue(Metric.OPEN_APP);
+                operator.setValue("=");
+                AdminTableSupport.clearDate(from);
+                AdminTableSupport.clearDate(to);
+            });
             debounce.now();
         });
         FlowPane dates = new FlowPane(10, 8, AdminTableSupport.field("Họ tên", name),
@@ -151,8 +154,15 @@ final class ActiveUsersView extends VBox implements AdminPage
         number.textProperty().addListener((observable, old, value) -> applyClientFilter());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
-        from.valueProperty().addListener((observable, old, value) -> debounce.now());
-        to.valueProperty().addListener((observable, old, value) -> debounce.now());
+        from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
+        to.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(to, value, debounce));
+    }
+
+    @Override
+    public void deactivate()
+    {
+        debounce.stop();
+        load.cancel();
     }
 
     private void autoReload()

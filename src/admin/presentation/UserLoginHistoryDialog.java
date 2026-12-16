@@ -21,5 +21,6 @@ final class UserLoginHistoryDialog extends Dialog<Void>
         getDialogPane().getButtonTypes().add(new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
         setResultConverter(button -> null);
         setOnShown(event -> view.reload());
+        setOnHidden(event -> view.deactivate());
     }
 }

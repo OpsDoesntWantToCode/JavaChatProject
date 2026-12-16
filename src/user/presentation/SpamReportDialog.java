@@ -192,7 +192,7 @@ public class SpamReportDialog {
                     return;
                 }
                 JavaFXTheme.showInfoAlert(
-                    parentStage,
+                    dialog,
                     "Báo cáo đã gửi",
                     "Báo cáo vi phạm đã được ghi nhận",
                     "Thông tin vi phạm đối với " + targetName + " đã được chuyển đến Ban quản trị."

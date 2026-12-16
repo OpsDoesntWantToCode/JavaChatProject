@@ -181,7 +181,7 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 
 ---
 
-## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026)
+## 4. Kế hoạch Triển khai Chi tiết Mốc 80% (29/11 – 12/12/2026, gia hạn đến 19/12/2026)
 
 > **Tài liệu hợp đồng đi kèm:** [protocol.md](protocol.md) · [test-checklist.md](test-checklist.md) · [Architecture Decision Records](adr/README.md)  
 > **Nguyên tắc chia việc 50/50:** Toàn bộ GĐ1 do **Minh** triển khai (Hải review chéo phần dùng chung) để khóa xong hạ tầng lõi → Chia theo chiều dọc (Hải: DB/Admin Backend + Admin Client; Minh: User Backend + User Client) ở GĐ2–GĐ3 (cân bằng khối lượng bù phần GĐ1 nếu cần) → Kiểm thử E2E, đóng gói `release/` & Báo cáo ở GĐ4.
@@ -214,6 +214,6 @@ Trọng số A1–A11/U1–U13 bao gồm CSS, dữ liệu mẫu, tương tác m�
 - [x] **Task M7 (Minh):** Nối toàn bộ Bạn bè, Chat 1-1, Xóa lịch sử, Tìm kiếm, LLM, Báo cáo Spam và Nhóm chat (`src/user/`), thay thế hoàn toàn `ChatMockRepository`.
 
 ### 4.5 Giai đoạn 4 — Kiểm thử Tích hợp, Đóng gói JAR & Nộp bài (Ngày 11–13)
-- [ ] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.
-- [ ] **Task C2 (Minh build, Hải test clean-room):** Đóng gói `release/` (`Server.jar`, `Admin.jar`, `User.jar`, `server.properties.example`, `client.properties`, `run-*.bat`) và kiểm thử sửa file cấu hình chạy ngoài repo.
+- [x] **Task C1 (Chung):** Kiểm thử E2E 3 tiến trình (`Server` + `Admin` + 2 `User`) theo [test-checklist.md](test-checklist.md) và `script/tests/verify-release.ps1`.
+- [x] **Task C2 (Minh build, Hải test clean-room):** Đóng gói `release/` (`Server.jar`, `Admin.jar`, `User.jar`, `server.properties.example`, `client.properties`, `run-*.bat`) và kiểm thử sửa file cấu hình chạy ngoài repo.
 - [ ] **Task C3 (Chung):** Chụp `git/commits_Hai.png`, `git/commits_Minh.png`, quay video demo YouTube, hoàn thiện `BaoCao.pdf` + Báo cáo tự đánh giá và đóng gói ZIP nộp môn học.

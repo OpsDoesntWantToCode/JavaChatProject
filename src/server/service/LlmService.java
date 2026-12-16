@@ -22,6 +22,9 @@ import shared.dto.LlmSuggestResponseDTO;
  */
 public final class LlmService {
     private static final String PLACEHOLDER_KEY = "your_llm_api_key_here";
+    private static final int MAX_STYLE_CHARS = 100;
+    private static final int MAX_DRAFT_CHARS = 4000;
+    private static final int MAX_CONTEXT_CHARS = 8000;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
@@ -48,11 +51,23 @@ public final class LlmService {
         if (draft == null && context == null) {
             throw new ServiceException("Vui lòng nhập nội dung nháp hoặc ngữ cảnh hội thoại để AI gợi ý.");
         }
+        if (draft != null && draft.length() > MAX_DRAFT_CHARS) {
+            throw new ServiceException("Nội dung nháp vượt quá giới hạn " + MAX_DRAFT_CHARS + " ký tự.");
+        }
+        if (context != null && context.length() > MAX_CONTEXT_CHARS) {
+            throw new ServiceException("Ngữ cảnh hội thoại vượt quá giới hạn " + MAX_CONTEXT_CHARS + " ký tự.");
+        }
+        if (config.apiUrl().equalsIgnoreCase(ServerConfig.LlmConfig.DEFAULT_API_URL)) {
+            throw new ServiceException("Máy chủ chưa cấu hình đường dẫn LLM API.");
+        }
         if (config.apiKey().isBlank() || PLACEHOLDER_KEY.equals(config.apiKey())) {
             throw new ServiceException("Máy chủ chưa cấu hình khóa LLM API.");
         }
 
         String style = UserInputValidator.strip(req.style());
+        if (style != null && style.length() > MAX_STYLE_CHARS) {
+            throw new ServiceException("Phong cách gợi ý vượt quá giới hạn " + MAX_STYLE_CHARS + " ký tự.");
+        }
         String bodyJson = buildPayload(draft, style, context);
         HttpRequest httpRequest = HttpRequest.newBuilder()
                 .uri(URI.create(config.apiUrl()))

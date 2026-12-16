@@ -44,6 +44,7 @@ public class FriendsManagementView extends BorderPane {
     private final Consumer<UserDTO> onOpenChatWithUser;
     private final Consumer<UserDTO> onCreateGroupWithUser;
     private final Runnable onDataChanged;
+    private Consumer<Long> onUserBlocked;
 
     private final Button btnTabOnline = new Button("Đang Online (0)");
     private final Button btnTabAll = new Button("Tất cả bạn bè (0)");
@@ -514,8 +515,12 @@ public class FriendsManagementView extends BorderPane {
                 return;
             }
             friendsList.removeIf(u -> u.id() == friend.id());
+            requestedUserIds.remove(friend.id());
             updateTabCounts();
             renderCurrentTab();
+            if (onUserBlocked != null) {
+                onUserBlocked.accept(friend.id());
+            }
             if (onDataChanged != null) {
                 onDataChanged.run();
             }
@@ -542,8 +547,12 @@ public class FriendsManagementView extends BorderPane {
                 return;
             }
             friendsList.removeIf(u -> u.id() == friend.id());
+            requestedUserIds.remove(friend.id());
             updateTabCounts();
             renderCurrentTab();
+            if (onUserBlocked != null) {
+                onUserBlocked.accept(friend.id());
+            }
             if (onDataChanged != null) {
                 onDataChanged.run();
             }
@@ -600,12 +609,12 @@ public class FriendsManagementView extends BorderPane {
         actions.setAlignment(Pos.CENTER_RIGHT);
 
         Button btnAccept = new Button("Đồng ý");
+        Button btnReject = new Button("Từ chối");
         btnAccept.getStyleClass().add("btn-primary");
         btnAccept.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-min-height: 34px; -fx-padding: 4 16;");
-        btnAccept.setOnAction(e -> respondRequest(req, true, btnAccept, null));
+        btnAccept.setOnAction(e -> respondRequest(req, true, btnAccept, btnReject));
         JavaFXTheme.applyTactileButton(btnAccept);
 
-        Button btnReject = new Button("Từ chối");
         btnReject.getStyleClass().add("btn-danger-outline");
         btnReject.setStyle("-fx-font-size: 12.5px; -fx-pref-height: 34px; -fx-min-height: 34px; -fx-padding: 4 14;");
         btnReject.setOnAction(e -> {
@@ -672,7 +681,11 @@ public class FriendsManagementView extends BorderPane {
             return;
         }
         api.searchUsers(keyword).whenComplete((users, ex) -> Platform.runLater(() -> {
+            if (!keyword.equals(txtFilter.getText().trim())) {
+                return;
+            }
             if (ex != null) {
+                showError(ex);
                 return;
             }
             searchResults.clear();
@@ -681,6 +694,10 @@ public class FriendsManagementView extends BorderPane {
                 renderCurrentTab();
             }
         }));
+    }
+
+    public void setOnUserBlocked(Consumer<Long> onUserBlocked) {
+        this.onUserBlocked = onUserBlocked;
     }
 
     private void renderAddTab(String query) {
