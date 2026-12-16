@@ -12,6 +12,7 @@ import server.admin.service.SessionManagerRevoker;
 import server.dao.DbConnectionFactory;
 import server.dispatcher.Dispatcher;
 import server.network.SessionManager;
+import server.service.MailSender;
 import shared.SocketAction;
 
 /** Cổng vào duy nhất của phân hệ Admin: đăng ký mọi action {@code ADMIN_*} vào {@link Dispatcher}. */
@@ -19,11 +20,18 @@ public final class AdminRequestHandler {
     private AdminRequestHandler() {
     }
 
+    /** Bản không có dịch vụ mail: khởi tạo lại mật khẩu ngẫu nhiên (1.5) sẽ báo "chưa cấu hình SMTP". */
     public static void registerAll(Dispatcher dispatcher, DbConnectionFactory db, SessionManager sessions) {
+        registerAll(dispatcher, db, sessions, null);
+    }
+
+    public static void registerAll(Dispatcher dispatcher, DbConnectionFactory db, SessionManager sessions,
+                                   MailSender mailSender) {
         Clock clock = Clock.system(AdminUserValidator.ZONE);
         SessionManagerRevoker revoker = new SessionManagerRevoker(sessions, dispatcher.gson());
-        AdminUserService userService = new AdminUserService(
-                db, new AdminUserDAO(), sessions::isOnline, revoker, clock);
+        AdminUserService userService = mailSender == null
+                ? new AdminUserService(db, new AdminUserDAO(), sessions::isOnline, revoker, clock)
+                : new AdminUserService(db, new AdminUserDAO(), sessions::isOnline, revoker, clock, mailSender);
         AdminUserHandlers users = new AdminUserHandlers(userService, dispatcher.gson());
 
         dispatcher.register(SocketAction.ADMIN_USER_LIST, users::handleList);

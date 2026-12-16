@@ -43,7 +43,8 @@ public final class SpamReportDAO {
                         rs.getString("reported_username"),
                         rs.getString("reported_status"),
                         rs.getString("reason"),
-                        ts == null ? null : TimestampUtil.formatInstant(ts.toInstant())
+                        ts == null ? null : TimestampUtil.formatInstant(ts.toInstant()),
+                        null // không trả email người bị báo cáo cho người báo cáo
                 );
             }
         }

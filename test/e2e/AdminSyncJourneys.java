@@ -3,6 +3,7 @@ package e2e;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,6 +92,22 @@ final class AdminSyncJourneys {
                     () -> user.api().login(uname, E2eFixtures.DEFAULT_PASS).get(8, TimeUnit.SECONDS));
             user.api().login(uname, "AdminReset@9").get(8, TimeUnit.SECONDS);
 
+            // 1.5: Admin khởi tạo lại mật khẩu ngẫu nhiên -> email tới hộp thư user, User đang online bị đăng xuất,
+            // mật khẩu cũ lỗi, mật khẩu trong email đăng nhập được
+            String email = uname + "@example.test";
+            h.smtpLoopback().clear();
+            user.clearEvents();
+            admin.api().resetPasswordByEmail(created.id()).get(15, TimeUnit.SECONDS);
+            LocalSmtpLoopback.CapturedEmail mail = h.smtpLoopback().awaitEmailFor(email, Duration.ofSeconds(8));
+            assertTrue(mail.bodyUtf8().contains("Lê Thị Đã Sửa"), "Email phải chào đúng họ tên: " + mail.bodyUtf8());
+            String emailedPw = E2eFixtures.extractResetPassword(mail.bodyUtf8());
+            AccountLockedPushDTO resetPush = user.awaitAccountLocked(Duration.ofSeconds(5));
+            assertEquals("PASSWORD_RESET", resetPush.status());
+            user.awaitState(UserPushListener.ConnectionState.DISCONNECTED, Duration.ofSeconds(5));
+            assertThrows(ExecutionException.class,
+                    () -> user.api().login(uname, "AdminReset@9").get(8, TimeUnit.SECONDS));
+            user.api().login(uname, emailedPw).get(8, TimeUnit.SECONDS);
+
             // Admin khóa User đang online -> nhận PUSH_ACCOUNT_LOCKED + DISCONNECTED + không login lại được
             user.clearEvents();
             AdminResults.StatusChangeResult lockRes = admin.api().changeUserStatus(created.id(), "LOCKED")
@@ -100,17 +117,17 @@ final class AdminSyncJourneys {
             assertEquals("LOCKED", lockedPush.status());
             user.awaitState(UserPushListener.ConnectionState.DISCONNECTED, Duration.ofSeconds(5));
             assertThrows(ExecutionException.class,
-                    () -> user.api().login(uname, "AdminReset@9").get(8, TimeUnit.SECONDS));
+                    () -> user.api().login(uname, emailedPw).get(8, TimeUnit.SECONDS));
 
             // Admin mở khóa -> User đăng nhập lại được
             admin.api().changeUserStatus(created.id(), "ACTIVE").get(8, TimeUnit.SECONDS);
-            user.api().login(uname, "AdminReset@9").get(8, TimeUnit.SECONDS);
+            user.api().login(uname, emailedPw).get(8, TimeUnit.SECONDS);
 
             // Admin xóa mềm -> bị khóa phiên & chặn đăng nhập
             admin.api().changeUserStatus(created.id(), "DELETED").get(8, TimeUnit.SECONDS);
             assertEquals("DELETED", h.queryScalar("SELECT status FROM users WHERE id = ?", created.id()));
             assertThrows(ExecutionException.class,
-                    () -> user.api().login(uname, "AdminReset@9").get(8, TimeUnit.SECONDS));
+                    () -> user.api().login(uname, emailedPw).get(8, TimeUnit.SECONDS));
         }
     }
 
@@ -190,10 +207,14 @@ final class AdminSyncJourneys {
             victim.api().sendDirectMessage(rep.id(), "Tin nhắn làm phiền").get(8, TimeUnit.SECONDS);
             String reason = "Spam đồng bộ Admin " + E2eFixtures.uid("sp");
             SpamReportDTO report = reporter.api().submitSpamReport(v.id(), reason).get(8, TimeUnit.SECONDS);
+            // Người báo cáo không nhận email của người bị báo cáo
+            assertNull(report.reportedEmail());
 
             LocalDate today = LocalDate.now(VN_ZONE);
             List<SpamReportDTO> todayReports = admin.api().listSpamReports(today, today).get(8, TimeUnit.SECONDS);
             assertTrue(todayReports.stream().anyMatch(r -> r.id() == report.id() && reason.equals(r.reason())));
+            // 4.2: Admin nhận email người bị báo cáo để lọc theo email
+            assertTrue(todayReports.stream().anyMatch(r -> r.id() == report.id() && v.email().equals(r.reportedEmail())));
 
             List<SpamReportDTO> pastReports = admin.api().listSpamReports(today.minusDays(15), today.minusDays(10))
                     .get(8, TimeUnit.SECONDS);

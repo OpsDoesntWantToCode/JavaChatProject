@@ -141,6 +141,12 @@ class AdminServiceClientTest {
         assertNull(get(service.resetPassword(7, "New@123")));
         assertEquals("New@123", lastPayload().get("newPassword").getAsString());
 
+        // 1.5: không gửi newPassword → Server sinh mật khẩu ngẫu nhiên và gửi email.
+        responses.put(SocketAction.ADMIN_USER_RESET_PASSWORD, "{\"userId\":7,\"emailed\":true}");
+        assertNull(get(service.resetPasswordByEmail(7)));
+        assertEquals(7, lastPayload().get("userId").getAsLong());
+        assertTrue(!lastPayload().has("newPassword") || lastPayload().get("newPassword").isJsonNull());
+
         responses.put(SocketAction.ADMIN_USER_LOGIN_HISTORY, HISTORY);
         assertEquals(1, get(service.userLoginHistory(7, 50)).size());
         assertEquals(50, lastPayload().get("limit").getAsInt());

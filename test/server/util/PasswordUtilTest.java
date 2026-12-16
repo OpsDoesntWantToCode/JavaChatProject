@@ -49,4 +49,16 @@ class PasswordUtilTest {
         assertFalse(PasswordUtil.verifyPassword("User@2026", "$2a$1"));
         assertFalse(PasswordUtil.verifyPassword("User@2026", "test-only-not-for-login"));
     }
+
+    @Test
+    void generatesRandomPasswordWithRequestedLengthAndUnambiguousChars() {
+        String a = PasswordUtil.generateRandomPassword(12);
+        String b = PasswordUtil.generateRandomPassword(12);
+
+        assertEquals(12, a.length());
+        assertNotEquals(a, b);
+        assertTrue(a.matches("[A-HJ-NP-Za-km-z2-9@#$%]{12}"), a);
+        assertTrue(PasswordUtil.verifyPassword(a, PasswordUtil.hashPassword(a)));
+        assertThrows(IllegalArgumentException.class, () -> PasswordUtil.generateRandomPassword(0));
+    }
 }

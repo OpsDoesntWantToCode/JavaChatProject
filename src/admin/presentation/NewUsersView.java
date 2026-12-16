@@ -29,6 +29,7 @@ final class NewUsersView extends VBox implements AdminPage
     private final ObservableList<UserRow> rows = FXCollections.observableArrayList();
     private final List<UserRow> loaded = new ArrayList<>();
     private final TextField name = new TextField();
+    private final TextField emailFilter = new TextField();
     private final DatePicker from = AdminTableSupport.picker("new-users-from");
     private final DatePicker to = AdminTableSupport.picker("new-users-to");
     private final Label error = new Label();
@@ -62,6 +63,8 @@ final class NewUsersView extends VBox implements AdminPage
         table.getSortOrder().add(created);
         name.setId("new-users-name");
         name.setPromptText("Nhập họ tên…");
+        emailFilter.setId("new-users-email");
+        emailFilter.setPromptText("Nhập email…");
         Button clear = new Button("Xóa bộ lọc");
         clear.setId("new-users-clear");
         clear.getStyleClass().add("secondary-button");
@@ -70,12 +73,14 @@ final class NewUsersView extends VBox implements AdminPage
             debounce.suppressDuring(() ->
             {
                 name.clear();
+                emailFilter.clear();
                 AdminTableSupport.clearDate(from);
                 AdminTableSupport.clearDate(to);
             });
             debounce.now();
         });
         FlowPane filters = new FlowPane(10, 8, AdminTableSupport.field("Họ tên", name),
+                AdminTableSupport.field("Email", emailFilter),
                 AdminTableSupport.field("Từ ngày", from), AdminTableSupport.field("Đến ngày", to), clear);
         filters.setAlignment(Pos.BOTTOM_LEFT);
         error.setId("new-users-error");
@@ -90,6 +95,7 @@ final class NewUsersView extends VBox implements AdminPage
         getChildren().addAll(filters, error, count, table, note);
         VBox.setVgrow(table, Priority.ALWAYS);
         name.textProperty().addListener((observable, old, value) -> applyClientFilter());
+        emailFilter.textProperty().addListener((observable, old, value) -> applyClientFilter());
         from.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         to.getEditor().textProperty().addListener((observable, old, value) -> debounce.trigger());
         from.valueProperty().addListener((observable, old, value) -> AdminTableSupport.syncPickerSelection(from, value, debounce));
@@ -166,8 +172,10 @@ final class NewUsersView extends VBox implements AdminPage
         {
             return;
         }
-        String query = name.getText();
-        rows.setAll(loaded.stream().filter(user -> AdminFilters.contains(user.fullName(), query)).toList());
+        String nameQuery = name.getText();
+        String emailQuery = emailFilter.getText();
+        rows.setAll(loaded.stream().filter(user -> AdminFilters.contains(user.fullName(), nameQuery)
+                && AdminFilters.contains(user.email(), emailQuery)).toList());
         count.setText(rows.size() + " / " + loaded.size() + " người đăng ký");
     }
 }

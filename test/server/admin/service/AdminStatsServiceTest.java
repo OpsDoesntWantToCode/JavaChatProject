@@ -270,6 +270,16 @@ class AdminStatsServiceTest {
                 message(() -> service.listSpam(new AdminDateRangeDTO("2001-03-31", "2001-03-01"))));
     }
 
+    @Test
+    void spamListCarriesReportedEmailForAdminFilter() throws SQLException {
+        long a = newUser();
+        long b = newUser();
+        long report = newReport(a, b, "2001-03-10 09:00+07");
+
+        SpamReportDTO dto = service.listSpam(MARCH).stream().filter(r -> r.id() == report).findFirst().orElseThrow();
+        assertEquals(dto.reportedUsername() + "@h4.test", dto.reportedEmail());
+    }
+
     // ---------- 4-6 khóa từ báo cáo ----------
 
     @Test

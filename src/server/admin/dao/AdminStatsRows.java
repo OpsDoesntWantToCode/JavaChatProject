@@ -17,7 +17,7 @@ public final class AdminStatsRows {
 
     public record SpamRow(long id, long reporterId, String reporterUsername, long reportedId,
                           String reportedUsername, String reportedStatus, String reason,
-                          OffsetDateTime createdAt) {
+                          OffsetDateTime createdAt, String reportedEmail) {
     }
 
     public record FriendStatsRow(AdminUserRow user, int direct, int fof) {

@@ -58,6 +58,7 @@ public final class UserManagementView extends VBox implements AdminPage {
     private final Button remove = button("Xóa mềm", "user-delete");
     private final Button lock = button("Khóa", "user-lock");
     private final Button password = button("Cập nhật mật khẩu", "user-password");
+    private final Button randomPassword = button("Khởi tạo lại mật khẩu", "user-password-random");
     private final Button loginHistory = button("Lịch sử đăng nhập", "user-login-history");
     private final Button friends = button("Bạn bè", "user-friends");
     private final AdminAsync.Latest load = new AdminAsync.Latest(this);
@@ -120,9 +121,11 @@ public final class UserManagementView extends VBox implements AdminPage {
         lock.setOnAction(event -> changeStatus(false));
         remove.setOnAction(event -> changeStatus(true));
         password.setOnAction(event -> openPasswordDialog());
+        randomPassword.setOnAction(event -> resetPasswordByEmail());
         loginHistory.setOnAction(event -> openRelatedDialog(true));
         friends.setOnAction(event -> openRelatedDialog(false));
-        FlowPane actions = new FlowPane(8, 8, add, detail, edit, lock, remove, password, loginHistory, friends);
+        FlowPane actions = new FlowPane(8, 8, add, detail, edit, lock, remove, password, randomPassword,
+                loginHistory, friends);
         remove.getStyleClass().add("danger-button");
         resultCount.setId("user-result-count");
         resultCount.getStyleClass().add("muted");
@@ -350,6 +353,7 @@ public final class UserManagementView extends VBox implements AdminPage {
         friends.setDisable(missing);
         edit.setDisable(missing || deleted || busy);
         password.setDisable(missing || deleted || busy);
+        randomPassword.setDisable(missing || deleted || busy);
         lock.setDisable(missing || deleted || self || busy);
         remove.setDisable(missing || deleted || self || busy);
         lock.setText(!missing && row.status() == UserRow.Status.LOCKED ? "Mở khóa" : "Khóa");
@@ -423,6 +427,32 @@ public final class UserManagementView extends VBox implements AdminPage {
                 });
     }
 
+    private void resetPasswordByEmail() {
+        UserRow row = table.getSelectionModel().getSelectedItem();
+        if (row == null || busy || row.status() == UserRow.Status.DELETED) { return; }
+        if (!AdminDialogs.confirm(this, "Khởi tạo lại mật khẩu",
+                "Tạo mật khẩu ngẫu nhiên cho “" + row.username() + "” và gửi tới email " + row.email()
+                        + "? Mật khẩu cũ không dùng được nữa; người dùng đang trực tuyến sẽ bị đăng xuất.")) {
+            return;
+        }
+        busy = true;
+        updateActions();
+        feedback.setText("Đang tạo mật khẩu mới và gửi email cho " + row.username() + "…");
+        action.run(() -> service.resetPasswordByEmail(row.id()),
+                ignored -> {
+                    busy = false;
+                    updateActions();
+                    feedback.setText("Đã khởi tạo lại mật khẩu cho " + row.username()
+                            + " và gửi mật khẩu mới tới " + row.email() + ".");
+                },
+                message -> {
+                    busy = false;
+                    updateActions();
+                    feedback.setText("");
+                    AdminDialogs.information(this, "Không thể khởi tạo lại mật khẩu", message);
+                });
+    }
+
     private void openPasswordDialog() {
         UserRow row = table.getSelectionModel().getSelectedItem();
         if (row == null || busy) { return; }
@@ -440,7 +470,7 @@ public final class UserManagementView extends VBox implements AdminPage {
         dialogError.setMaxWidth(380);
         dialogError.setFocusTraversable(true);
         AdminTableSupport.showError(dialogError, null);
-        Label note = new Label("Mật khẩu từ 6 ký tự, tối đa 72 byte. Phiên đang mở của người dùng không bị ngắt.");
+        Label note = new Label("Mật khẩu từ 6 ký tự, tối đa 72 byte. Người dùng đang trực tuyến sẽ bị đăng xuất.");
         note.setWrapText(true);
         note.getStyleClass().add("muted");
         VBox body = new VBox(10, filterField("Mật khẩu mới", first),

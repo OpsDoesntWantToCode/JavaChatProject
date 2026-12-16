@@ -39,11 +39,11 @@ final class AdminRows {
     }
 
     record SpamRow(long id, String reporterUsername, long reportedId, String reportedUsername,
-            UserRow.Status reportedStatus, String reason, OffsetDateTime createdAt) {
+            String reportedEmail, UserRow.Status reportedStatus, String reason, OffsetDateTime createdAt) {
         static SpamRow from(SpamReportDTO dto) {
             return new SpamRow(dto.id(), dto.reporterUsername(), dto.reportedId(), dto.reportedUsername(),
-                    UserRow.parse(UserRow.Status.class, dto.reportedStatus()), nz(dto.reason()),
-                    AdminFormat.parseTime(dto.createdAtIso()));
+                    nz(dto.reportedEmail()), UserRow.parse(UserRow.Status.class, dto.reportedStatus()),
+                    nz(dto.reason()), AdminFormat.parseTime(dto.createdAtIso()));
         }
     }
 

@@ -75,7 +75,7 @@ public class AdminStatsDAO {
     public List<SpamRow> spamReports(Connection c, OffsetDateTime from, OffsetDateTime toExclusive)
             throws SQLException {
         String sql = "SELECT s.id, s.reporter_id, r.username, s.reported_id, d.username, d.status, "
-                + "s.reason, s.created_at "
+                + "s.reason, s.created_at, d.email "
                 + "FROM spam_reports s "
                 + "JOIN users r ON r.id = s.reporter_id "
                 + "JOIN users d ON d.id = s.reported_id "
@@ -88,7 +88,7 @@ public class AdminStatsDAO {
                 while (rs.next()) {
                     rows.add(new SpamRow(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4),
                             rs.getString(5), rs.getString(6), rs.getString(7),
-                            rs.getObject(8, OffsetDateTime.class)));
+                            rs.getObject(8, OffsetDateTime.class), rs.getString(9)));
                 }
                 return rows;
             }

@@ -15,6 +15,8 @@ import server.admin.dao.AdminUserDAO.LoginRow;
 import server.admin.dao.AdminUserRow;
 import server.admin.service.AdminUserValidator.Profile;
 import server.dao.DbConnectionFactory;
+import server.service.MailSender;
+import server.service.ServiceException;
 import server.util.PasswordUtil;
 import shared.dto.AdminLoginHistoryFilterDTO;
 import shared.dto.AdminPasswordResetDTO;
@@ -40,6 +42,14 @@ public class AdminUserService {
     public record StatusChangeResult(UserDTO user, boolean sessionRevoked) {
     }
 
+    /** Độ dài mật khẩu ngẫu nhiên khi Admin khởi tạo lại mật khẩu (cùng độ dài với luồng quên mật khẩu của User). */
+    static final int RANDOM_PASSWORD_LENGTH = 12;
+
+    /** Dùng khi Server không truyền dịch vụ mail (test cũ): báo lỗi thay vì âm thầm bỏ qua email. */
+    private static final MailSender NO_MAIL = (to, name, pwd) -> {
+        throw new ServiceException("Máy chủ chưa cấu hình dịch vụ gửi email SMTP.");
+    };
+
     @FunctionalInterface
     private interface TxWork<T> {
         T run(Connection c) throws SQLException;
@@ -50,14 +60,21 @@ public class AdminUserService {
     private final LongPredicate isOnline;
     private final AccountSessionRevoker revoker;
     private final AdminUserValidator validator;
+    private final MailSender mailSender;
 
     public AdminUserService(DbConnectionFactory db, AdminUserDAO dao, LongPredicate isOnline,
                             AccountSessionRevoker revoker, Clock clock) {
+        this(db, dao, isOnline, revoker, clock, NO_MAIL);
+    }
+
+    public AdminUserService(DbConnectionFactory db, AdminUserDAO dao, LongPredicate isOnline,
+                            AccountSessionRevoker revoker, Clock clock, MailSender mailSender) {
         this.db = Objects.requireNonNull(db, "db");
         this.dao = Objects.requireNonNull(dao, "dao");
         this.isOnline = Objects.requireNonNull(isOnline, "isOnline");
         this.revoker = Objects.requireNonNull(revoker, "revoker");
         this.validator = new AdminUserValidator(clock);
+        this.mailSender = Objects.requireNonNull(mailSender, "mailSender");
     }
 
     // ---------- đọc ----------
@@ -179,12 +196,21 @@ public class AdminUserService {
         return new StatusChangeResult(toDto(updated), revoked);
     }
 
-    public void resetPassword(AdminPasswordResetDTO dto) {
+    /**
+     * Đặt lại mật khẩu. {@code newPassword} khác {@code null}: Admin tự nhập (1.4).
+     * {@code newPassword == null}: sinh mật khẩu ngẫu nhiên và gửi tới email của người dùng (1.5).
+     *
+     * @return {@code true} nếu mật khẩu mới đã được gửi qua email
+     */
+    public boolean resetPassword(AdminPasswordResetDTO dto) {
         if (dto == null) {
             throw new AdminServiceException("Dữ liệu yêu cầu không hợp lệ.");
         }
         long id = validator.validateUserId(dto.userId());
-        String password = validator.validatePassword(dto.newPassword());
+        boolean random = dto.newPassword() == null;
+        String password = random
+                ? PasswordUtil.generateRandomPassword(RANDOM_PASSWORD_LENGTH)
+                : validator.validatePassword(dto.newPassword());
         String hash = PasswordUtil.hashPassword(password);
         write("ADMIN_USER_RESET_PASSWORD", c -> {
             AdminUserRow current = dao.findById(c, id, true)
@@ -193,12 +219,29 @@ public class AdminUserService {
                 throw new AdminServiceException(MSG_DELETED_FINAL);
             }
             dao.updatePassword(c, id, hash);
+            if (random) {
+                // Gửi mail trước khi commit: gửi lỗi thì rollback, người dùng giữ mật khẩu cũ.
+                sendResetMail(current, password);
+            }
             return Boolean.TRUE;
         });
+        if (random) {
+            LOGGER.info("Admin khởi tạo lại mật khẩu ngẫu nhiên cho user " + id + " và đã gửi email");
+        }
         try {
             revoker.revoke(id, "PASSWORD_RESET");
         } catch (RuntimeException ex) {
             LOGGER.log(Level.WARNING, "Không ngắt được phiên của user " + id + " sau khi đặt lại mật khẩu", ex);
+        }
+        return random;
+    }
+
+    private void sendResetMail(AdminUserRow user, String rawPassword) {
+        try {
+            mailSender.sendPasswordResetEmail(user.email(), user.fullName(), rawPassword);
+        } catch (ServiceException ex) {
+            // Thông điệp của MailService đã an toàn để trả cho client.
+            throw new AdminServiceException(ex.getMessage());
         }
     }
 
