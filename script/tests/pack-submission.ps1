@@ -6,6 +6,7 @@
 #>
 param(
     [string]$OutputPath = "target\JavaChatProject-submission.zip",
+    [string]$SelfEvaluationPath = "",
     [switch]$AllowMissingReport
 )
 
@@ -39,13 +40,39 @@ try {
 
     $exampleContent = Get-Content (Join-Path $releaseDir "server.properties.example") -Raw -Encoding UTF8
     if ($exampleContent -notmatch "your_postgres_password_here" -or
-        $exampleContent -notmatch "your_base64_encoded_256bit_kek_key_here") {
+        $exampleContent -notmatch "your_base64_encoded_256bit_kek_key_here" -or
+        $exampleContent -notmatch "your_email_app_password_here" -or
+        $exampleContent -notmatch "your_llm_api_key_here") {
         throw "release\server.properties.example có dấu hiệu chứa thông số thật thay vì placeholder!"
     }
 
     $baoCao = Join-Path $repoRoot "BaoCao.pdf"
     if (-not (Test-Path $baoCao) -and -not $AllowMissingReport) {
         throw "Thiếu BaoCao.pdf. Truyền -AllowMissingReport nếu muốn đóng gói kiểm thử trước khi viết báo cáo."
+    }
+
+    $selfEvalFile = $null
+    if (-not [string]::IsNullOrWhiteSpace($SelfEvaluationPath)) {
+        $resolvedSelfEval = if ([System.IO.Path]::IsPathRooted($SelfEvaluationPath)) { $SelfEvaluationPath } else { Join-Path $repoRoot $SelfEvaluationPath }
+        if (-not (Test-Path $resolvedSelfEval)) {
+            throw "Không tìm thấy tệp Báo cáo tự đánh giá: $resolvedSelfEval"
+        }
+        $selfEvalFile = $resolvedSelfEval
+    } else {
+        foreach ($cand in @(
+            "BaoCaoTuDanhGia.pdf", "TuDanhGia.pdf",
+            "BaoCaoTuDanhGia.docx", "TuDanhGia.docx",
+            "BaoCaoTuDanhGia.xlsx", "TuDanhGia.xlsx"
+        )) {
+            $candPath = Join-Path $repoRoot $cand
+            if (Test-Path $candPath) {
+                $selfEvalFile = $candPath
+                break
+            }
+        }
+    }
+    if ($null -eq $selfEvalFile -and -not $AllowMissingReport) {
+        throw "Thiếu Báo cáo tự đánh giá (bắt buộc theo docs/final-project.pdf trang 5, không có 0đ). Đặt file BaoCaoTuDanhGia.pdf/docx/xlsx ở gốc repo hoặc truyền -SelfEvaluationPath."
     }
 
     $outFull = if ([System.IO.Path]::IsPathRooted($OutputPath)) { $OutputPath } else { Join-Path $repoRoot $OutputPath }
@@ -79,6 +106,9 @@ try {
 
         Add-ZipTree -RelDir "src"
         Add-ZipTree -RelDir "release"
+        # Ghi bản sao placeholder của server.properties.example vào bên trong ZIP dưới tên release/server.properties
+        # để giảng viên sửa thông số DB là chạy được JAR mà không tạo bí mật trên đĩa hay Git.
+        Add-ZipFile -AbsPath (Join-Path $releaseDir "server.properties.example") -EntryName "release/server.properties"
         Add-ZipTree -RelDir "git"
         Add-ZipFile -AbsPath (Join-Path $repoRoot "pom.xml") -EntryName "pom.xml"
         Add-ZipFile -AbsPath (Join-Path $repoRoot "script\database.sql") -EntryName "script/database.sql"
@@ -87,6 +117,11 @@ try {
             Add-ZipFile -AbsPath $baoCao -EntryName "BaoCao.pdf"
         } else {
             Write-Warning "Chưa có BaoCao.pdf — đã bỏ qua theo -AllowMissingReport."
+        }
+        if ($null -ne $selfEvalFile) {
+            Add-ZipFile -AbsPath $selfEvalFile -EntryName ([System.IO.Path]::GetFileName($selfEvalFile))
+        } else {
+            Write-Warning "Chưa có Báo cáo tự đánh giá — đã bỏ qua theo -AllowMissingReport."
         }
     } finally {
         $zip.Dispose()
