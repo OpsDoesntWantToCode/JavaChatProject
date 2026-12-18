@@ -122,6 +122,7 @@ public final class AdminLiveUiWalkthroughRunner {
                 stage.setTitle("Java Chat System — Admin (Clean-Room UI)");
                 stage.setScene(scene);
                 stage.show();
+                stage.setMaximized(true);
                 stageHolder[0] = stage;
                 sceneHolder[0] = scene;
             });
