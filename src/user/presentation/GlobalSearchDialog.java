@@ -34,7 +34,7 @@ import user.presentation.UserUiModel.ConversationSummary;
  *
  * Tính năng chính:
  * - Tìm kiếm thời gian thực (real-time) xuyên suốt toàn bộ các cuộc trò chuyện (1-1 và Nhóm)
- * - Bộ lọc nhanh: Tất cả / Tin nhắn / Hội thoại
+ * - Bộ lọc nhanh: Tất cả / Tin nhắn / Tên hội thoại (khớp theo tên cuộc trò chuyện)
  * - Trích xuất đoạn hội thoại khớp từ khóa kèm hiệu ứng bôi đậm hổ phách #F0B232
  * - Khi nhấp vào kết quả: Tự động đóng hộp thoại, chuyển đổi hội thoại và cuộn đến đúng tin nhắn (highlight 1500ms)
  * - Hỗ trợ phím tắt Esc để thoát, Enter để di chuyển nhanh
@@ -62,7 +62,11 @@ public class GlobalSearchDialog {
     private String currentFilter = "all"; // all, messages, chats
     private final Button chipAll = new Button("Tất cả");
     private final Button chipMessages = new Button("Tin nhắn");
-    private final Button chipChats = new Button("Hội thoại");
+    private final Button chipChats = new Button("Tên hội thoại");
+
+    // Kết quả tin nhắn của lần tìm gần nhất: đổi bộ lọc không gọi lại Server và giữ nguyên số đếm
+    private String lastMessageQuery;
+    private List<GlobalSearchHitDTO> lastMessageHits = List.of();
 
     public GlobalSearchDialog(
             Stage ownerStage,
@@ -285,7 +289,7 @@ public class GlobalSearchDialog {
         resultsContainer.getChildren().clear();
         chipAll.setText("Tất cả");
         chipMessages.setText("Tin nhắn");
-        chipChats.setText("Hội thoại");
+        chipChats.setText("Tên hội thoại");
         lblResultSummary.setText("Gợi ý từ khóa phổ biến trong dự án");
 
         VBox suggestBox = new VBox(10);
@@ -315,12 +319,11 @@ public class GlobalSearchDialog {
         String query = keyword.trim();
         String lowerQuery = query.toLowerCase(Locale.ROOT);
         List<ConversationSummary> chatMatches = conversations.stream()
-                .filter(c -> c.title().toLowerCase(Locale.ROOT).contains(lowerQuery)
-                        || c.snippet().toLowerCase(Locale.ROOT).contains(lowerQuery))
+                .filter(c -> c.title().toLowerCase(Locale.ROOT).contains(lowerQuery))
                 .toList();
 
-        if ("chats".equals(currentFilter)) {
-            renderSearchResults(query, chatMatches, List.of());
+        if (query.equals(lastMessageQuery)) {
+            renderSearchResults(query, chatMatches, lastMessageHits);
             return;
         }
 
@@ -335,7 +338,9 @@ public class GlobalSearchDialog {
                 lblResultSummary.setText("Không thể tìm tin nhắn trên máy chủ: " + cause.getMessage());
                 return;
             }
-            renderSearchResults(query, chatMatches, hits);
+            lastMessageQuery = query;
+            lastMessageHits = hits != null ? hits : List.of();
+            renderSearchResults(query, chatMatches, lastMessageHits);
         }));
     }
 
@@ -357,7 +362,7 @@ public class GlobalSearchDialog {
         int allCount = chatMatches.size() + messageMatches.size();
         chipAll.setText("Tất cả (" + allCount + ")");
         chipMessages.setText("Tin nhắn (" + messageMatches.size() + ")");
-        chipChats.setText("Hội thoại (" + chatMatches.size() + ")");
+        chipChats.setText("Tên hội thoại (" + chatMatches.size() + ")");
 
         int totalFound = 0;
         if (!"messages".equals(currentFilter)) {
