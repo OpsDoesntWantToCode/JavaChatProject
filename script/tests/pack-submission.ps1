@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     Đóng gói tệp ZIP nộp môn học Java Chat System sạch sẽ, đúng chuẩn.
-    Bao gồm: src/, pom.xml, release/, script/database.sql, script/seed_demo.sql, git/
+    Bao gồm: src/, pom.xml, README.md (báo cáo sử dụng AI), docs/ai-usage/, release/, script/database.sql, script/seed_demo.sql, git/
     (tùy chọn BaoCao.pdf nếu có), loại trừ script/tests/, target/, .git/ và bí mật thật.
 #>
 param(
@@ -18,6 +18,7 @@ try {
     $releaseDir = Join-Path $repoRoot "release"
     foreach ($reqFile in @(
         "pom.xml",
+        "README.md",
         "script\database.sql",
         "script\seed_demo.sql",
         "release\Server.jar",
@@ -111,6 +112,9 @@ try {
         Add-ZipFile -AbsPath (Join-Path $releaseDir "server.properties.example") -EntryName "release/server.properties"
         Add-ZipTree -RelDir "git"
         Add-ZipFile -AbsPath (Join-Path $repoRoot "pom.xml") -EntryName "pom.xml"
+        # Báo cáo sử dụng AI (README.md mục 5) và file minh chứng prompt, theo yêu cầu của môn học
+        Add-ZipFile -AbsPath (Join-Path $repoRoot "README.md") -EntryName "README.md"
+        Add-ZipTree -RelDir "docs\ai-usage"
         Add-ZipFile -AbsPath (Join-Path $repoRoot "script\database.sql") -EntryName "script/database.sql"
         Add-ZipFile -AbsPath (Join-Path $repoRoot "script\seed_demo.sql") -EntryName "script/seed_demo.sql"
         if (Test-Path $baoCao) {
