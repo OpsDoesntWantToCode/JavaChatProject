@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;background:#fff;overflow:hidden}</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="590" viewBox="0 0 1000 590" font-family="'Segoe UI', Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4B5563"/>
+    </marker>
+    <style>
+      .client { fill:#E8F0FE; stroke:#4A6FD1; stroke-width:1.6 }
+      .comp   { fill:#FFFFFF; stroke:#64748B; stroke-width:1.4 }
+      .ext    { fill:#E9F7EF; stroke:#3C9D6B; stroke-width:1.6 }
+      .line   { stroke:#4B5563; stroke-width:1.6; fill:none }
+      .t1 { font-size:17px; font-weight:700; fill:#1F2937 }
+      .t2 { font-size:12.5px; fill:#4B5563 }
+      .lb { font-size:12.5px; fill:#374151; font-weight:600 }
+      .lbbg { fill:#FFFFFF }
+    </style>
+  </defs>
+
+  <!-- Clients -->
+  <rect class="client" x="110" y="20" width="300" height="76" rx="10"/>
+  <text class="t1" x="260" y="52" text-anchor="middle">Admin.jar</text>
+  <text class="t2" x="260" y="75" text-anchor="middle">Ứng dụng quản trị · JavaFX</text>
+
+  <rect class="client" x="590" y="20" width="300" height="76" rx="10"/>
+  <text class="t1" x="740" y="52" text-anchor="middle">User.jar  × N</text>
+  <text class="t2" x="740" y="75" text-anchor="middle">Ứng dụng người dùng · JavaFX</text>
+
+  <!-- Client <-> Server -->
+  <line class="line" x1="260" y1="98" x2="260" y2="168" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <line class="line" x1="740" y1="98" x2="740" y2="168" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <rect class="lbbg" x="330" y="114" width="340" height="40" rx="6"/>
+  <text class="lb" x="500" y="130" text-anchor="middle">TCP Socket · NDJSON (mỗi dòng một JSON)</text>
+  <text class="t2" x="500" y="148" text-anchor="middle">yêu cầu ↓   ↑ phản hồi + thông báo PUSH thời gian thực</text>
+
+  <!-- Server container -->
+  <rect x="40" y="170" width="920" height="250" rx="14" fill="#F5F7FA" stroke="#8A94A6" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text class="t1" x="62" y="199">Server.jar</text>
+  <text class="t2" x="160" y="199">Java 21 · mỗi kết nối chạy trên một Virtual Thread</text>
+
+  <!-- Pipeline -->
+  <g>
+    <rect class="comp" x="70"  y="222" width="150" height="80" rx="8"/>
+    <text class="t1" x="145" y="250" text-anchor="middle" font-size="15">ClientHandler</text>
+    <text class="t2" x="145" y="271" text-anchor="middle">đọc/ghi JSON</text>
+    <text class="t2" x="145" y="288" text-anchor="middle">theo từng dòng</text>
+
+    <rect class="comp" x="247" y="222" width="150" height="80" rx="8"/>
+    <text class="t1" x="322" y="250" text-anchor="middle" font-size="15">Dispatcher</text>
+    <text class="t2" x="322" y="271" text-anchor="middle">kiểm tra đăng nhập</text>
+    <text class="t2" x="322" y="288" text-anchor="middle">và quyền Admin</text>
+
+    <rect class="comp" x="424" y="222" width="150" height="80" rx="8"/>
+    <text class="t1" x="499" y="250" text-anchor="middle" font-size="15">Handler</text>
+    <text class="t2" x="499" y="271" text-anchor="middle">xử lý theo</text>
+    <text class="t2" x="499" y="288" text-anchor="middle">từng action</text>
+
+    <rect class="comp" x="601" y="222" width="150" height="80" rx="8"/>
+    <text class="t1" x="676" y="250" text-anchor="middle" font-size="15">Service</text>
+    <text class="t2" x="676" y="271" text-anchor="middle">nghiệp vụ,</text>
+    <text class="t2" x="676" y="288" text-anchor="middle">transaction</text>
+
+    <rect class="comp" x="778" y="222" width="150" height="80" rx="8"/>
+    <text class="t1" x="853" y="250" text-anchor="middle" font-size="15">DAO</text>
+    <text class="t2" x="853" y="271" text-anchor="middle">truy vấn SQL</text>
+    <text class="t2" x="853" y="288" text-anchor="middle">PreparedStatement</text>
+
+    <line class="line" x1="220" y1="262" x2="245" y2="262" marker-end="url(#arr)"/>
+    <line class="line" x1="397" y1="262" x2="422" y2="262" marker-end="url(#arr)"/>
+    <line class="line" x1="574" y1="262" x2="599" y2="262" marker-end="url(#arr)"/>
+    <line class="line" x1="751" y1="262" x2="776" y2="262" marker-end="url(#arr)"/>
+  </g>
+
+  <!-- SessionManager -->
+  <rect class="comp" x="70" y="332" width="330" height="66" rx="8"/>
+  <text class="t1" x="235" y="359" text-anchor="middle" font-size="15">SessionManager</text>
+  <text class="t2" x="235" y="381" text-anchor="middle">danh sách người online · gửi PUSH đúng người</text>
+  <line class="line" x1="145" y1="304" x2="145" y2="330" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <polyline class="line" points="640,304 640,365 402,365" marker-end="url(#arr)"/>
+  <text class="t2" x="520" y="358" text-anchor="middle">tin mới, trạng thái, khóa tài khoản</text>
+
+  <!-- External services -->
+  <rect class="ext" x="180" y="500" width="230" height="70" rx="10"/>
+  <text class="t1" x="295" y="530" text-anchor="middle">LLM API</text>
+  <text class="t2" x="295" y="552" text-anchor="middle">gợi ý và chỉnh câu chat</text>
+
+  <rect class="ext" x="450" y="500" width="230" height="70" rx="10"/>
+  <text class="t1" x="565" y="530" text-anchor="middle">SMTP (Gmail)</text>
+  <text class="t2" x="565" y="552" text-anchor="middle">gửi mật khẩu mới qua email</text>
+
+  <rect class="ext" x="720" y="500" width="230" height="70" rx="10"/>
+  <text class="t1" x="835" y="530" text-anchor="middle">PostgreSQL</text>
+  <text class="t2" x="835" y="552" text-anchor="middle">13 bảng dữ liệu</text>
+
+  <!-- Service -> Mail / LLM -->
+  <polyline class="line" points="712,304 712,455 295,455 295,498" marker-end="url(#arr)"/>
+  <line class="line" x1="565" y1="455" x2="565" y2="498" marker-end="url(#arr)"/>
+  <rect class="lbbg" x="232" y="468" width="126" height="20"/>
+  <text class="lb" x="295" y="483" text-anchor="middle">HttpClient</text>
+  <rect class="lbbg" x="502" y="468" width="126" height="20"/>
+  <text class="lb" x="565" y="483" text-anchor="middle">Jakarta Mail</text>
+
+  <!-- DAO -> PostgreSQL -->
+  <line class="line" x1="853" y1="304" x2="853" y2="498" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <rect class="lbbg" x="788" y="458" width="130" height="20"/>
+  <text class="lb" x="853" y="473" text-anchor="middle">JDBC (pgJDBC)</text>
+</svg>
+</body></html>
