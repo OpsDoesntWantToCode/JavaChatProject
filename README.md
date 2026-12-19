@@ -2,7 +2,7 @@
 
 Dự án **Java Chat System** phục vụ đồ án cuối kỳ môn *Lập trình ứng dụng Java* (Java 21 LTS, JavaFX 21 + CSS, PostgreSQL 16+, TCP Socket thuần + Gson).
 
-- **Trạng thái hiện tại:** Đã hoàn thành Mốc 20% và triển khai đầy đủ Backend TCP Socket, kết nối Client Admin/User, đóng gói 3 Fat JAR cùng bộ kiểm thử đơn vị, tích hợp DB và E2E.
+- **Trạng thái hiện tại:** Đã hoàn thành mốc 80%: đủ chức năng 2 phân hệ (quản trị và người dùng), 3 file JAR chạy được, 170 kiểm thử JUnit và video demo.
 - **Báo cáo sử dụng AI:** nhóm có sử dụng AI, chi tiết ở [mục 5](#5-báo-cáo-sử-dụng-ai).
 
 ---
@@ -115,7 +115,7 @@ Cách làm chung: AI soạn **đặc tả** trước, nhưng mọi điểm còn 
 | Sửa lỗi bộ lọc *Tìm kiếm toàn cục* (PR #19) | Tìm nguyên nhân, đề xuất kế hoạch sửa, viết code | Phát hiện lỗi khi chạy thử; chọn tên nhãn "Tên hội thoại" và cách khớp theo tên; Minh đồng ý sửa; chạy lại 170 test và thử trên bản release |
 | Git, build, đóng gói | Đưa ra lệnh đồng bộ nhánh; build và kiểm tra 3 file JAR; chạy thử bản release với CSDL demo | Tự điền `server.properties` (AI không đọc file này); merge PR trên GitHub |
 | Ảnh giao diện cho báo cáo | Chạy script tự động có sẵn trong `test/` để chụp màn hình; sửa script để phóng to cửa sổ trước khi chụp | Chỉnh scale màn hình; duyệt ảnh |
-| Báo cáo mốc 80% (`docs/report/`) | **Soạn bản nháp** các chương mới (công việc, điểm nổi bật, thiết kế hệ thống, hướng dẫn sử dụng), vẽ sơ đồ kiến trúc, chỉnh định dạng Word | Duyệt và sửa trực tiếp trong Word, xóa các ký hiệu công việc nội bộ, chốt tỷ lệ đóng góp; **[HẢI ĐIỀN: phần nào đã tự viết lại bằng lời của mình]** |
+| Báo cáo mốc 80% (`docs/report/`) | **Soạn bản nháp** các chương mới (công việc, điểm nổi bật, thiết kế hệ thống, hướng dẫn sử dụng), vẽ sơ đồ kiến trúc, chỉnh định dạng Word | Duyệt và sửa trực tiếp trong Word (xóa các ký hiệu công việc nội bộ), yêu cầu chỉnh sơ đồ kiến trúc khi thấy không phù hợp, cỡ chữ và trang bìa; chốt tỷ lệ đóng góp và nội dung cuối cùng. Không viết lại toàn bộ các chương do AI soạn nháp; phần tự viết là mục 5.4 của README. |
 | Video demo | Soạn bảng dựng cảnh (`docs/video-storyboard.md`) và gợi ý công cụ dựng | Tự quay, tự dựng video và chọn nhạc |
 | Điền bảng tự đánh giá | Điền thông tin nhóm, người thực hiện từng chức năng, tỷ lệ hoàn thành | Kiểm tra lại từng mục, điền thông tin liên lạc |
 
@@ -127,7 +127,27 @@ Cách làm chung: AI soạn **đặc tả** trước, nhưng mọi điểm còn 
 
 Phần này mỗi thành viên tự viết bằng lời của mình.
 
-- **Lưu Chí Hải:** **[HẢI TỰ VIẾT]**
+- **Lưu Chí Hải:**
+
+- Biết chia việc và viết đặc tả:
+ Giai đoạn đầu, em giao việc cho AI bằng câu ngắn, kiểu "push the CLAUDE.md file". Nhưng sau đó, em đã có quy trình riêng: một file bối cảnh chung (00-context.md), mỗi task một spec, các điểm mở được liệt kê kèm lựa chọn để tự quyết, và giới hạn rõ phạm vi được sửa.
+
+
+- Biết dùng AI có kiểm soát:
+ Em đi từ việc nhờ AI làm sang việc tự kiểm lại kết quả: chạy review đối chiếu với spec, chọn lỗi nào cần sửa, và chỉ commit sau khi chính mình xác nhận. Em cũng biết bật chế độ chỉ đọc ("tôi bật plan mode để bạn không sửa được file") khi chỉ muốn AI góp ý. Nói chung là quyết định tech stack, dự án đi theo hướng nào chứ không phải kêu AI làm hết.
+
+
+- Thành thạo Git làm việc nhóm:
+ Ngày 1/12 em còn hơi dở phần git. Đến giữa tháng 12, em đã có thể tự xử lý xung đột khi merge, đồng bộ main, mở và merge pull request, và phối hợp thứ tự merge với Minh.
+
+
+- Biết tự kiểm thử trên hệ thống thật:
+ Em tự dựng PostgreSQL, chạy test, chạy 3 file JAR, đọc log, và mô tả lỗi giao diện đủ rõ để tái hiện được. Ví dụ là lỗi bấm đúp tiêu đề cột lại mở chi tiết người dùng, hay con trỏ ô chat bị placeholder che.
+
+
+- Hiểu kiến trúc nhiều tầng:
+ Em đi từ câu hỏi "project có bao nhiêu tầng GUI/BUS/DTO/DAO" đến việc tách code thật thành presentation/ và network/, rồi liên hệ với bài JDBC 3 lớp trên lớp.
+
 - **Trần Nguyễn Tuấn Minh:** **[MINH TỰ VIẾT]**
 
 ### 5.5 Cam kết
