@@ -96,12 +96,12 @@ Mục này khai báo việc dùng AI trong quá trình làm đồ án, theo yêu
 | Thành viên | Công cụ, phiên bản, nền tảng | Thời gian dùng | Minh chứng |
 | :--- | :--- | :--- | :--- |
 | Lưu Chí Hải | Claude Code (Anthropic), model Claude Opus 5.5 và Claude Sonnet 5.5, chạy trên terminal và VS Code | 30/11/2026 – 18/12/2026 (laptop) | [`docs/ai-usage/claude-code-hai-laptop.txt`](docs/ai-usage/claude-code-hai-laptop.txt): prompt nguyên văn kèm ngày giờ của từng phiên; các commit có dòng `Co-Authored-By: Claude …` trong lịch sử git |
-| Lưu Chí Hải | **[HẢI ĐIỀN: công cụ đã dùng trên máy PC, tháng 10–11/2026]** | **[HẢI ĐIỀN]** | **[HẢI ĐIỀN: chạy `python -I script/tests/export-ai-prompts.py docs/ai-usage/claude-code-hai-pc.txt "PC của Hải"` trên PC]** |
+| Lưu Chí Hải | Claude Code (Anthropic), model Claude Opus 5.5, Claude Sonnet 5.5 và Claude Haiku 5.5, chạy trên terminal và VS Code | 29/11/2026 – 17/12/2026 (PC) | [`docs/ai-usage/claude-code-hai-pc.txt`](docs/ai-usage/claude-code-hai-pc.txt): 24 phiên, 136 prompt. Các phiên ngày 09/12 nói về `btlt_w09` là của bài tập tuần 9, không thuộc đồ án; vẫn giữ nguyên trong file để minh chứng đầy đủ |
 | Trần Nguyễn Tuấn Minh | **[MINH ĐIỀN: tên công cụ, phiên bản, nền tảng]** | **[MINH ĐIỀN]** | **[MINH ĐIỀN: file prompt/lịch sử chat, ảnh chụp]** |
 
 Các file quy tắc cho AI nằm trong repo: [`AGENTS.md`](AGENTS.md) và [`CLAUDE.md`](CLAUDE.md). Chúng giới hạn phạm vi file được sửa, kiến trúc phân tầng, quy ước đặt tên và yêu cầu chạy test trước khi commit.
 
-### 5.2 AI được dùng cho việc gì (phần của Lưu Chí Hải trên laptop)
+### 5.2 AI được dùng cho việc gì (phần của Lưu Chí Hải, trên laptop và PC)
 
 Cách làm chung: AI soạn **đặc tả** trước, nhưng mọi điểm còn mở đều được hỏi lại kèm lựa chọn, và Hải là người chọn. Sau đó AI cài đặt đúng theo đặc tả và chạy test. Tiếp theo, một phiên khác dùng lệnh `/code-review` để soát lỗi trên diff. Cuối cùng, Hải chạy thử và duyệt trước khi commit hay mở PR.
 
@@ -109,6 +109,9 @@ Cách làm chung: AI soạn **đặc tả** trước, nhưng mọi điểm còn 
 | :--- | :--- | :--- |
 | Phân hệ quản trị (đặc tả và cài đặt Service/DAO/Handler cho quản lý người dùng, lịch sử đăng nhập, thống kê) | Soạn đặc tả từ `docs/admin-spec/specs/00-context.md`, viết code và test JUnit theo đặc tả | Chọn phương án cho từng điểm mở trong đặc tả; đọc diff; chạy `mvn test` trên CSDL thật, báo lỗi để AI sửa (xem prompt ngày 01/12 trong file minh chứng); review chéo với Minh qua PR |
 | Soát lỗi code | Chạy `/code-review` trên diff, đối chiếu với đặc tả | Quyết định lỗi nào cần sửa |
+| Phân hệ quản trị, phần tiếp theo (thống kê bạn bè và hoạt động, client socket của Admin, nối các màn hình quản trị với Server) | Soạn đặc tả từng phần, cài đặt theo đặc tả, viết test | Chọn phương án cho các điểm mở; chạy thử app Admin với Server thật; review chéo qua PR |
+| Chia tầng cho phân hệ User (`presentation/`, `dao/`) theo mẫu của Admin | Di chuyển và tách lớp theo quy tắc trong `AGENTS.md` | Minh (người phụ trách `src/user/`) đồng ý trước; chạy lại toàn bộ test và kiểm tra app User |
+| Kiểm tra tiến độ và sửa lỗi giao diện | Đối chiếu đề bài `docs/final-project.pdf` với `docs/plan.md` và các nhánh; đọc log và ảnh lỗi để tìm nguyên nhân | Gửi ảnh lỗi và log; quyết định việc cần làm tiếp |
 | Sửa lỗi bộ lọc *Tìm kiếm toàn cục* (PR #19) | Tìm nguyên nhân, đề xuất kế hoạch sửa, viết code | Phát hiện lỗi khi chạy thử; chọn tên nhãn "Tên hội thoại" và cách khớp theo tên; Minh đồng ý sửa; chạy lại 170 test và thử trên bản release |
 | Git, build, đóng gói | Đưa ra lệnh đồng bộ nhánh; build và kiểm tra 3 file JAR; chạy thử bản release với CSDL demo | Tự điền `server.properties` (AI không đọc file này); merge PR trên GitHub |
 | Ảnh giao diện cho báo cáo | Chạy script tự động có sẵn trong `test/` để chụp màn hình; sửa script để phóng to cửa sổ trước khi chụp | Chỉnh scale màn hình; duyệt ảnh |
