@@ -801,6 +801,23 @@ public final class LiveUiWalkthroughRunner {
     }
 
     private static void captureScene(String fileName, Scene scene) throws Exception {
+        boolean resized = callFx(() -> {
+            if (scene.getWindow() instanceof Stage s && s.getOwner() == null && s.getWidth() >= 1000) {
+                javafx.geometry.Rectangle2D vb = javafx.stage.Screen.getPrimary().getVisualBounds();
+                if (s.getWidth() >= vb.getWidth() - 1) {
+                    return false;
+                }
+                s.setX(vb.getMinX());
+                s.setY(vb.getMinY());
+                s.setWidth(vb.getWidth());
+                s.setHeight(vb.getHeight());
+                return true;
+            }
+            return false;
+        });
+        if (resized) {
+            Thread.sleep(600);
+        }
         BufferedImage img = callFx(() -> {
             scene.getRoot().applyCss();
             scene.getRoot().layout();
